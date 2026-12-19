@@ -1,8 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronsLeftRight, HardDrive, MonitorSmartphone, SignalLow, Square, WifiLow, WifiOff, Wifi } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotionConfig } from 'framer-motion';
+import { Check, ChevronsLeftRight, HardDrive, MonitorSmartphone, SignalLow, Square, WifiLow, WifiOff, Wifi, X } from 'lucide-react';
 import { INK, RED } from './art-kit';
 import { timecode } from './episode';
 import { InViewVideo } from './InViewVideo';
@@ -19,30 +19,38 @@ import { rovingKeyDown } from '@/lib/a11y/roving';
  * over the room), while her local recording keeps counting. Reconnecting lets
  * the upload catch up. This is what Cue's segmented recorder actually does.
  *
- * Geometry is a 1200x660 drawing; HTML pieces are placed in % of it so the
- * scene scales as one picture. Text scales with the container (cqw).
+ * From lg up it is one 1200x640 drawing: HTML pieces are placed in % of it so
+ * the scene scales as one picture, text in cqw. Below lg the same pieces flow
+ * as a vertical diagram (Stripe and Riverside re-flow their diagrams on phones
+ * instead of shrinking them): the project on top, one labelled upload line per
+ * person, the device cards full width (two up from md), at readable 14px.
+ * Everything inside the cards is sized in em so both layouts share one tile.
  */
 
 const W = 1200;
 const H = 640;
-const at = (x: number, y: number, w?: number) => ({
-  left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, ...(w ? { width: `${(w / W) * 100}%` } : {}),
-});
+const at = (x: number, y: number, w: number) => ({
+  '--l': `${(x / W) * 100}%`, '--t': `${(y / H) * 100}%`, '--w': `${(w / W) * 100}%`,
+}) as React.CSSProperties;
+const PLACED = 'lg:absolute lg:left-[var(--l)] lg:top-[var(--t)] lg:w-[var(--w)]';
 const TILE_X: Record<Person['id'], number> = { maya: 60, sam: 660 };
-const SCENE_TEXT = 'text-[clamp(9px,1.3cqw,15px)]';
 
 export function StudioDemo() {
   const { phase, network, online, tracks, record, stop, setNetwork } = useStudio();
   const recording = phase === 'recording';
+  const slow = network === 'slow';
 
   return (
     <div>
-      <div className="relative w-full [container-type:inline-size]" style={{ aspectRatio: `${W} / ${H}` }}>
-        <SceneLines phase={phase} online={online} slow={network === 'slow'} />
-        <ProjectBox phase={phase} tracks={tracks} online={online} slow={network === 'slow'} />
-        {PEOPLE.map((p) => (
-          <DeviceTile key={p.id} person={p} phase={phase} elapsed={tracks.elapsed} frozen={p.id === 'maya' && !online && recording} slow={p.id === 'maya' && network === 'slow' && recording} />
-        ))}
+      <div className="[container-type:inline-size]">
+        <div className="mx-auto grid max-w-[480px] gap-3 text-[14px] md:max-w-none md:grid-cols-2 md:gap-4 lg:relative lg:block lg:aspect-[1200/640] lg:text-[clamp(9px,1.3cqw,15px)]">
+          <SceneLines phase={phase} online={online} slow={slow} />
+          <ProjectBox phase={phase} tracks={tracks} online={online} slow={slow} />
+          <FlowLines phase={phase} online={online} slow={slow} />
+          {PEOPLE.map((p) => (
+            <DeviceTile key={p.id} person={p} phase={phase} elapsed={tracks.elapsed} frozen={p.id === 'maya' && !online && recording} slow={p.id === 'maya' && slow && recording} />
+          ))}
+        </div>
       </div>
       <ControlDock phase={phase} network={network} tracks={tracks} record={record} stop={stop} setNetwork={setNetwork} />
     </div>
@@ -75,24 +83,25 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
     : recording ? "Sam can't see her right now. Her device is still recording."
     : done ? 'Both tracks are in your project, complete.' : 'Stopped. Finishing the uploads.';
   return (
-    <div className="mt-8 flex flex-col items-center gap-3">
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-[28px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
+    <div className="mt-6 flex flex-col items-center gap-3 sm:mt-8">
+      <div className="flex w-full max-w-[480px] items-center justify-between gap-1.5 rounded-full border-2 border-black bg-white p-1 shadow-[0_3px_0_0_#000] sm:w-auto sm:max-w-full sm:justify-center sm:p-1.5 sm:shadow-[0_4px_0_0_#000]">
         {recording ? (
-          <button type="button" onClick={stop} className={`flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2.5 text-[15px] font-medium text-black hover:bg-[#F6F7F8] sm:px-5 ${FOCUS}`}>
-            <Square size={12} className="fill-current" /> Stop
+          <button type="button" onClick={stop} className={`flex shrink-0 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3.5 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] sm:px-5 sm:py-2.5 sm:text-[15px] ${FOCUS}`}>
+            <Square size={11} className="fill-current" /> Stop
           </button>
         ) : (
-          <button type="button" onClick={record} className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[15px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] sm:px-5 ${FOCUS}`}>
-            <span className="h-2.5 w-2.5 rounded-full bg-white" /> {phase === 'saved' ? 'Record again' : 'Record'}
+          <button type="button" onClick={record} className={`flex shrink-0 items-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-3.5 py-2 text-[14px] font-semibold text-black shadow-[0_2px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-none motion-reduce:transition-none sm:px-5 sm:py-2.5 sm:text-[15px] sm:shadow-[0_3px_0_0_#000] ${FOCUS}`}>
+            <span className="h-2.5 w-2.5 rounded-full bg-white" />
+            {phase === 'saved' ? <>Record<span className="hidden sm:inline">&nbsp;again</span></> : 'Record'}
           </button>
         )}
-        <span className="flex items-center gap-2 px-2 text-[15px] font-medium tabular-nums sm:px-3">
-          <span className={`h-2 w-2 rounded-full ${recording ? 'animate-pulse bg-[#FF3B1F]' : 'bg-[#C9CDD2]'}`} />
+        <span className="hidden items-center gap-2 px-3 text-[15px] font-medium tabular-nums sm:flex">
+          <span className={`h-2 w-2 rounded-full ${recording ? 'animate-pulse bg-[#FF3B1F] motion-reduce:animate-none' : 'bg-[#C9CDD2]'}`} />
           {timecode(tracks.elapsed)}
         </span>
         <span className="hidden h-7 w-px bg-[#E3E5E8] sm:block" />
         <span className={`hidden pl-2 pr-1 text-[14px] font-medium sm:inline ${recording ? '' : 'text-[#6B6F76]'}`}>Maya&apos;s internet</span>
-        <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Maya's internet" className="flex rounded-full border-[1.5px] border-black bg-white p-1">
+        <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Maya's internet" className="flex min-w-0 rounded-full bg-[#F6F7F8] p-0.5 sm:border-[1.5px] sm:border-black sm:bg-white sm:p-1">
           {NETWORKS.map((n) => {
             const on = network === n.id;
             const tone = n.id === 'offline' ? RED : n.id === 'slow' ? '#F5A623' : INK;
@@ -104,11 +113,11 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
                 aria-checked={on}
                 disabled={!recording}
                 onClick={() => setNetwork(n.id)}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:text-[#9AA0A8] ${FOCUS} ${on && recording ? 'bg-black text-white' : 'hover:bg-[#F6F7F8]'}`}
+                className={`flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:text-[#9AA0A8] sm:min-h-0 sm:px-3 sm:py-1.5 sm:text-[14px] ${FOCUS} ${on && recording ? 'bg-black text-white' : 'hover:bg-[#EEF0F2] sm:hover:bg-[#F6F7F8]'}`}
               >
-                {n.id === 'good' && <Wifi size={14} />}
-                {n.id === 'slow' && <WifiLow size={14} />}
-                {n.id === 'offline' && <WifiOff size={14} />}
+                {n.id === 'good' && <Wifi size={14} className="hidden sm:block" />}
+                {n.id === 'slow' && <WifiLow size={14} className="hidden sm:block" />}
+                {n.id === 'offline' && <WifiOff size={14} className="hidden sm:block" />}
                 <span>{n.label}</span>
                 {on && recording && <span className="h-1.5 w-1.5 rounded-full" style={{ background: tone }} />}
               </button>
@@ -116,16 +125,16 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
           })}
         </div>
       </div>
-      <p className="text-center text-[14px] text-[#6B6F76]" aria-live="polite">{hint}</p>
+      <p className="max-w-[40ch] text-center text-[14px] text-[#6B6F76] sm:max-w-none" aria-live="polite">{hint}</p>
     </div>
   );
 }
 
-/** The upload lines from each device to the project, behind the HTML pieces. */
+/** The upload lines from each device to the project, behind the HTML pieces (the lg scene). */
 function SceneLines({ phase, online, slow }: { phase: Phase; online: boolean; slow: boolean }) {
   const moving = phase !== 'idle';
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" aria-hidden>
+    <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 hidden h-full w-full lg:block" aria-hidden>
       <UploadLine d="M300 226 C 300 186, 520 214, 520 172" broken={!online && phase === 'recording'} moving={moving} slow={slow && phase === 'recording'} />
       <UploadLine d="M900 226 C 900 186, 680 214, 680 172" broken={false} moving={moving} />
       {!online && phase === 'recording' && (
@@ -138,17 +147,51 @@ function SceneLines({ phase, online, slow }: { phase: Phase; online: boolean; sl
   );
 }
 
-function UploadLine({ d, broken, moving, slow = false }: { d: string; broken: boolean; moving: boolean; slow?: boolean }) {
+/**
+ * The same two upload lines in the stacked layout below lg: one per person,
+ * named, running up into the project card. Stacked (below md) they are two
+ * straight lanes; two up (md) they curve from each card's centre.
+ */
+function FlowLines({ phase, online, slow }: { phase: Phase; online: boolean; slow: boolean }) {
+  const moving = phase !== 'idle';
+  const broken = !online && phase === 'recording';
+  const mayaSlow = slow && phase === 'recording';
+  const mayaTone = broken ? 'text-[#C42A14]' : mayaSlow ? 'text-[#B5770F]' : 'text-[#6B6F76]';
+  return (
+    <div className="relative -my-1 h-11 md:col-span-2 md:-my-2 md:h-12 lg:hidden" aria-hidden>
+      <svg viewBox="0 0 100 44" preserveAspectRatio="none" className="absolute inset-0 h-full w-full md:hidden">
+        <UploadLine d="M38 44 V0" broken={broken} moving={moving} slow={mayaSlow} fluid />
+        <UploadLine d="M62 44 V0" broken={false} moving={moving} fluid />
+      </svg>
+      <svg viewBox="0 0 100 48" preserveAspectRatio="none" className="absolute inset-0 hidden h-full w-full md:block">
+        <UploadLine d="M25 48 C 25 24, 46 24, 46 0" broken={broken} moving={moving} slow={mayaSlow} fluid />
+        <UploadLine d="M75 48 C 75 24, 54 24, 54 0" broken={false} moving={moving} fluid />
+      </svg>
+      <span className={`absolute right-[calc(62%+18px)] top-1/2 -translate-y-1/2 text-[12px] font-medium md:right-[calc(64%+18px)] ${mayaTone}`}>Maya</span>
+      <span className="absolute left-[calc(62%+18px)] top-1/2 -translate-y-1/2 text-[12px] font-medium text-[#6B6F76] md:left-[calc(64%+18px)]">Sam</span>
+      {broken && (
+        <span className="absolute left-[38%] top-1/2 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-[#FF3B1F] bg-white md:left-[35%]">
+          <X className="h-3.5 w-3.5 text-[#FF3B1F]" strokeWidth={3} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function UploadLine({ d, broken, moving, slow = false, fluid = false }: { d: string; broken: boolean; moving: boolean; slow?: boolean; fluid?: boolean }) {
+  const reduce = useReducedMotionConfig();
+  const flowing = moving && !broken && !reduce;
   return (
     <motion.path
       d={d}
       fill="none"
       stroke={broken ? RED : slow ? '#F5A623' : moving ? INK : '#C9CDD2'}
-      strokeWidth={1.6}
+      strokeWidth={fluid ? 2 : 1.6}
       strokeLinecap="round"
       strokeDasharray="6 8"
-      animate={moving && !broken ? { strokeDashoffset: [0, -32] } : { strokeDashoffset: 0 }}
-      transition={moving && !broken ? { duration: slow ? 3 : 0.8, repeat: Infinity, ease: 'linear' } : { duration: 0 }}
+      vectorEffect={fluid ? 'non-scaling-stroke' : undefined}
+      animate={flowing ? { strokeDashoffset: [0, -32] } : { strokeDashoffset: 0 }}
+      transition={flowing ? { duration: slow ? 3 : 0.8, repeat: Infinity, ease: 'linear' } : { duration: 0 }}
     />
   );
 }
@@ -156,27 +199,27 @@ function UploadLine({ d, broken, moving, slow = false }: { d: string; broken: bo
 function ProjectBox({ phase, tracks, online, slow }: { phase: Phase; tracks: Tracks; online: boolean; slow: boolean }) {
   const done = phase === 'saved' && PEOPLE.every((p) => tracks.uploaded[p.id] >= tracks.elapsed - 0.01);
   return (
-    <div className={`absolute rounded-[1.4cqw] border-2 border-black bg-white p-[1.4cqw] shadow-[0_4px_0_0_#000] ${SCENE_TEXT}`} style={at(450, 18, 300)} aria-live="polite">
+    <div className={`w-full rounded-[1.08em] border-2 border-black bg-white p-[1.08em] shadow-[0_4px_0_0_#000] md:col-span-2 md:mx-auto md:max-w-[420px] lg:mx-0 lg:max-w-none ${PLACED}`} style={at(450, 18, 300)} aria-live="polite">
       <p className="flex items-center justify-between font-semibold">
         Your project
-        {done && <span className="grid h-[1.9cqw] w-[1.9cqw] place-items-center rounded-full bg-[#C7F000]"><Check className="h-[70%] w-[70%]" strokeWidth={3} /></span>}
+        {done && <span className="grid h-[1.46em] w-[1.46em] place-items-center rounded-full bg-[#C7F000]"><Check className="h-[70%] w-[70%]" strokeWidth={3} /></span>}
       </p>
-      <div className="mt-[0.8cqw] space-y-[0.7cqw]">
+      <div className="mt-[0.62em] space-y-[0.54em]">
         {PEOPLE.map((p) => {
           const pct = tracks.elapsed > 0 ? Math.min(100, (tracks.uploaded[p.id] / tracks.elapsed) * 100) : 0;
           const paused = p.id === 'maya' && !online && phase === 'recording';
           return (
-            <div key={p.id} className="grid grid-cols-[3.2em_minmax(0,1fr)_2.6em] items-center gap-[0.6cqw]">
+            <div key={p.id} className="grid grid-cols-[3.2em_minmax(0,1fr)_2.6em] items-center gap-[0.46em]">
               <span>{p.name}</span>
-              <span className="h-[0.7cqw] min-h-[4px] overflow-hidden rounded-full bg-[#EEF0F2]">
-                <span className="block h-full rounded-full transition-[width] duration-200" style={{ width: `${pct}%`, background: paused ? RED : INK }} />
+              <span className="h-[0.54em] min-h-[4px] overflow-hidden rounded-full bg-[#EEF0F2]">
+                <span className="block h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${pct}%`, background: paused ? RED : INK }} />
               </span>
               <span className={`text-right tabular-nums ${paused ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{Math.round(pct)}%</span>
             </div>
           );
         })}
       </div>
-      <p className="mt-[0.7cqw] hidden text-[#6B6F76] sm:block">
+      <p className="mt-[0.54em] text-[#6B6F76]">
         {phase === 'idle' ? 'Waiting for the first take' : done ? 'Two complete tracks, no gaps' : !online && phase === 'recording' ? "Maya's upload paused" : slow && phase === 'recording' ? "Maya's upload is slower, it will catch up" : 'Receiving tracks'}
       </p>
     </div>
@@ -193,9 +236,9 @@ function DeviceTile({ person, frozen, slow, phase, elapsed }: { person: Person; 
   const x = TILE_X[person.id];
 
   return (
-    <div className={`absolute overflow-hidden rounded-[1.4cqw] border-2 border-black bg-white shadow-[0_4px_0_0_#000] ${SCENE_TEXT}`} style={at(x, 226, 480)}>
-      <div className="flex items-center justify-between gap-2 px-[1.2cqw] py-[0.8cqw]">
-        <span className="flex min-w-0 items-center gap-[0.6cqw] font-medium">
+    <div className={`overflow-hidden rounded-[1.08em] border-2 border-black bg-white shadow-[0_4px_0_0_#000] ${PLACED}`} style={at(x, 226, 480)}>
+      <div className="flex items-center justify-between gap-2 px-[0.92em] py-[0.62em]">
+        <span className="flex min-w-0 items-center gap-[0.46em] font-medium">
           <MonitorSmartphone className="h-[1.3em] w-[1.3em] shrink-0" strokeWidth={1.8} />
           <span className="truncate">{person.name}&apos;s device</span>
         </span>
@@ -206,7 +249,7 @@ function DeviceTile({ person, frozen, slow, phase, elapsed }: { person: Person; 
           src={person.cam}
           poster={person.poster}
           paused={frozen}
-          className={`h-full w-full object-cover transition-[filter] duration-500 ${frozen ? 'blur-[2px] grayscale' : ''}`}
+          className={`h-full w-full object-cover transition-[filter] duration-500 motion-reduce:transition-none ${frozen ? 'blur-[2px] grayscale' : ''}`}
         />
         <AnimatePresence>
           {slow && (
@@ -243,7 +286,7 @@ function StatusPill({ phase }: { phase: Phase }) {
   const rec = phase === 'recording';
   return (
     <span className={`flex shrink-0 items-center gap-[0.5em] rounded-full px-[0.7em] py-[0.2em] font-medium ${rec ? 'bg-[#FFECE8] text-[#C42A14]' : 'bg-[#EEF0F2] text-[#4A4E55]'}`}>
-      <span className={`h-[0.5em] w-[0.5em] rounded-full ${rec ? 'animate-pulse bg-[#FF3B1F]' : 'bg-[#9AA0A8]'}`} />
+      <span className={`h-[0.5em] w-[0.5em] rounded-full ${rec ? 'animate-pulse bg-[#FF3B1F] motion-reduce:animate-none' : 'bg-[#9AA0A8]'}`} />
       {rec ? 'Recording' : 'Ready'}
     </span>
   );
@@ -315,20 +358,20 @@ function LocalCopy({ person, phase, elapsed }: { person: Person; phase: Phase; e
   const live = phase !== 'idle' && !saved;
   const label = saved ? `Saved on ${person.device}` : live ? `Recording on ${person.device}` : `Ready to record on ${person.device}`;
   return (
-    <div className="border-t-2 border-black px-[1.4cqw] py-[1.1cqw]">
-      <div className="flex items-center gap-[0.8cqw]">
+    <div className="border-t-2 border-black px-[1.08em] py-[0.85em]">
+      <div className="flex items-center gap-[0.62em]">
         {saved ? (
-          <span className="grid h-[1.9cqw] w-[1.9cqw] shrink-0 place-items-center rounded-full border-[0.15cqw] border-black bg-[#C7F000]"><Check className="h-[65%] w-[65%]" strokeWidth={3} /></span>
+          <span className="grid h-[1.46em] w-[1.46em] shrink-0 place-items-center rounded-full border border-black bg-[#C7F000]"><Check className="h-[65%] w-[65%]" strokeWidth={3} /></span>
         ) : live ? (
-          <span className="h-[1.1cqw] w-[1.1cqw] shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />
+          <span className="h-[0.85em] w-[0.85em] shrink-0 animate-pulse rounded-full bg-[#FF3B1F] motion-reduce:animate-none" aria-hidden="true" />
         ) : (
-          <HardDrive className="h-[1.9cqw] w-[1.9cqw] shrink-0" strokeWidth={2} aria-hidden="true" />
+          <HardDrive className="h-[1.46em] w-[1.46em] shrink-0" strokeWidth={2} aria-hidden="true" />
         )}
-        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-        <span className="shrink-0 rounded-full border-[0.12cqw] border-black px-[0.7em] py-[0.1em] font-semibold tabular-nums">{timecode(elapsed)}</span>
+        <span className="min-w-0 flex-1 font-medium leading-snug lg:truncate">{label}</span>
+        <span className="shrink-0 rounded-full border border-black px-[0.7em] py-[0.1em] font-semibold tabular-nums">{timecode(elapsed)}</span>
       </div>
-      <span className="mt-[0.9cqw] block h-[0.9cqw] min-h-[6px] overflow-hidden rounded-full border-[0.12cqw] border-black bg-white">
-        <span className="block h-full rounded-full bg-[#C7F000] transition-[width] duration-200" style={{ width: `${fill}%` }} />
+      <span className="mt-[0.7em] block h-[0.7em] min-h-[6px] overflow-hidden rounded-full border border-black bg-white">
+        <span className="block h-full rounded-full bg-[#C7F000] transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${fill}%` }} />
       </span>
     </div>
   );
