@@ -34,6 +34,8 @@ function latestMeeting(): string {
 async function hostStartsMeeting(host: Page): Promise<string> {
   await signIn(host);
   await host.goto('/dashboard');
+  // The Library meeting page is a notes meeting's page (a plain call keeps no transcript page): pick With notes.
+  await host.getByRole('radio', { name: 'With notes' }).click();
   await host.getByRole('button', { name: /Start a meeting/ }).click();
   await host.waitForURL(/\/studio\//, { timeout: 60_000 });
   made = latestMeeting();
