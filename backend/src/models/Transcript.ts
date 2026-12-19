@@ -46,6 +46,8 @@ export interface ITranscript extends Document {
   speakers: ISpeakerEntry[];   // Names and merges the owner chose (utils/speakerNames.ts); words keep their labels
   /** Where the words' speaker labels came from: each person's own track (exact), the provider's model (mixed audio), or none. */
   speakerSource?: 'tracks' | 'model' | 'none';
+  /** Goes up by one on every word correction (collab-coediting phase 2): editors tell a missed correction by a gap. */
+  wordsRev?: number;
   generatedAt: Date;           // When transcript was created
   createdAt: Date;
   updatedAt: Date;
@@ -125,6 +127,7 @@ const TranscriptSchema = new Schema<ITranscript>(
       default: [],
     },
     speakerSource: { type: String, enum: ['tracks', 'model', 'none'] },
+    wordsRev: { type: Number },
     generatedAt: {
       type: Date,
       default: Date.now,

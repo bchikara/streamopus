@@ -14,6 +14,8 @@ import { useCleanupFetcher, useRetakesFetcher } from './useTranscriptData';
 import { correctEditWords, retryEditWords, saveSpeakers, takeSpeakers, useEditWords, type WordPart } from '../captions/takeWords';
 import { speakerViews, type SpeakerEntry } from '@/lib/edit/speakers';
 import type { SpeakerTools } from './fixHistory';
+import { peerHints } from '@/lib/edit/collabView';
+import { wordAtTime } from '@/lib/edit/textSearch';
 
 /**
  * The transcript panel inside the editor (listed in ../panels.ts): fetches
@@ -129,6 +131,8 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   const words = load.state === 'ready' ? load.words : NO_WORDS;
   const shared = useSharedSelection(editor, words);
   const speakerTools = useSpeakerTools(parts, words);
+  // Which paragraph each other person is in (their selection, else their playhead), in their colour.
+  const hints = useMemo(() => peerHints(editor.peers, (t) => editedToSource(doc, t), (s) => wordAtTime(words, s)), [editor.peers, doc, words]);
 
   if (load.state === 'loading') return <p role="status" className={NOTE}>Loading the transcript…</p>;
   if (load.state === 'failed') {
@@ -142,5 +146,5 @@ export function EditorTranscript({ editor }: { editor: Editor }) {
   const none = load.state === 'none';
   const note = none ? (load.making ? transcribingNote(source.duration) :'This take has no transcript yet. Make one from the take\u2019s page in the Library to edit by text. Silences can be cleaned up without one.') : undefined;
   return <TranscriptPanel words={words} emptyNote={note} onCorrect={onCorrect} onPickRange={shared.onPickRange} picked={shared.picked} doc={doc} onChange={onChange} currentSourceTime={sourceTime} onSeek={onSeek} onPlayFrom={onPlayFrom} speakers={speakers} duration={source.duration} cleanup={cleanup} retakes={retakes} sourceOf={sourceOf}
-    fillers={load.state === 'ready' ? load.fillers : undefined} speakerTools={speakerTools} />;
+    fillers={load.state === 'ready' ? load.fillers : undefined} speakerTools={speakerTools} peerHints={hints} />;
 }

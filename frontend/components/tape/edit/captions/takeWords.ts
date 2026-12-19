@@ -17,20 +17,25 @@ import type { TranscriptLoad } from '../transcript/useTranscriptData';
  * /api/recordings/:id/transcript/words) update them everywhere at once and
  * tell the transcript panel through the `cue:transcript-words` event.
  * Saved caption styles (/api/caption-styles) live here too.
+ *
+ * Co-editing (collab-coediting phase 2): another editor's corrections arrive
+ * live (`edit:words`, collab/useEditRoom.ts -> applyWordFixes) and show here
+ * like one's own. Each carries the transcript's correction number; a number
+ * skipped means one was missed, and the words are read again.
  */
 
 export interface TakeWord extends TextWord { original?: string }
 export const WORDS_EVENT = 'cue:transcript-words';
 export interface WordsEventDetail { recordingId: string; words: TakeWord[] }
 
-interface Entry { load: TranscriptLoad; subs: Set<(l: TranscriptLoad) => void>; started: boolean }
+interface Entry { load: TranscriptLoad; subs: Set<(l: TranscriptLoad) => void>; started: boolean; /** The last correction number seen (backend Transcript.wordsRev). */ rev: number }
 const entries = new Map<string, Entry>();
 const RECHECK_MS = 20_000;
-interface Reply { success?: boolean; status?: string; transcript?: { language?: string; words?: TakeWord[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null }
+interface Reply { success?: boolean; status?: string; transcript?: { language?: string; words?: TakeWord[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]>; wordsRev?: number } | null }
 
 function entry(id: string): Entry {
   let e = entries.get(id);
-  if (!e) { e = { load: { state: 'loading' }, subs: new Set(), started: false }; entries.set(id, e); }
+  if (!e) { e = { load: { state: 'loading' }, subs: new Set(), started: false, rev: 0 }; entries.set(id, e); }
   return e;
 }
 
@@ -45,11 +50,40 @@ function fetchWords(id: string): void {
     if (!r.success) { publish(id, { state: 'failed' }); entry(id).started = false; return; }
     const t = r.transcript;
     // Words carry the names chosen for their speakers; the stored label stays in speakerId (lib/edit/speakers.ts).
-    if (t?.words) { publish(id, { state: 'ready', words: showSpeakers(t.words, t.speakers), language: t.language ?? '', fillers: t.fillers ?? [], speakers: t.speakers ?? [] }); return; }
+    if (t?.words) { entry(id).rev = t.wordsRev ?? 0; publish(id, { state: 'ready', words: showSpeakers(t.words, t.speakers), language: t.language ?? '', fillers: t.fillers ?? [], speakers: t.speakers ?? [] }); return; }
     const making = r.status === 'processing' || r.status === 'queued';
     publish(id, { state: 'none', making });
     if (making) window.setTimeout(() => fetchWords(id), RECHECK_MS);
   });
+}
+
+/** Corrected words, by index, into a loaded list; tells the transcript panel. */
+function putWords(id: string, fixes: ReadonlyArray<{ i: number; text: string; original?: string }>): void {
+  const e = entry(id);
+  if (e.load.state !== 'ready' || fixes.length === 0) return;
+  const words = [...(e.load.words as TakeWord[])];
+  for (const w of fixes) if (words[w.i]) words[w.i] = { ...words[w.i], text: w.text, original: w.original };
+  publish(id, { ...e.load, words });
+  window.dispatchEvent(new CustomEvent<WordsEventDetail>(WORDS_EVENT, { detail: { recordingId: id, words } }));
+}
+
+/**
+ * Another editor's corrections (`edit:words`): applied when they are the next
+ * ones; ignored when already here (one's own, or seen); a gap reads the words
+ * again. Answers what happened.
+ */
+export function applyWordFixes(id: string, rev: number, fixes: ReadonlyArray<{ i: number; text: string; original?: string }>): 'applied' | 'reread' | 'ignored' {
+  const e = entries.get(id);
+  if (!e || e.load.state !== 'ready' || rev <= e.rev) return 'ignored';
+  if (rev !== e.rev + 1) { fetchWords(id); return 'reread'; }
+  e.rev = rev;
+  putWords(id, fixes);
+  return 'applied';
+}
+
+/** Back after a drop: every loaded transcript is read again, in case a correction was missed. */
+export function rereadTakeWords(): void {
+  for (const [id, e] of entries) if (e.load.state === 'ready') fetchWords(id);
 }
 
 /** Try Again after a failed load, without reloading the page. */
@@ -146,18 +180,23 @@ export function useCues(words: ReadonlyArray<TakeWord>, doc: EditDoc): Cue[] {
   return useMemo(() => buildCues(words, doc.clips, doc.captions, doc.format), [words, doc.clips, doc.captions, doc.format]);
 }
 
-/** Saves corrections to the take's transcript; null when saved, else the reason in plain words. */
+type Fixed = { i: number; text: string; original?: string };
+
+/**
+ * Saves corrections to the take's transcript; null when saved, else the reason in plain words.
+ * With others correcting too, the server merges word by word: a word someone else corrected first
+ * keeps theirs and comes back in `skipped`, which is shown too (it is what is stored).
+ */
 export async function correctWords(recordingId: string, changes: WordChange[]): Promise<string | null> {
   if (!changes.length) return null;
-  const r = (await api.patch(`/api/recordings/${recordingId}/transcript/words`, { changes })) as { success?: boolean; message?: string; words?: Array<{ i: number; text: string; original?: string }> };
+  const r = (await api.patch(`/api/recordings/${recordingId}/transcript/words`, { changes })) as { success?: boolean; message?: string; words?: Fixed[]; skipped?: Fixed[]; rev?: number };
   if (!r.success || !r.words) return plain(r.message, 'Could not save the correction. Check the connection and try again.');
   const e = entry(recordingId);
-  if (e.load.state === 'ready') {
-    const words = [...(e.load.words as TakeWord[])];
-    for (const w of r.words) if (words[w.i]) words[w.i] = { ...words[w.i], text: w.text, original: w.original };
-    publish(recordingId, { ...e.load, words });
-    window.dispatchEvent(new CustomEvent<WordsEventDetail>(WORDS_EVENT, { detail: { recordingId, words } }));
-  }
+  const gap = typeof r.rev === 'number' && r.rev > e.rev + 1;
+  if (typeof r.rev === 'number') e.rev = Math.max(e.rev, r.rev);
+  putWords(recordingId, [...r.words, ...(r.skipped ?? [])]);
+  // Someone else corrected in between and that notice has not come yet: read the words again.
+  if (gap) fetchWords(recordingId);
   return null;
 }
 

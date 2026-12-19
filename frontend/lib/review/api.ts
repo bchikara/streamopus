@@ -104,6 +104,14 @@ async function publicSet(token: string, path: string, init: RequestInit, key: st
   return set ?? fail(b, fallback);
 }
 
+/**
+ * The review page is open (a heartbeat) or closing (`gone`): the editor's presence list shows who is
+ * watching (backend services/review/reviewPresence.ts). `keepalive` lets the last one leave with the page.
+ */
+export async function reviewHere(token: string, key: string | null, name: string, gone = false): Promise<void> {
+  await publicCall(token, '/here', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), ...(gone ? { gone: true } : {}) }), keepalive: gone }, key);
+}
+
 export const reviewComments = {
   post: (token: string, key: string | null, name: string, body: string, where: Moment | { parentId: string }) =>
     publicSet(token, '/comments', { method: 'POST', body: JSON.stringify({ name, body, ...where }) }, key, 'The comment was not saved. Try again.'),

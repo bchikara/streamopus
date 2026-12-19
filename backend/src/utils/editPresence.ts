@@ -2,14 +2,19 @@
  * What one person's presence in the editor may say (tracker collab-coediting).
  * Pure: the socket handler cleans every message through `cleanPresence` and
  * keeps nothing else. `doing` is a word from a fixed list, never free text,
- * so presence carries only where someone is.
+ * so presence carries only where someone is. `panel` is a word from a fixed
+ * list too.
  */
 import { MAX_DOING, MAX_SECONDS } from '../socket/editRoomLimits';
 
 export const DOING = ['cuts', 'captions', 'transcript', 'layout', 'titles', 'added', 'transitions', 'sound', 'people', 'media', 'chapters', 'comments', 'versions', 'templates', 'ask', 'chat', 'markers', 'viewing'] as const;
 export type Doing = typeof DOING[number];
 
-export interface Presence { at?: number; from?: number; to?: number; doing?: Doing }
+/** The side panel someone has open, so a follower can open the same one (follow mode, phase 2). */
+export const PANELS = ['people', 'media', 'transcript', 'assist', 'captions', 'layout', 'titles', 'added', 'transitions', 'sound', 'versions', 'chapters', 'templates', 'comments', 'chat'] as const;
+export type Panel = typeof PANELS[number];
+
+export interface Presence { at?: number; from?: number; to?: number; doing?: Doing; panel?: Panel }
 
 const secs = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_SECONDS ? Math.round(v * 1000) / 1000 : undefined);
 
@@ -21,6 +26,7 @@ export function cleanPresence(raw: unknown): Presence {
   const from = secs(r.from), to = secs(r.to);
   if (from !== undefined && to !== undefined && to >= from) { out.from = from; out.to = to; }
   if (typeof r.doing === 'string' && r.doing.length <= MAX_DOING && (DOING as readonly string[]).includes(r.doing)) out.doing = r.doing as Doing;
+  if (typeof r.panel === 'string' && r.panel.length <= MAX_DOING && (PANELS as readonly string[]).includes(r.panel)) out.panel = r.panel as Panel;
   return out;
 }
 

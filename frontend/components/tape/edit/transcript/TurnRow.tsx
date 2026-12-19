@@ -8,6 +8,7 @@ import { timecode } from '@/lib/edit/timeline';
 import { SOURCE_STRIDE } from '@/lib/edit/doc';
 import { FOCUS } from '@/components/tape/ui';
 import { wordId } from './useWordScroll';
+import type { PeerHint } from '@/lib/edit/collabView';
 
 /**
  * One speaker turn: who, when, and the words. Removed words stay where they
@@ -49,6 +50,8 @@ export interface TurnRowProps {
   retakes: Uint8Array | null;
   /** The speaker label can be clicked to rename (TextFixes.tsx). */
   renamable: boolean;
+  /** Others working in this paragraph (collab-coediting phase 2): a bar and their name in their colour. */
+  hints?: ReadonlyArray<PeerHint>;
 }
 
 const inAny = (ranges: ReadonlyArray<WordRange>, i: number) => ranges.some((m) => i >= m.from && i <= m.to);
@@ -92,6 +95,8 @@ function TurnRowInner(p: TurnRowProps) {
   }
   return (
     <div ref={p.measure} data-row={p.row} data-testid="transcript-turn" className="group/turn absolute left-0 right-0 px-4 pb-3.5" style={{ top: p.top }}>
+      {/* Someone else is here (Google Docs' coloured caret, at the grain of a paragraph): a bar at the edge in their colour. */}
+      {p.hints?.length ? <span aria-hidden className="absolute bottom-3.5 left-1 top-0 w-[3px] rounded-full" style={{ backgroundColor: p.hints[0].color }} /> : null}
       <p className="relative mb-0.5 flex select-none items-baseline gap-2 text-[12px] text-[#6B6F76]">
         <span data-turn-grab={p.row} data-testid="transcript-turn-grip" role="button" aria-label="Drag to move this paragraph" title="Drag to move this paragraph (or select it and press Alt+Shift+Up or Down)"
           className={`absolute -left-4 top-0 grid h-5 w-4 cursor-grab place-items-center rounded-[4px] text-[#6B6F76] hover:bg-[#E9EBEE] hover:text-black active:cursor-grabbing ${p.selFrom === p.turn.from && p.selTo === p.turn.to ? 'opacity-100' : 'opacity-0 group-hover/turn:opacity-100'}`}>
@@ -101,6 +106,7 @@ function TurnRowInner(p: TurnRowProps) {
           ? <button type="button" data-speaker-at={p.turn.from} data-testid="transcript-speaker" title="Rename this speaker" className="-mx-1 rounded-[6px] px-1 font-semibold text-black hover:bg-[#E9EBEE] hover:underline">{p.name}</button>
           : <span className="font-semibold text-black">{p.name}</span>)}
         {/* An added source's words sit on its own slot of the source axis: shown at the time inside that source. */}<span className="tabular-nums">{timecode(p.turn.start % SOURCE_STRIDE)}</span>
+        {p.hints?.map((h) => <span key={h.cid} data-testid="transcript-peer" data-name={h.name} className="rounded-[4px] px-1 text-[10px] font-semibold leading-[14px] text-white" style={{ backgroundColor: h.color }}>{h.name.trim().split(/\s+/)[0]}<span className="sr-only"> is here</span></span>)}
       </p>
       <p className="text-[15px] leading-[1.75] text-black">{out}</p>
     </div>

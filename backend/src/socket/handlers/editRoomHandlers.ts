@@ -1,7 +1,8 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import { cleanPresence, takeToken, type Bucket, type Presence } from '../../utils/editPresence';
-import { displayName, editAccess, editsOfUser } from '../../services/editRoom';
+import { displayName, editAccess, editsOfUser, savesSince } from '../../services/editRoom';
+import { reviewersOf } from '../../services/review/reviewPresence';
 import { JOIN_BURST, JOIN_RATE, MAX_EDITS_PER_SOCKET, MAX_PEOPLE_LISTED, PRESENCE_BURST, PRESENCE_RATE } from '../editRoomLimits';
 import { socketUserId } from './access';
 
@@ -16,10 +17,16 @@ import { socketUserId } from './access';
  * which checks access and the revision on its own; this file never changes
  * a document.
  *
- * Events in: `edit:join {editId}` (ack {ok, canEdit, role, people, me}),
+ * Events in: `edit:join {editId, since?}` (ack {ok, canEdit, role, people,
+ * me, rev, viewers, missed?}: `since` is the revision this editor last saw;
+ * after a reconnect the saves made meanwhile come back in `missed`, from the
+ * save log, so it can say who changed what; `viewers` are the people on a
+ * review page of this edit (services/review/reviewPresence.ts)),
  * `edit:presence {editId, at?, from?, to?, doing?}`, `edit:leave {editId}`.
  * Events out (to the room): `edit:here`, `edit:presence` {editId, peer},
- * `edit:left` {editId, cid}; `edit:saved` comes from the save itself.
+ * `edit:left` {editId, cid}; `edit:saved` comes from the save itself,
+ * `edit:words` from a transcript correction (services/editRoomWords.ts),
+ * `edit:viewer` from a review page's heartbeat.
  */
 
 type Ack = (answer: unknown) => void;
@@ -73,9 +80,13 @@ async function join(io: Server, socket: Socket, payload: unknown, ack: Ack): Pro
   const joined: Joined = { room: access.room, canEdit: access.canEdit, name: await displayName(me), p: {} };
   d.edits[editId] = joined;
   await socket.join([access.room, editsOfUser(me)]);
-  const people = await peopleIn(io, access.room, socket.id);
+  const since = (payload as { since?: unknown }).since;
+  const [people, viewers, missed] = await Promise.all([
+    peopleIn(io, access.room, socket.id), reviewersOf(editId),
+    typeof since === 'number' ? savesSince(editId, Math.floor(since), access.rev) : Promise.resolve(null),
+  ]);
   socket.to(access.room).emit('edit:here', { editId, peer: peerOf(socket.id, me, joined) });
-  ack({ ok: true, me: socket.id, canEdit: access.canEdit, role: access.role, people });
+  ack({ ok: true, me: socket.id, user: me, canEdit: access.canEdit, role: access.role, people, rev: access.rev, viewers, ...(missed ? { missed: missed.saves, complete: missed.complete } : {}) });
 }
 
 async function presence(socket: Socket, payload: unknown): Promise<void> {

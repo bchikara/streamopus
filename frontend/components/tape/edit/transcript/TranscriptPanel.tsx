@@ -10,6 +10,7 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, KBD, SEGMENT, SEGMENTED } from
 import { CleanupView } from './CleanupView';
 import { FindBar } from './FindBar';
 import { RemoveReview } from './RemoveReview';
+import type { PeerHint } from '@/lib/edit/collabView';
 import { TranscriptView, type TranscriptViewHandle, type WordSelection } from './TranscriptView';
 import { useCleanup, type CleanupFetcher } from './useCleanup';
 import { useFind, useFindRequest, type CorrectWords } from './useFind';
@@ -54,6 +55,8 @@ export interface TranscriptPanelProps {
   /** The take's words in the order they were said, SOURCE seconds. */
   words: ReadonlyArray<TextWord>;
   doc: EditDoc;
+  /** Where the other people in the edit are, as words (collab-coediting phase 2). */
+  peerHints?: ReadonlyArray<PeerHint>;
   /** One finished change: the next document and the name of the undo step ("Removed 12 words"). */
   onChange: (nextDoc: EditDoc, label: string) => void;
   /** Where the playhead is, in SOURCE seconds. */
@@ -196,7 +199,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
         <TranscriptView handle={view} words={words} turns={turns} map={map} uid={uid} nameOf={nameOf} active={active} selection={selection} onSelect={setSelection}
           matches={find.matches} current={find.matches[find.current] ?? null} onSeek={onSeek} onRemove={remove} onRestore={restore} onCopy={copy} onFind={focusFind}
           onCut={moves.cut} onPaste={moves.paste} onMove={moves.move} onNudge={moves.nudge} onMoveTurn={moves.moveParagraph} jumps={jumps}
-          fillers={fillers?.starts ?? null} retakes={retakeWords} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} />
+          fillers={fillers?.starts ?? null} retakes={retakeWords} onRemoveFiller={removeFiller} onCorrectWord={props.onCorrect ? fixes.correct : undefined} onSpeaker={props.speakerTools ? fixes.editSpeaker : undefined} peerHints={props.peerHints} />
       )}
       {tab === 'transcript' && <FixBars fixes={fixes} words={words} speakers={props.speakerTools} />}
       <div className="flex min-h-[52px] items-center gap-2 border-t border-[#E3E5E8] bg-white px-3 py-2">

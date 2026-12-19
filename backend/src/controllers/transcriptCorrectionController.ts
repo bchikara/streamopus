@@ -6,6 +6,8 @@ import { logger } from '../utils/logger';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { applySpeakerChange, canonicalSpeaker, cleanSpeakerList, readSpeakerChange, speakerLabels, type SpeakerEntry } from '../utils/speakerNames';
 import { nameInOtherTakes, refreshNamedText } from '../services/speakerNamesEverywhere';
+import { announceWords } from '../services/editRoomWords';
+import { mergeWordChanges, wordUpdate, type WordNow } from '../utils/wordMerge';
 
 /**
  * PATCH /api/recordings/:id/transcript/words: the owner corrects what
@@ -16,10 +18,16 @@ import { nameInOtherTakes, refreshNamedText } from '../services/speakerNamesEver
  * call with every matching word listed.
  *
  * Body: { changes: [{ i, from, to }] }. `i` is the word's index, `from` the
- * text the editor showed (refused with 409 when the stored text differs, so
- * two tabs cannot overwrite each other blindly), `to` the new text (1 to 60
- * characters, one line; emoji allowed). Times never change. The first text
- * speech-to-text gave is kept in `original`; correcting back to it clears it.
+ * text the editor showed, `to` the new text (1 to 60 characters, one line;
+ * emoji allowed). Times never change. The first text speech-to-text gave is
+ * kept in `original`; correcting back to it clears it.
+ *
+ * Several editors at once (collab-coediting phase 2): merged word by word
+ * (utils/wordMerge.ts). A word someone else corrected since this editor
+ * read it keeps theirs and comes back in `skipped`; the rest is written in
+ * one update conditional on the transcript's `wordsRev`, so two requests
+ * never undo each other's words. Every editor of the take hears the change
+ * (`edit:words`, services/editRoomWords.ts). Answer: {words, skipped, rev}.
  */
 
 export const MAX_CORRECTIONS = 2000;
@@ -57,28 +65,40 @@ async function ownedTranscript(req: Request): Promise<ITranscript | null> {
   return owned ? Transcript.findOne({ recordingId: recording._id }) : null;
 }
 
+const MAX_TRIES = 4;
+type WordsLean = { _id: mongoose.Types.ObjectId; words: Array<{ text: string; original?: string }>; wordsRev?: number };
+
+/** Writes the merge, retried when another correction landed between the read and the write. */
+async function writeCorrections(id: mongoose.Types.ObjectId, changes: Change[]): Promise<{ words: WordNow[]; skipped: WordNow[]; rev: number; wrote: boolean } | null> {
+  for (let n = 0; n < MAX_TRIES; n++) {
+    const t = await Transcript.findById(id).select('words wordsRev').lean<WordsLean>();
+    if (!t) return null;
+    const m = mergeWordChanges(t.words, changes);
+    const rev = t.wordsRev ?? 0;
+    if (m.apply.length === 0) return { words: m.same, skipped: m.skipped, rev, wrote: false };
+    const after = t.words.map((w) => ({ ...w }));
+    for (const w of m.apply) after[w.i] = { ...after[w.i], text: w.text };
+    const { $set, $unset } = wordUpdate(m.apply);
+    const done = await Transcript.updateOne(
+      { _id: id, wordsRev: t.wordsRev ?? null },
+      { $set: { ...$set, fullText: joinWords(after), wordsRev: rev + 1 }, ...(Object.keys($unset).length ? { $unset } : {}) },
+    );
+    if (done.modifiedCount === 1) return { words: [...m.apply, ...m.same], skipped: m.skipped, rev: rev + 1, wrote: true };
+  }
+  return null;
+}
+
 export const correctTranscriptWords = async (req: Request, res: Response): Promise<void> => {
   try {
     const changes = readChanges(req.body);
     if (typeof changes === 'string') { res.status(400).json({ success: false, message: changes }); return; }
     const t = await ownedTranscript(req);
     if (!t) { res.status(404).json({ success: false, message: 'Not found' }); return; }
-
-    for (const c of changes) {
-      const w = t.words[c.i];
-      if (!w || w.text !== c.from) { res.status(409).json({ success: false, message: 'The transcript changed in another tab. Reload to see it.' }); return; }
-    }
-    for (const c of changes) {
-      const w = t.words[c.i];
-      if (w.text === c.to) continue;
-      const original = w.original ?? w.text;
-      w.text = c.to;
-      w.original = c.to === original ? undefined : original;
-    }
-    t.markModified('words');
-    t.fullText = joinWords(t.words);
-    await t.save();
-    res.json({ success: true, words: changes.map((c) => ({ i: c.i, text: t.words[c.i].text, ...(t.words[c.i].original ? { original: t.words[c.i].original } : {}) })) });
+    if (changes.some((c) => !t.words[c.i])) { res.status(400).json({ success: false, message: 'A correction names a word that is not there.' }); return; }
+    const r = await writeCorrections(t._id as mongoose.Types.ObjectId, changes);
+    if (!r) { res.status(409).json({ success: false, message: 'The transcript is changing a lot right now. Try again.' }); return; }
+    res.json({ success: true, words: r.words, skipped: r.skipped, rev: r.rev });
+    if (r.wrote) void announceWords(String(t.recordingId), r.rev, r.words, String(req.user?.userId));
   } catch (error) {
     logger.error('correctTranscriptWords failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the correction' });

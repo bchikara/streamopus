@@ -198,7 +198,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <AssistMarks editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
             {!drag.ghost && !drag.moving && <RollZones editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />}
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
-            <PeerMarks peers={editor.peers} pps={view.pps} height={height} />
+            <PeerMarks peers={editor.peers} marks={editor.changeMarks} doc={editor.store.doc} pps={view.pps} height={height} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />
             {drag.marquee && <div aria-hidden data-testid="edit-marquee" className="pointer-events-none absolute z-[8] rounded-[3px] border-[1.5px] border-dashed border-black bg-[#C7F000]/20" style={{ left: drag.marquee.x, top: drag.marquee.y, width: drag.marquee.w, height: drag.marquee.h }} />}
           </div>

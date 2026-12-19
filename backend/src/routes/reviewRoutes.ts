@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { optionalAuth } from '../middleware/authMiddleware';
 import { linkDecisionLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
-import { deleteReviewComment, getReview, getReviewMedia, patchReviewComment, postReviewComment } from '../controllers/reviewController';
+import { deleteReviewComment, getReview, getReviewMedia, patchReviewComment, postReviewComment, postReviewHere } from '../controllers/reviewController';
 import { postReviewApproval } from '../controllers/approvalController';
 
 /** PUBLIC: the review page behind a share link (controllers/reviewController.ts). The token is the permission. */
@@ -10,6 +10,7 @@ const router = Router();
 router.use(reviewIpLimiter);
 router.get('/:token', reviewReadLimiter, optionalAuth, getReview);
 router.get('/:token/media/:part', reviewReadLimiter, optionalAuth, getReviewMedia);
+router.post('/:token/here', reviewReadLimiter, optionalAuth, postReviewHere);
 router.post('/:token/comments', reviewWriteLimiter, optionalAuth, postReviewComment);
 router.patch('/:token/comments/:id', reviewWriteLimiter, optionalAuth, patchReviewComment);
 router.delete('/:token/comments/:id', reviewWriteLimiter, optionalAuth, deleteReviewComment);

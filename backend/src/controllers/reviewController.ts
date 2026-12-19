@@ -12,6 +12,7 @@ import { cleanReviewerName, reviewerIdOf } from '../utils/reviewToken';
 import { logger } from '../utils/logger';
 import { linkApproval } from '../services/approvals/viaLink';
 import { recordActivity } from '../services/activity';
+import { markReviewer } from '../services/review/reviewPresence';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -168,5 +169,22 @@ export const deleteReviewComment = async (req: Request, res: Response): Promise<
   } catch (error) {
     logger.error('Review comment delete failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not delete the comment' });
+  }
+};
+
+/**
+ * POST /api/review/:token/here {name?, gone?}: the review page is open (a
+ * heartbeat every 20 s) or closing (`gone`). The editor's presence list shows
+ * who is watching (services/review/reviewPresence.ts). Answers 204.
+ */
+export const postReviewHere = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    await markReviewer(o, req.body);
+    res.status(204).end();
+  } catch (error) {
+    logger.error('Review presence failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not update who is here' });
   }
 };

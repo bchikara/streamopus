@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isFailure, openReview, reviewComments, type Failure, type ReviewInfo } from '@/lib/review/api';
+import { isFailure, openReview, reviewComments, reviewHere, type Failure, type ReviewInfo } from '@/lib/review/api';
 import { placeFromServer, threadsOf } from '@/lib/review/anchors';
 import { reviewerKey, saveName, savedName } from '@/lib/review/reviewer';
 import type { CommentSet, Moment } from '@/lib/review/types';
@@ -64,6 +64,30 @@ function useReview(token: string) {
   return { key, info, failure, problem, apply, setApproval, load };
 }
 
+const HERE_MS = 20_000;
+
+/**
+ * Tells the editor who is watching (collab-coediting phase 2; Google Docs
+ * lists people on a shared link beside the editors): a beat every 20 s while
+ * the page is shown, `gone` when it is hidden or closed. Nothing on this page
+ * changes because of it.
+ */
+function useHere(token: string, key: string | null, name: string, open: boolean) {
+  const latest = useRef(name);
+  latest.current = name;
+  useEffect(() => {
+    if (!open) return;
+    const beat = () => { if (document.visibilityState === 'visible') void reviewHere(token, key, latest.current); };
+    const leave = () => { void reviewHere(token, key, latest.current, true); };
+    const onVisible = () => { if (document.visibilityState === 'visible') beat(); else leave(); };
+    beat();
+    const id = window.setInterval(beat, HERE_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pagehide', leave);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('pagehide', leave); leave(); };
+  }, [token, key, open]);
+}
+
 export function ReviewPage({ token }: { token: string }) {
   const { key, info, failure, problem, apply, setApproval, load } = useReview(token);
   const player = useRef<ReviewPlayerHandle>(null);
@@ -74,6 +98,7 @@ export function ReviewPage({ token }: { token: string }) {
   const onTime = useCallback((sec: number) => setT(sec), []);
   const threads = useMemo(() => threadsOf(info?.comments ?? [], placeFromServer), [info?.comments]);
   const asName = info?.me ? info.me.name ?? 'You' : name.trim();
+  useHere(token, key, info?.me ? '' : name.trim(), Boolean(info));
   const actions: ThreadActions = {
     reply: (parentId, body) => apply(reviewComments.post(token, key, asName, body, { parentId })),
     resolve: async (id, resolved) => { await apply(reviewComments.resolve(token, key, id, resolved)); },

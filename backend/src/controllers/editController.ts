@@ -17,6 +17,7 @@ import type { WorkspaceAction } from '../utils/workspaceRoles';
 import { trashEdit } from '../services/trash/moves';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { announceSave, changedParts, editAccess } from '../services/editRoom';
+import { cutRanges } from '../utils/cutRanges';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -229,7 +230,9 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
     res.json({ success: true, rev: saved.rev ?? 1, docHash: docHashOf(docOf(saved)), doc: docOf(saved), name: saved.name, updatedAt: saved.updatedAt.toISOString() });
     // Everyone else with the edit open hears of it (names of the parts only; they fetch the document over REST).
     const parts = changes.set.timeline ? changedParts(docOf(edit) as unknown as Record<string, unknown>, docOf(saved) as unknown as Record<string, unknown>) : [];
-    void announceSave(edit, { editId: String(edit._id), rev: saved.rev ?? 1, parts, renamed: saved.name !== edit.name, byId: userId });
+    // Where it cut (collab-coediting phase 2): the others mark the place in this person's colour; logged for editors that reconnect.
+    const ranges = parts.includes('clips') ? cutRanges(docOf(edit).clips, docOf(saved).clips) : { cut: [], restored: [] };
+    void announceSave(edit, { editId: String(edit._id), rev: saved.rev ?? 1, parts, renamed: saved.name !== edit.name, byId: userId, ...ranges });
   } catch (error) {
     logger.error('saveEdit failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the edit' });
