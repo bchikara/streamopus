@@ -18,7 +18,9 @@ import { API_URL } from './helpers';
 export interface Seated { userId: string; socket: Socket }
 
 async function enter(token: string, name: string): Promise<{ accessToken: string; sessionId: string }> {
-  const ctx = await request.newContext({ ignoreHTTPSErrors: true });
+  // Signed out: in the test runner a new request context otherwise carries the project's host cookies,
+  // and the host would be "seated" again instead of a new guest identity being made.
+  const ctx = await request.newContext({ ignoreHTTPSErrors: true, storageState: { cookies: [], origins: [] } });
   try {
     const r = await ctx.post(`${API_URL}/api/sessions/join/${token}/enter`, { data: { name } });
     const body = await r.json() as { accessToken?: string; sessionId?: string; waiting?: boolean; message?: string };
