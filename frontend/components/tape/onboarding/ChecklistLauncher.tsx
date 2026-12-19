@@ -49,8 +49,10 @@ export function ChecklistLauncher() {
     <div ref={wrap} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" data-testid="checklist-launcher"
         aria-label={`Getting started, ${done} of ${total} done`}
-        className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] max-sm:h-9 max-sm:w-9 max-sm:justify-center max-sm:px-0 ${FOCUS}`}>
-        <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span> <span className="tabular-nums text-[#4A4E55] max-sm:hidden">{done}/{total}</span>
+        className={`relative flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black text-[14px] font-medium hover:bg-[#F6F7F8] xl:h-auto xl:w-auto xl:px-2.5 xl:py-1.5 ${FOCUS}`}>
+        <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span>
+        {/* Below xl an icon with the progress as a badge, like the bell's count (the top bar holds five places at 768 px). */}
+        <span aria-hidden data-testid="checklist-progress" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums xl:static xl:min-w-0 xl:bg-transparent xl:px-0 xl:text-[14px] xl:font-medium xl:leading-normal xl:text-[#4A4E55]">{done}/{total}</span>
       </button>
       {open && (
         <div ref={panel} role="dialog" aria-label="Getting started" data-testid="checklist-panel"
