@@ -5,6 +5,7 @@ import type { TextWord, WordMap } from '@/lib/edit/text';
 import { turnOf, type Turn, type WordRange } from '@/lib/edit/textSearch';
 import { sentenceStep } from '@/lib/edit/textMove';
 import { FOCUS } from '@/components/tape/ui';
+import type { PeerHint } from '@/lib/edit/collabView';
 import { TurnRow } from './TurnRow';
 import { useVirtualRows } from './useVirtualRows';
 import { useWordPointer, wordUnder, type WordSelection } from './useWordPointer';
@@ -63,6 +64,8 @@ interface Props {
   onCorrectWord?: (i: number) => void;
   /** A click on a speaker's name: rename the speaker of word `i`; absent when speakers cannot be renamed. */
   onSpeaker?: (i: number) => void;
+  /** Where the other people in the edit are (collab-coediting phase 2). */
+  peerHints?: ReadonlyArray<PeerHint>;
 }
 
 /** The speaker and filler buttons inside the rows: a click lands here by its data attribute. */
@@ -75,6 +78,8 @@ function rowButton(e: MouseEvent<HTMLDivElement>, p: Pick<Props, 'onRemoveFiller
 }
 
 const NO_MATCHES: WordRange[] = [];
+const NO_HINTS: PeerHint[] = [];
+const hintsIn = (hints: ReadonlyArray<PeerHint> | undefined, a: number, b: number) => (hints?.some((h) => h.word >= a && h.word <= b) ? hints.filter((h) => h.word >= a && h.word <= b) : NO_HINTS);
 
 /** Matches touching words a..b (matches are in order). */
 function matchesIn(matches: ReadonlyArray<WordRange>, a: number, b: number): ReadonlyArray<WordRange> {
@@ -145,7 +150,7 @@ export function TranscriptView(p: Props) {
       active={active >= t.from && active <= t.to ? active : -1} selFrom={has ? Math.max(selFrom, t.from) : -1} selTo={has ? Math.min(selTo, t.to) : -1}
       cursor={cursor >= t.from && cursor <= t.to ? cursor : -1} matches={matchesIn(p.matches, t.from, t.to)}
       current={p.current && p.current.from <= t.to && p.current.to >= t.from ? p.current : null} measure={rows.measure}
-      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} fillers={p.fillers} retakes={p.retakes ?? null} renamable={Boolean(p.onSpeaker)} />);
+      drop={drop >= t.from && drop <= t.to + 1 ? drop : -1} jumps={p.jumps} fillers={p.fillers} retakes={p.retakes ?? null} renamable={Boolean(p.onSpeaker)} hints={hintsIn(p.peerHints, t.from, t.to)} />);
   }
   return (
     <div className="relative min-h-0 flex-1">

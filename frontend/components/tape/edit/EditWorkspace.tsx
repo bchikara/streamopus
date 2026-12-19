@@ -43,6 +43,10 @@ import { doingOf } from '@/lib/edit/collab';
 import { useEditRoom } from './collab/useEditRoom';
 import { PeopleHere } from './collab/PeopleHere';
 import { ClashBar } from './collab/ClashBar';
+import { useFollow } from './collab/useFollow';
+import { FollowFrame } from './collab/FollowFrame';
+
+const PANEL_IDS = SIDE_PANELS.map((p) => p.id);
 
 /**
  * The video and podcast editor's workspace.
@@ -112,6 +116,8 @@ function Ready({ edit, source, added, access }: { edit: Edit; source: EditSource
   const keys = useKeymap();
   // Others in this edit (collab-coediting): presence, live merges of their saves, access re-checked by the server.
   const room = useEditRoom(edit.id, { store, player, selection, panel });
+  // Following someone (Figma's observation mode): their playhead and panel; any own action stops it.
+  const follow = useFollow({ peers: room.peers, player, panels: PANEL_IDS, setPanel, say: store.say });
 
   // A selection that no longer fits the document (after an undo, a delete) is dropped.
   const total = totalLength(store.doc);
@@ -134,8 +140,8 @@ function Ready({ edit, source, added, access }: { edit: Edit; source: EditSource
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
 
   const editor: Editor | null = useMemo(
-    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources, peers: room.peers } : null),
-    [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources, room.peers],
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources, peers: room.peers, changeMarks: room.marks } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources, room.peers, room.marks],
   );
   // A new edit started from a template in the Library (?template=): applied once, one undo step.
   useTemplateOnOpen(editor);
@@ -157,7 +163,8 @@ function Ready({ edit, source, added, access }: { edit: Edit; source: EditSource
   return (
     <main aria-label="Editor" className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
       <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} keyHint={keys.hint}
-        people={<PeopleHere peers={room.peers} readOnly={store.readOnly} mine={doingOf(panel, selection?.kind ?? null, !store.readOnly)} />} />
+        people={<PeopleHere peers={room.peers} viewers={room.viewers} following={follow.leader?.cid ?? null} onFollow={follow.follow} readOnly={store.readOnly} mine={doingOf(panel, selection?.kind ?? null, !store.readOnly)} />} />
+      {follow.leader && <FollowFrame leader={follow.leader} onStop={follow.stop} />}
       {store.save === 'conflict' && <ConflictBar />}
       {store.clash && <ClashBar clash={store.clash} onMine={store.keepMyVersion} onDismiss={store.dismissClash} />}
       {/* Music may be in this take's computer sound (rec-music-filter): one calm line, mute a stretch. */}

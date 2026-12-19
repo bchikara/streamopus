@@ -39,7 +39,7 @@ function seed(): void {
     db.workspaces.updateOne({ _id: ObjectId("${WS}") }, { $set: { name: "Collab team", ownerId: host, members: [{ userId: host, role: "owner" }, { userId: maya, role: "editor" }, { userId: vic, role: "viewer" }], updatedAt: now }, $setOnInsert: { createdAt: now } }, { upsert: true });
     db.projects.updateOne({ _id: ObjectId("${SHOW}") }, { $set: { userId: host, workspaceId: ObjectId("${WS}"), name: "Collab show", updatedAt: now }, $setOnInsert: { recordings: [], edits: [], exports: [], createdAt: now } }, { upsert: true });
     db.recordings.updateOne({ _id: ObjectId("${TAKE}") }, { $set: { projectId: ObjectId("${SHOW}"), userId: host, name: "Collab take", status: "ready", duration: 20, audioOnly: true, updatedAt: now }, $setOnInsert: { createdAt: now } }, { upsert: true });
-    db.transcripts.updateOne({ recordingId: ObjectId("${TAKE}") }, { $set: { language: "en", words: ${words}, fullText: "${WORDS.join(' ')}", duration: 20, translations: [], speakers: [], generatedAt: now, updatedAt: now }, $setOnInsert: { createdAt: now } }, { upsert: true });
+    db.transcripts.updateOne({ recordingId: ObjectId("${TAKE}") }, { $set: { language: "en", words: ${words}, fullText: "${WORDS.join(' ')}", duration: 20, translations: [], speakers: [], generatedAt: now, updatedAt: now }, $unset: { wordsRev: "" }, $setOnInsert: { createdAt: now } }, { upsert: true });
     db.edits.deleteMany({ recordingId: ObjectId("${TAKE}") });
     print("ok")`);
 }
@@ -170,5 +170,103 @@ test('co-editing: the socket room refuses someone outside the workspace', async 
   } finally {
     await api(host.page, 'DELETE', `/api/edits/${id}`);
     await outsider.ctx.close(); await host.ctx.close();
+  }
+});
+
+/*
+ * Phase 2 (lib/edit/cutMerge.ts, collabView.ts; collab/useFollow.ts, FollowFrame.tsx, PeerMarks.tsx;
+ * backend services/editRoom.ts save log, utils/wordMerge.ts, services/editRoomWords.ts, services/review/reviewPresence.ts).
+ * Two people in two browser contexts, plus a review page in a third:
+ * - both cut different words at the same moment: both cuts are stored, each sees the other's cut marked in their colour
+ * - a transcript correction by one shows for the other without a reload
+ * - the paragraph each is in shows the other's name in the transcript
+ * - clicking the other's avatar follows them (their panel opens here); a key press of one's own stops it
+ * - after a drop, the reconnecting editor gets the save it missed (marked, and in the text)
+ * - someone on the take's review page shows in the editor's presence list, and leaves it again
+ */
+const words = (page: Page) => page.getByTestId('transcript-words');
+const word = (page: Page, i: number) => words(page).locator(`[data-w="${i}"]`);
+const cutWord = async (page: Page, i: number) => { await word(page, i).click(); await page.keyboard.press('Delete'); };
+const clipsOf = async (page: Page, id: string) => (await api(page, 'GET', `/api/edits/${id}`)).body as { edit: { doc: { clips: Array<{ start: number; end: number }> } } };
+const plays = (clips: Array<{ start: number; end: number }>, t: number) => clips.some((c) => t >= c.start && t < c.end);
+const socketOf = (page: Page, how: 'disconnect' | 'connect') => page.evaluate((h) => {
+  const s = (window as unknown as { __cueSocket?: { disconnect: () => void; connect: () => void } }).__cueSocket;
+  if (h === 'disconnect') s?.disconnect(); else s?.connect();
+}, how);
+
+test('co-editing phase 2: merged cuts, live transcript fixes, section hints, follow, replay, review viewers', async ({ browser }) => {
+  test.setTimeout(600_000);
+  seed();
+  const host = await signInAs(browser, E2E.email);
+  const maya = await signInAs(browser, MAYA.email);
+  const made = await api(host.page, 'POST', '/api/edits', { recordingId: TAKE, name: 'Collab phase 2' });
+  const id = (made.body as { edit?: { id: string } }).edit?.id ?? '';
+  expect(id).not.toBe('');
+  let review: { ctx: BrowserContext; page: Page } | null = null;
+  try {
+    await opened(host.page, id);
+    await opened(maya.page, id);
+    for (const p of [host.page, maya.page]) {
+      await p.getByRole('tab', { name: 'Transcript' }).click();
+      await expect(word(p, 0)).toBeVisible({ timeout: 30_000 });
+    }
+
+    // Both cut at once: both cuts are stored (phase 1 kept only one), each sees the other's cut marked.
+    await Promise.all([cutWord(host.page, 4), cutWord(maya.page, 14)]);
+    await Promise.all([saved(host.page), saved(maya.page)]);
+    await expect.poll(async () => { const c = (await clipsOf(host.page, id)).edit.doc.clips; return !plays(c, 4 * 0.8 + 0.3) && !plays(c, 14 * 0.8 + 0.3); }, { timeout: 20_000 }).toBe(true);
+    for (const p of [host.page, maya.page]) {
+      await expect(word(p, 4)).toHaveAttribute('data-state', 'removed');
+      await expect(word(p, 14)).toHaveAttribute('data-state', 'removed');
+    }
+    await expect(host.page.locator(`[data-testid="edit-change-mark"][data-name="${MAYA.name}"]`).first()).toBeVisible();
+    await host.page.screenshot({ path: test.info().outputPath('phase2-cut-mark.png') });
+
+    // A transcript correction appears for the other editor live.
+    await word(host.page, 7).dblclick();
+    await host.page.getByTestId('correct-input').fill('seven');
+    await host.page.getByTestId('correct-save').click();
+    await expect(word(maya.page, 7)).toHaveText('seven', { timeout: 20_000 });
+    await expect(maya.page.getByText('corrected “seven”')).toBeVisible();
+
+    // Section hints: the other person's name on the paragraph they are in.
+    await word(host.page, 10).click();
+    await expect(maya.page.locator('[data-testid="transcript-peer"][data-name="E2E Test Host"]')).toBeVisible();
+
+    // Follow: Maya follows the host; the host's panel opens for her; her own key press stops it.
+    await maya.page.locator('[data-testid="edit-peer"][data-name="E2E Test Host"]').click();
+    await expect(maya.page.locator('[data-testid="edit-follow"][data-name="E2E Test Host"]')).toBeVisible();
+    await host.page.getByRole('tab', { name: 'Captions' }).click();
+    await expect(maya.page.getByRole('tab', { name: 'Captions' })).toHaveAttribute('aria-selected', 'true');
+    await maya.page.screenshot({ path: test.info().outputPath('phase2-follow.png') });
+    await maya.page.keyboard.press('Escape');
+    await expect(maya.page.getByTestId('edit-follow')).toHaveCount(0);
+
+    // Replay: Maya drops; the host cuts meanwhile; back, she gets that save (marked, and in her text).
+    await socketOf(maya.page, 'disconnect');
+    await host.page.getByRole('tab', { name: 'Transcript' }).click();
+    await cutWord(host.page, 20);
+    await saved(host.page);
+    await maya.page.getByRole('tab', { name: 'Transcript' }).click();
+    await socketOf(maya.page, 'connect');
+    await expect(word(maya.page, 20)).toHaveAttribute('data-state', 'removed', { timeout: 20_000 });
+    await expect(maya.page.locator('[data-testid="edit-change-mark"][data-name="E2E Test Host"]').first()).toBeVisible();
+
+    // Someone on the take's review page shows in the editor, then leaves it.
+    const share = await api(host.page, 'POST', '/api/shares', { kind: 'take', id: TAKE, access: 'comment', expiresInDays: 1 });
+    const url = String((share.body as { share?: { url?: string } }).share?.url ?? '');
+    expect(url).toContain('/review/');
+    const ctx = await browser.newContext({ storageState: SIGNED_OUT });
+    review = { ctx, page: await ctx.newPage() };
+    await review.page.goto(`/review/${url.split('/review/')[1]}`);
+    await expect(review.page.getByTestId('review-title')).toBeVisible({ timeout: 60_000 });
+    await expect(host.page.getByTestId('edit-viewer')).toHaveCount(1, { timeout: 30_000 });
+    await host.page.screenshot({ path: test.info().outputPath('phase2-review-viewer.png') });
+    await review.page.close();
+    await expect(host.page.getByTestId('edit-viewer')).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await api(host.page, 'DELETE', `/api/edits/${id}`);
+    for (const p of [host, maya]) await p.ctx.close();
+    await review?.ctx.close();
   }
 });

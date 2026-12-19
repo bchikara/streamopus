@@ -8,6 +8,7 @@ import type { SourceSet } from './sources/useSources';
 import type { Item } from '@/lib/edit/selection';
 import type { Marks } from './marks/useMarks';
 import type { Keymap } from './keys/useKeymap';
+import type { ChangeMark } from '@/lib/edit/collabView';
 import type { Peer } from '@/lib/edit/collab';
 
 /**
@@ -49,6 +50,8 @@ export interface Editor {
   wordSources: WordSource[];
   /** Everyone else with this edit open, with their playhead and selection (collab/useEditRoom.ts). */
   peers: Peer[];
+  /** Stretches others just cut or brought back, shown in their colour for a few seconds (collab-coediting phase 2). */
+  changeMarks: ChangeMark[];
 }
 
 /** A panel in the right-hand area. Add one to SIDE_PANELS in panels.ts. */

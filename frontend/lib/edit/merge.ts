@@ -1,4 +1,5 @@
 import type { EditDoc } from './doc';
+import { mergeClips, type Range } from './cutMerge';
 
 /**
  * Three-way merge of two edit documents that started from the same saved one
@@ -13,7 +14,9 @@ import type { EditDoc } from './doc';
  * reported by name so the editor can say so and offer "Use mine".
  *
  * Model: Figma's multiplayer (last writer per property, server ordered) at
- * the grain of an edit's parts, not Google Docs' character OT.
+ * the grain of an edit's parts, not Google Docs' character OT. The cuts are
+ * the exception (phase 2): they merge as operations on the take
+ * (lib/edit/cutMerge.ts), so two people cutting at once both keep their cuts.
  */
 
 type Json = unknown;
@@ -22,7 +25,10 @@ type Rec = Record<string, Json>;
 /** What a person reads: "the captions", "the cuts". */
 export type PartName = string;
 
-export interface Merged { doc: EditDoc; conflicts: PartName[]; /** Parts `incoming` changed that made it into the result. */ took: PartName[] }
+export interface Merged {
+  doc: EditDoc; conflicts: PartName[]; /** Parts `incoming` changed that made it into the result. */ took: PartName[];
+  /** Stretches of the take (SOURCE seconds) both sides cut: both cuts are kept, the editor says so. */ overlaps: Range[];
+}
 
 /** Lists merged item by item (by `id`, or `clip` for transitions). */
 const BY_ID: Record<string, string> = { overlays: 'id', sounds: 'id', layouts: 'id', zooms: 'id', angles: 'id', transitions: 'clip', markers: 'id', sources: 'id' };
@@ -50,7 +56,7 @@ export function stable(v: Json): string {
 }
 const same = (a: Json, b: Json) => stable(a) === stable(b);
 
-interface Pick { value: Json; conflict: boolean; took: boolean }
+interface Pick { value: Json; conflict: boolean; took: boolean; overlaps?: Range[] }
 
 /** One atomic value. */
 function pick(base: Json, kept: Json, incoming: Json): Pick {
@@ -112,7 +118,16 @@ function mergeList(base: Json, kept: Json, incoming: Json, idKey: string): Pick 
   return { value, conflict, took };
 }
 
+/** The cuts: only one side changed them, that side; both, their operations replayed on the saved side (lib/edit/cutMerge.ts). */
+function mergeCuts(base: Json, kept: Json, incoming: Json): Pick {
+  const p = pick(base, kept, incoming);
+  if (!p.conflict) return p;
+  const m = mergeClips(base, kept, incoming);
+  return { value: m.clips, conflict: m.conflict, took: m.took, overlaps: m.overlaps };
+}
+
 function mergeKey(key: string, base: Json, kept: Json, incoming: Json): Pick {
+  if (key === 'clips') return mergeCuts(base, kept, incoming);
   if (BY_ID[key]) return mergeList(base, kept, incoming, BY_ID[key]);
   if (key === 'captions') return mergeCaptions(base, kept, incoming);
   if (BY_KEY.has(key)) return mergeRecord(base, kept, incoming);
@@ -141,13 +156,15 @@ export function merge3(base: EditDoc, kept: EditDoc, incoming: EditDoc): Merged 
   const out: Rec = {};
   const conflicts = new Set<PartName>();
   const took = new Set<PartName>();
+  let overlaps: Range[] = [];
   for (const key of new Set([...Object.keys(k), ...Object.keys(i), ...Object.keys(b)])) {
     const p = mergeKey(key, b[key], k[key], i[key]);
+    if (p.overlaps) overlaps = p.overlaps;
     if (p.conflict) conflicts.add(partLabel(key));
     if (p.took) took.add(partLabel(key));
     if (p.value !== undefined) out[key] = p.value;
   }
-  return { doc: out as unknown as EditDoc, conflicts: [...conflicts], took: [...took] };
+  return { doc: out as unknown as EditDoc, conflicts: [...conflicts], took: [...took], overlaps };
 }
 
 /** The top-level parts that differ between two documents. */

@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import type { Server } from 'socket.io';
 import { Edit, Project } from '../models/Project';
+import { EditSaveLog } from '../models/EditSaveLog';
+import type { Range } from '../utils/cutRanges';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import { NOT_TRASHED } from '../utils/trashRules';
@@ -17,7 +19,7 @@ import { socketRef } from './socketRef';
  * edit controller), never taken from the client.
  */
 
-export interface EditAccess { editId: string; room: string; role: WorkspaceRole; canEdit: boolean }
+export interface EditAccess { editId: string; room: string; role: WorkspaceRole; canEdit: boolean; /** The revision stored now. */ rev: number }
 
 /** Every socket that joined an edit room also sits here, so a workspace change can re-check that person's rooms. */
 export const editsOfUser = (userId: string): string => `edits-of:${userId}`;
@@ -31,11 +33,11 @@ const validId = (v: unknown): v is string => typeof v === 'string' && mongoose.T
 export async function editAccess(editId: unknown, userId: unknown): Promise<EditAccess | null> {
   if (!validId(editId) || !validId(userId)) return null;
   try {
-    const row = await Edit.findOne({ _id: editId, ...NOT_TRASHED }).select('projectId').lean<{ projectId: mongoose.Types.ObjectId }>();
+    const row = await Edit.findOne({ _id: editId, ...NOT_TRASHED }).select('projectId rev').lean<{ projectId: mongoose.Types.ObjectId; rev?: number }>();
     if (!row) return null;
     const access = await projectAccess(userId, row.projectId, 'view');
     if (!access.ok) return null;
-    return { editId, room: editRoomName(access.project, editId), role: access.role, canEdit: can(access.role, 'edit') };
+    return { editId, room: editRoomName(access.project, editId), role: access.role, canEdit: can(access.role, 'edit'), rev: row.rev ?? 1 };
   } catch (error) {
     logger.error('editAccess failed', error as Error);
     return null;
@@ -54,24 +56,48 @@ export function changedParts(before: Record<string, unknown>, after: Record<stri
   return [...keys].filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])).slice(0, 20);
 }
 
-export interface SavedNotice { editId: string; rev: number; by: { id: string; name: string }; parts: string[]; renamed: boolean }
+/**
+ * `cut` / `restored`: the stretches of the take (SOURCE seconds) the save cut
+ * or brought back (utils/cutRanges.ts), so the others can mark the place in
+ * the saver's colour.
+ */
+export interface SavedNotice { editId: string; rev: number; by: { id: string; name: string }; parts: string[]; renamed: boolean; cut: Range[]; restored: Range[] }
+
+/** How many logged saves a reconnecting editor gets back at most (older ones: it reads the document). */
+export const MAX_REPLAY = 30;
 
 /**
- * After a save is stored: tells everyone with the edit open which revision is
- * now on the server, who made it and which parts changed. The document itself
- * is not sent; each editor fetches it over REST, which checks access again.
+ * After a save is stored: logs it (models/EditSaveLog.ts) and tells everyone
+ * with the edit open which revision is now on the server, who made it,
+ * which parts changed and where it cut. The document itself is not sent;
+ * each editor fetches it over REST, which checks access again.
  */
 export async function announceSave(edit: { _id: unknown; projectId: unknown }, notice: Omit<SavedNotice, 'by'> & { byId: string }): Promise<void> {
-  const io = socketRef();
-  if (!io) return;
   try {
-    const project = await Project.findById(edit.projectId).select('workspaceId userId').lean<Home>();
-    if (!project) return;
-    const payload: SavedNotice = { editId: notice.editId, rev: notice.rev, parts: notice.parts, renamed: notice.renamed, by: { id: notice.byId, name: await displayName(notice.byId) } };
-    io.to(editRoomName(project, notice.editId)).emit('edit:saved', payload);
+    const payload: SavedNotice = { editId: notice.editId, rev: notice.rev, parts: notice.parts, renamed: notice.renamed, cut: notice.cut, restored: notice.restored, by: { id: notice.byId, name: await displayName(notice.byId) } };
+    await EditSaveLog.updateOne({ editId: notice.editId, rev: notice.rev }, {
+      $setOnInsert: { byId: notice.byId, byName: payload.by.name, parts: notice.parts, renamed: notice.renamed, cut: notice.cut, restored: notice.restored, at: new Date() },
+    }, { upsert: true });
+    const io = socketRef();
+    const project = io && await Project.findById(edit.projectId).select('workspaceId userId').lean<Home>();
+    if (io && project) io.to(editRoomName(project, notice.editId)).emit('edit:saved', payload);
   } catch (error) {
     logger.warn('announceSave failed', { editId: notice.editId, error: (error as Error).message });
   }
+}
+
+interface LogRow { rev: number; byId: unknown; byName?: string; parts?: string[]; renamed?: boolean; cut?: Range[]; restored?: Range[] }
+
+/**
+ * The saves after revision `since`, oldest first, for an editor that was
+ * away (`edit:join {since}`). `complete` is false when the log no longer
+ * reaches back that far; the editor then just reads the document.
+ */
+export async function savesSince(editId: string, since: number, now: number): Promise<{ saves: SavedNotice[]; complete: boolean }> {
+  if (!(since >= 1) || since >= now) return { saves: [], complete: true };
+  const rows = await EditSaveLog.find({ editId, rev: { $gt: since, $lte: now } }).sort({ rev: 1 }).limit(MAX_REPLAY).lean<LogRow[]>();
+  const saves = rows.map((r) => ({ editId, rev: r.rev, by: { id: String(r.byId), name: r.byName || 'Someone' }, parts: r.parts ?? [], renamed: r.renamed ?? false, cut: r.cut ?? [], restored: r.restored ?? [] }));
+  return { saves, complete: saves.length === now - since };
 }
 
 interface JoinedEdit { room: string; canEdit: boolean }

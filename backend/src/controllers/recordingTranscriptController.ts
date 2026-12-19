@@ -61,6 +61,8 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
         translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt, ...(x.lines?.length ? { lines: x.lines.map(lineView) } : {}) })),
         speakers: (t.speakers ?? []).map((e) => ({ id: e.id, ...(e.name ? { name: e.name } : {}), ...(e.sameAs ? { sameAs: e.sameAs } : {}) })),
         fillers: fillerRanges(t.language, t.words),
+        // Corrections so far (collab-coediting): an editor that sees a later one skip a number reads the words again.
+        wordsRev: t.wordsRev ?? 0,
       },
     });
   } catch (error) {

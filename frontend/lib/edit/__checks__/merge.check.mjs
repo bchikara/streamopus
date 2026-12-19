@@ -18,7 +18,9 @@ t('took names the incoming part', m1.took.includes('the captions'));
 
 const mineCut = { ...base, clips: [{ id: 'k0', start: 0, end: 8 }] };
 const m2 = M.merge3(base, theirsCut, mineCut);
-t('same part both changed: the saved one is kept and named', J(m2.doc.clips) === J(theirsCut.clips) && J(m2.conflicts) === J(['the cuts']), J(m2.conflicts));
+t('both cut the take: both cuts kept (phase 2, cutMerge)', J(m2.doc.clips.map((c) => [c.start, c.end])) === J([[0, 4], [6, 8]]) && m2.conflicts.length === 0, J(m2.doc.clips));
+const formatA = { ...base, format: 'square' }, formatB = { ...base, format: 'portrait' };
+t('same part both changed: the saved one is kept and named', (() => { const r = M.merge3(base, formatA, formatB); return r.doc.format === 'square' && J(r.conflicts) === J(['the format']); })());
 
 const a = { ...base, captions: { ...base.captions, hidden: [{ start: 2, end: 2.001 }], splits: [3] } };
 const b = { ...base, captions: { ...base.captions, hidden: [{ start: 5, end: 5.001 }], splits: [7] } };

@@ -8,13 +8,14 @@ import { spans, type EditDoc } from './doc';
  */
 
 /** One other person with this edit open (one per tab: `cid` is the tab's socket). Times are EDITED seconds. */
-export interface Peer { cid: string; userId: string; name: string; canEdit: boolean; at?: number; from?: number; to?: number; doing?: Doing }
+/** `panel`: the side panel they have open (a follower opens the same one, phase 2). */
+export interface Peer { cid: string; userId: string; name: string; canEdit: boolean; at?: number; from?: number; to?: number; doing?: Doing; panel?: string }
 
 /** What someone is working on: a word from a fixed list (the server refuses anything else). */
 export type Doing = 'cuts' | 'captions' | 'transcript' | 'layout' | 'titles' | 'added' | 'transitions' | 'sound' | 'people' | 'media' | 'chapters' | 'comments' | 'versions' | 'templates' | 'ask' | 'chat' | 'markers' | 'viewing';
 
-/** The `edit:saved` notice: someone stored revision `rev`, changing these top-level parts. */
-export interface SavedNotice { editId: string; rev: number; by: { id: string; name: string }; parts: string[]; renamed: boolean }
+/** The `edit:saved` notice: someone stored revision `rev`, changing these top-level parts; `cut`/`restored` are the stretches of the take (SOURCE seconds) it cut or brought back. */
+export interface SavedNotice { editId: string; rev: number; by: { id: string; name: string }; parts: string[]; renamed: boolean; cut?: Array<{ from: number; to: number }>; restored?: Array<{ from: number; to: number }> }
 
 /**
  * Colours people keep for the whole visit (Figma's multiplayer cursors): never

@@ -31,6 +31,8 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   takeavsignals: 'cache: sound and picture moments of a take; clip detection measures again when the row is missing',
   trackpeaks: 'cache: editor waveform detail; recomputed from the track on first open',
   trackshots: 'cache: shot changes and motion of a track; recomputed on first use',
+  editsavelogs: 'short-lived: who saved which revision of an edit, for editors reconnecting within a day; the edit itself is kept',
+  reviewpresences: 'short-lived: who has a review page open right now (a minute), worthless after a restore',
   refreshtokens: 'sign-ins: restoring them could revive sessions signed out since the backup; everyone signs in again after a restore',
   trusteddevices: 'sign-ins: "remember this device" for two-step; a restore must not revive a device the person told Cue to forget',
   twostepchallenges: 'short-lived: 10-minute sign-ins waiting for a two-step code, worthless after a restore',

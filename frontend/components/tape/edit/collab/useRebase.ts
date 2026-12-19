@@ -50,7 +50,8 @@ export function useRebase(r: Refs) {
       const parts = listText(m.conflicts);
       // The bar says it (ClashBar); no second line.
       setClash({ by: who, parts, names: m.conflicts, mine });
-    } else if (changed.length) say(`${who} changed ${partsText(changed)}`);
+    } else if (m.overlaps.length) say(`${who} cut the same part too. Both cuts are kept.`);
+    else if (changed.length) say(`${who} changed ${partsText(changed)}`);
     else if (theirs.name !== base.name) say(n.clash ? `${who} renamed the edit too. Their name is kept.` : `${who} renamed the edit`);
     return { doc: stable(m.doc) !== stable(theirs.doc), name: n.name !== theirs.name };
   }, [committed, latest, dragFrom, nameRef, setDoc, setName, say]);
