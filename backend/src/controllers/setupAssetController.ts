@@ -8,7 +8,7 @@ import { assetOwnerOf } from '../services/assets/owner';
 import { registerAsset } from '../services/assets/registry';
 import { nameFromFile } from '../services/assets/rules';
 import { fontFile } from '../services/brandFonts';
-import { modelFile, storeModel } from '../services/modelAssets';
+import { acceptModel, modelFile } from '../services/modelAssets';
 
 /**
  * Images, videos, sounds and PDF slides used as scene layers (logos,
@@ -35,9 +35,14 @@ export const slidesUpload = single(MAX_PDF_BYTES, 'PDFs can be up to 50 MB. Expo
 
 const WANT = ['image', 'video', 'sound'] as const;
 
-/** A 3D model for the 3D source (services/modelAssets.ts); not listed in the asset library, which holds pictures, clips and sounds. */
-async function uploadModel(buffer: Buffer, res: Response): Promise<void> {
-  const r = await storeModel(buffer);
+/**
+ * A 3D model for the 3D source (services/modelAssets.ts). The route lets only full, active
+ * accounts reach this (routes/setupRoutes.ts forModels); the file counts against their storage.
+ */
+async function uploadModel(req: Request, file: Express.Multer.File, res: Response): Promise<void> {
+  const owner = assetOwnerOf(req);
+  if (!owner) { res.status(401).json({ success: false, message: 'Not authorized. Please sign in.' }); return; }
+  const r = await acceptModel(owner, file.buffer, nameFromFile(file.originalname, '3D model'));
   if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
   res.status(201).json({ success: true, url: r.url, kind: 'model', assetId: null });
 }
@@ -48,7 +53,7 @@ export const uploadSetupAsset = async (req: Request, res: Response): Promise<voi
     const file = req.file;
     if (!file) { res.status(400).json({ success: false, message: 'Choose a file.' }); return; }
     const asked = (req.body as { want?: unknown } | undefined)?.want;
-    if (asked === 'model') { await uploadModel(file.buffer, res); return; }
+    if (asked === 'model') { await uploadModel(req, file, res); return; }
     const want = WANT.find((w) => w === asked) ?? 'any';
     const r = await storeAsset(file.buffer, want);
     if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }

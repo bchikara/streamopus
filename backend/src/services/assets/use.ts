@@ -50,6 +50,8 @@ async function remember(owner: AssetOwner, a: IAsset, copy: string, extra: Recor
 
 /** An address a scene, brand, edit background or audiogram can load. */
 export async function useInScene(owner: AssetOwner, a: IAsset): Promise<UseResult<{ url: string }>> {
+  // A 3D model is only ever its own address (the 3D source), never copied as a picture or clip.
+  if (a.kind === 'model') return no(400, 'A 3D model can only be used in a 3D source.');
   const ready = sceneSrcOf(srcsOf(a));
   // The picker is about to store it somewhere: the next usage read must look again.
   if (ready) { forgetUsage(owner); return { ok: true, value: { url: ready } }; }

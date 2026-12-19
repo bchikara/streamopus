@@ -11,6 +11,9 @@
  * - a 3D change to a code source, or an unknown layer, is refused
  * - auto-rotate is anchored in server time
  * - an ended show refuses changes
+ * - 3D model uploads (security review 2026-12-19), through the real route's guards: a guest
+ *   account is refused, a read-only account gets 402, an active account passes; a stored model
+ *   is a hidden library row whose size grows the uploader's storage total
  *
  *   run:   npx tsx src/services/__checks__/live-sources-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI's server). Uses its own database
@@ -59,6 +62,7 @@ process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.EMAIL_MODE = 'outbox';
 process.env.LIVEKIT_WS_URL = 'ws://127.0.0.1:9';
+process.env.USAGE_ENFORCE = 'true';
 
 const MODEL = '/api/setups/assets/m-12345678-1234-4123-8123-123456789abc.glb';
 const W = (id: string, props: Record<string, unknown>) => ({ id, type: 'widget', name: id, x: 5, y: 5, w: 40, h: 40, props });
@@ -144,12 +148,61 @@ async function main(): Promise<void> {
     await Session.updateOne({ _id: sid }, { $set: { status: 'ended' } });
     check(!(await setLiveSource(sid, String(hostId), 'code1', { kind: 'code', text: 'late' })).ok, 'an ended show refuses changes');
     check((await stored()).code1?.text === 'print("hi")', 'the code typed live stays with the ended session');
+    await modelUploads();
   } finally {
     await closeCheckDb();
     redis.kill();
   }
   process.stdout.write(`live-sources-db: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);
+}
+
+type Mw = (req: unknown, res: unknown, next: () => void) => unknown;
+interface Out { status: number; body?: { code?: string }; next: boolean }
+
+/** Runs the model guards of POST /api/setups/assets (after protect, the limiter and multer) as the route does. */
+async function guards(userId: string): Promise<Out> {
+  const { default: router } = await import('../../routes/setupRoutes');
+  const stack = (router as unknown as { stack: Array<{ route?: { path: string; methods: Record<string, boolean>; stack: Array<{ handle: Mw }> } }> }).stack;
+  const route = stack.find((l) => l.route?.path === '/assets' && l.route.methods.post)?.route;
+  if (!route) throw new Error('POST /assets not found');
+  const chain = route.stack.slice(3, -1).map((l) => l.handle);
+  const out: Out = { status: 200, next: false };
+  for (const mw of chain) {
+    // Each guard either calls next or answers; wait for whichever comes.
+    const passed = await new Promise<boolean>((resolve) => {
+      const res = { status(n: number) { out.status = n; return res; }, json(b: Out['body']) { out.body = b; resolve(false); return res; } };
+      void mw({ user: { userId }, body: { want: 'model' }, params: {} }, res, () => resolve(true));
+    });
+    if (!passed) return out;
+  }
+  out.next = true;
+  return out;
+}
+
+async function modelUploads(): Promise<void> {
+  const { default: User } = await import('../../models/User');
+  const { acceptModel } = await import('../modelAssets');
+  const { libraryBytes, listLibrary } = await import('../assets/registry');
+  const person = async (name: string, over: Record<string, unknown>) => String((await User.create({ name, email: `${name}-${Date.now()}@cue.check`, emailVerified: true, provider: 'local', ...over }))._id);
+  const guest = await person('guest', { provider: 'guest' });
+  const ended = await person('ended', { trialEndsAt: new Date(Date.now() - 86_400_000) });
+  const active = await person('active', { trialEndsAt: new Date(Date.now() + 5 * 86_400_000) });
+  const g = await guards(guest);
+  check(!g.next && g.status === 403 && g.body?.code === 'GUEST_ACCOUNT', 'a guest account cannot upload a 3D model', g);
+  const r = await guards(ended);
+  check(!r.next && r.status === 402 && r.body?.code === 'read-only', 'a read-only account gets 402', r);
+  check((await guards(active)).next, 'an active full account passes the guards');
+
+  const owner = { userId: new mongoose.Types.ObjectId(active) };
+  const before = await libraryBytes(owner);
+  const bytes = Buffer.alloc(123_456);
+  const url = '/api/setups/assets/m-12345678-1234-4123-8123-0000000000aa.glb';
+  const stored = await acceptModel(owner, bytes, 'cube.glb', { store: async () => ({ ok: true, url }) });
+  check(stored.ok, 'the model is stored', stored);
+  check((await libraryBytes(owner)) - before === bytes.length, 'the storage total grows by the model size');
+  const lib = await listLibrary(owner).catch(() => null);
+  check(lib === null || (!lib.assets.some((a) => a.src === url) && lib.storage.libraryBytes === before + bytes.length), 'hidden from the library list, counted in its storage', lib?.storage);
 }
 
 void main().catch((error: unknown) => { process.stdout.write(`live-sources-db crashed: ${(error as Error).stack}\n`); process.exit(1); });

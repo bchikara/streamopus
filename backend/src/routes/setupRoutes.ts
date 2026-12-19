@@ -5,6 +5,9 @@ import { setupAssetReadLimiter } from '../middleware/publicPageLimits';
 import { createSetup, deleteSetup, listSetups, makeDefault, duplicateSetup, updateSetup, useSetup } from '../controllers/setupController';
 import { assetUpload, serveSetupAsset, slidesUpload, uploadSetupAsset, uploadSlides } from '../controllers/setupAssetController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { requireActive } from '../middleware/planGate';
+import { PAYER } from '../services/billing/payers';
+import { forModels } from '../middleware/forModels';
 import { createOverlay, deleteOverlay, getOverlayLink } from '../controllers/overlayController';
 import { putSetupLook } from '../controllers/packLookController';
 import { previewStreamPresets } from '../controllers/streamPresetController';
@@ -12,7 +15,8 @@ import { previewStreamPresets } from '../controllers/streamPresetController';
 const router = express.Router();
 
 // Layer media: upload needs an account; serving is public (unguessable names) so the stream renderer can load it.
-router.post('/assets', protect, sceneAssetLimiter, assetUpload, uploadSetupAsset);
+// A 3D model (want=model) also needs a full account that is not read-only (security review 2026-12-19, services/modelAssets.ts).
+router.post('/assets', protect, sceneAssetLimiter, assetUpload, forModels(fullAccountOnly), forModels(requireActive('upload', PAYER.self)), uploadSetupAsset);
 router.post('/assets/slides', protect, sceneAssetLimiter, slidesUpload, uploadSlides);
 router.get('/assets/:file', setupAssetReadLimiter, serveSetupAsset);
 // Stream presets: the settings each destination would get, and why it gets less (stream-platform-presets).

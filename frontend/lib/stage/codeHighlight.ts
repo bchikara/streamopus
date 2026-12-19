@@ -40,6 +40,10 @@ const DEFS: Partial<Record<CodeLang, LangDef>> = {
 };
 DEFS.cpp = { ...(DEFS.c as LangDef), keywords: words(`${[...(DEFS.c as LangDef).keywords].join(' ')} class namespace template typename public private protected virtual new delete this using std auto constexpr nullptr override`), literals: words('true false nullptr NULL') };
 
+/** Past these, the code is drawn as plain text: a line this long is not code to read on a stream, and no rule can be slow. */
+export const HIGHLIGHT_LIMITS = { lineChars: 500, codeChars: 8000 } as const;
+const PLAIN_RUN = /^(?:[ \t]+|[\w-]+)/;
+
 const NUMBER = /^(0x[\da-f_]+|0b[01_]+|\d[\d_]*(\.\d[\d_]*)?(e[+-]?\d+)?|\.\d+)[a-z]*/i;
 const IDENT = /^[A-Za-z_$][\w$]*[?!]?/;
 
@@ -77,7 +81,7 @@ function scanAt(src: string, i: number, def: LangDef): Token | null {
   }
   const q = def.quotes.find((x) => rest.startsWith(x));
   if (q) return { k: 'string', v: src.slice(i, endOfString(src, i, q, def.multi.includes(q))) };
-  if (def.vars && src[i] === '$') { const m = /^\$(\{[^}\n]*\}|[\w@#?*]+)/.exec(src.slice(i)); if (m) return { k: 'type', v: m[0] }; }
+  if (def.vars && src[i] === '$') { const m = /^\$(\{[^}\n]{0,120}\}|[\w@#?*]{1,120})/.exec(src.slice(i, i + 200)); if (m) return { k: 'type', v: m[0] }; }
   const ws = /^\s+/.exec(src.slice(i, i + 200));
   if (ws) return { k: 'plain', v: ws[0] };
   const num = /\d|\./.test(src[i]) && !/[\w$]/.test(src[i - 1] ?? '') ? NUMBER.exec(src.slice(i, i + 64)) : null;
@@ -109,7 +113,8 @@ function scanRules(src: string, rules: Array<[RegExp, TokenKind[]]>): Token[] {
       const m = re.exec(src);
       if (m && m.index === i && m[0].length) { hit = { m, kinds }; break; }
     }
-    if (!hit) { out.push({ k: 'plain', v: src[i] }); i++; continue; }
+    // No rule here: a run of blanks or word characters is plain at once, so no rule is tried again inside it.
+    if (!hit) { const v = PLAIN_RUN.exec(src.slice(i, i + 200))?.[0] ?? src[i]; out.push({ k: 'plain', v }); i += v.length; continue; }
     hit.kinds.forEach((k, g) => { const v = hit?.m[g + 1]; if (v) out.push({ k, v }); });
     i += hit.m[0].length;
   }
@@ -120,7 +125,8 @@ const RULES: Partial<Record<CodeLang, Array<[RegExp, TokenKind[]]>>> = {
   html: [
     [/(<!--[\s\S]*?(?:-->|$))/y, ['comment']],
     [/(<\/?)([\w:-]+)/y, ['punct', 'tag']],
-    [/(\s+)([\w:@.-]+)(?==)/y, ['plain', 'attr']],
+    // An attribute is a name right before "="; blanks before it are plain runs (no rule spans them).
+    [/([\w:@.-]+)(?==)/y, ['attr']],
     [/("[^"]*"|'[^']*')/y, ['string']],
     [/(\/?>)/y, ['punct']],
     [/(&[\w#]+;)/y, ['literal']],
@@ -129,14 +135,14 @@ const RULES: Partial<Record<CodeLang, Array<[RegExp, TokenKind[]]>>> = {
     [/(\/\*[\s\S]*?(?:\*\/|$))/y, ['comment']],
     [/("[^"\n]*"|'[^'\n]*')/y, ['string']],
     [/(@[\w-]+)/y, ['keyword']],
-    [/([\w-]+)(\s*:)(?![^{]*\{)/y, ['property', 'punct']],
-    [/(#[\da-fA-F]{3,8}\b|-?\d*\.?\d+(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?)/y, ['number']],
+    [/([\w-]+)([ \t]*:)(?![^{\n]*\{)/y, ['property', 'punct']],
+    [/(#[\da-fA-F]{3,8}\b|-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem|%|vh|vw|s|ms|deg|fr)?)/y, ['number']],
     [/([.#][\w-]+)/y, ['type']],
     [/([\w-]+)(?=\s*\()/y, ['fn']],
     [/([{}();,>+~])/y, ['punct']],
   ],
   json: [
-    [/("(?:[^"\\\n]|\\.)*")(\s*:)/y, ['property', 'punct']],
+    [/("(?:[^"\\\n]|\\.)*")([ \t]*:)/y, ['property', 'punct']],
     [/("(?:[^"\\\n]|\\.)*")/y, ['string']],
     [/(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/y, ['number']],
     [/(true|false|null)\b/y, ['literal']],
@@ -144,7 +150,8 @@ const RULES: Partial<Record<CodeLang, Array<[RegExp, TokenKind[]]>>> = {
   ],
   yaml: [
     [/(#.*)/y, ['comment']],
-    [/(^|\n)(\s*-?\s*)([\w.\-/ ]+?)(\s*:)(?=\s|$)/y, ['plain', 'plain', 'property', 'punct']],
+    // Indent, an optional "- ", a key that starts with no blank, then ":". No two parts can take the same characters.
+    [/(^|\n)([ \t]*(?:- )?)([^:\n#\s][^:\n#]{0,79}?)(:)(?=\s|$)/y, ['plain', 'plain', 'property', 'punct']],
     [/("(?:[^"\\\n]|\\.)*"|'[^'\n]*')/y, ['string']],
     [/(\b(?:true|false|null|yes|no|on|off)\b)/y, ['literal']],
     [/(-?\b\d+(?:\.\d+)?\b)/y, ['number']],
@@ -156,7 +163,7 @@ const RULES: Partial<Record<CodeLang, Array<[RegExp, TokenKind[]]>>> = {
     [/(`[^`\n]+`)/y, ['string']],
     [/(\*\*[^*\n]+\*\*|__[^_\n]+__)/y, ['keyword']],
     [/(\[[^\]\n]+\])(\([^)\n]+\))/y, ['fn', 'attr']],
-    [/((?:^|\n)\s*(?:[-*+]|\d+\.) )/y, ['punct']],
+    [/((?:^|\n)[ \t]*(?:[-*+]|\d{1,9}\.) )/y, ['punct']],
     [/((?:^|\n)> [^\n]*)/y, ['comment']],
   ],
 };
@@ -174,6 +181,7 @@ function merge(tokens: Token[]): Token[] {
 
 /** The code as lines of tokens (a token spanning lines is split at each line break). */
 export function highlight(code: string, lang: CodeLang): Token[][] {
+  if (code.length > HIGHLIGHT_LIMITS.codeChars || code.split('\n').some((l) => l.length > HIGHLIGHT_LIMITS.lineChars)) return code.split('\n').map((l) => (l ? [{ k: 'plain' as const, v: l }] : []));
   const def = DEFS[lang];
   const rules = RULES[lang];
   const tokens = merge(def ? scanGeneric(code, def) : rules ? scanRules(code, rules) : [{ k: 'plain', v: code }]);

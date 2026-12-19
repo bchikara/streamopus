@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 registerHooks({ resolve(spec, ctx, next) { try { return next(spec, ctx); } catch (e) { if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx); throw e; } } });
 const L = await import('../liveSources.ts');
-const { highlight, CODE_THEME } = await import('../codeHighlight.ts');
+const { highlight, CODE_THEME, HIGHLIGHT_LIMITS } = await import('../codeHighlight.ts');
 const { glide, orbit, fitDistance } = await import('../modelRenderer.ts');
 const { applyShow } = await import('../show.ts');
 const { newLayer } = await import('../scene.ts');
@@ -36,6 +36,38 @@ const markup = '<img src=x onerror=alert(1)>';
 t('typed markup is text, every character kept', highlight(markup, 'plain')[0].map((tk) => tk.v).join('') === markup);
 t('no character lost in a long sample', highlight('a = [1, 2]\n\tb = "x\\"y"\n', 'python').map((l) => l.map((tk) => tk.v).join('')).join('\n') === 'a = [1, 2]\n\tb = "x\\"y"\n');
 t('every token kind has a colour in both themes', ['dark', 'light'].every((th) => ['plain', 'comment', 'string', 'number', 'keyword', 'literal', 'type', 'fn', 'tag', 'attr', 'property', 'punct'].every((k) => typeof CODE_THEME[th][k] === 'string')));
+
+// No input can make a renderer slow (security review 2026-12-19: the old YAML key rule backtracked
+// for seconds on a long line with no colon). Every language, adversarial lines up to the limit, alone
+// and filling the code cap, each highlight well under a frame budget.
+const W = HIGHLIGHT_LIMITS.lineChars;
+const ATTACKS = {
+  spaces: ' '.repeat(W), dashes: '-'.repeat(W), words: 'a'.repeat(W), 'space-dash': '- '.repeat(W / 2), 'words and spaces': 'ab '.repeat(Math.floor(W / 3)),
+  'unclosed quotes': '"a'.repeat(W / 2), 'quotes alternating': `"'`.repeat(W / 2), stars: '*'.repeat(W), brackets: '['.repeat(W), 'dollar braces': '${'.repeat(W / 2),
+  'comment opens': '<!--'.repeat(W / 4), 'key-ish': `${'k'.repeat(W - 2)} x`, backslashes: '\\'.repeat(W), digits: `${'1'.repeat(W - 1)}x`, 'dot digits': '.1'.repeat(W / 2),
+  colonless: ` ${'a-b.c/d '.repeat(Math.floor(W / 9))}`, 'indent then nothing': `\n${' '.repeat(W - 1)}`, 'tag opens': '<a '.repeat(Math.floor(W / 3)),
+};
+let slowest = { ms: 0, what: '' };
+for (const lang of L.CODE_LANGS) {
+  const cases = [...Object.entries(ATTACKS), ['newlines', '\n'.repeat(390)]];
+  for (const [name, line] of cases) {
+    const many = Array.from({ length: Math.floor(HIGHLIGHT_LIMITS.codeChars / (W + 1)) }, () => line).join('\n').slice(0, HIGHLIGHT_LIMITS.codeChars);
+    for (const input of [line, many]) {
+      const t0 = performance.now();
+      highlight(input, lang);
+      const ms = performance.now() - t0;
+      if (ms > slowest.ms) slowest = { ms, what: `${lang} / ${name} (${input.length} chars)` };
+    }
+  }
+}
+t('every language stays fast on adversarial input (under 50 ms each)', slowest.ms < 50, `slowest ${slowest.ms.toFixed(1)} ms: ${slowest.what}`);
+const yaml = highlight('a: 1\n  b-c: 2\n- name: x', 'yaml');
+t('yaml keys still found, indented and in a list', kinds(yaml[0]).includes('property:a') && kinds(yaml[1]).includes('property:b-c') && kinds(yaml[2]).includes('property:name'));
+const css = highlight('a { color: red; margin: -1.5px }', 'css')[0];
+t('css properties and numbers still found', kinds(css).includes('property:color') && kinds(css).includes('number:-1.5px'));
+const long = `x = 1\n${'y'.repeat(W + 1)}`;
+t('a line past the limit draws the code as plain text', highlight(long, 'python').flat().every((tk) => tk.k === 'plain') && highlight(long, 'python').map((l) => l.map((tk) => tk.v).join('')).join('\n') === long);
+t('code past the cap draws as plain text', highlight('a = 1\n'.repeat(HIGHLIGHT_LIMITS.codeChars), 'python').flat().every((tk) => tk.k === 'plain'));
 
 // Pointing at lines.
 t('lines named, ranges either way round', JSON.stringify(L.linesOf('5-3,9')) === '[3,4,5,9]');

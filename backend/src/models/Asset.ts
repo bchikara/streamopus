@@ -12,7 +12,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  * workspace later without touching the queries.
  */
 
-export const ASSET_KINDS = ['image', 'video', 'sound'] as const;
+/** `model`: a 3D source's .glb (services/modelAssets.ts), counted in storage but not listed in the library. */
+export const ASSET_KINDS = ['image', 'video', 'sound', 'model'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 export const ASSET_SOURCES = ['library', 'scene', 'editor', 'background', 'found'] as const;
 export type AssetSource = (typeof ASSET_SOURCES)[number];

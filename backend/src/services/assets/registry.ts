@@ -42,7 +42,7 @@ export async function registerAsset(owner: AssetOwner, a: NewAsset): Promise<IAs
 
 const DISCOVER_EVERY_MS = 10 * 60_000;
 const discovered = new Map<string, number>();
-const KIND_WORD: Record<AssetKind, string> = { image: 'Picture', video: 'Video', sound: 'Sound' };
+const KIND_WORD: Record<AssetKind, string> = { image: 'Picture', video: 'Video', sound: 'Sound', model: '3D model' };
 
 async function storedSize(file: string): Promise<number> {
   try { return (await listKeys(`uploads/setup-assets/${file}`)).find((k) => k.key.endsWith(file))?.size ?? 0; } catch { return 0; }
@@ -133,6 +133,15 @@ export async function storageOf(owner: AssetOwner, libraryBytes: number): Promis
   return { libraryBytes, accountBytes: trackBytes + libraryBytes, limitBytes: plan.storageGb * 1e9, plan: plan.name };
 }
 
+/** Every library row's bytes, the hidden 3D models included: what the library adds to the account's storage. */
+export async function libraryBytes(owner: AssetOwner): Promise<number> {
+  const [row] = await Asset.aggregate<{ bytes: number }>([
+    { $match: ownerScope(owner) },
+    { $group: { _id: null, bytes: { $sum: { $ifNull: ['$sizeBytes', 0] } } } },
+  ]);
+  return row?.bytes ?? 0;
+}
+
 const MAX_LIST = 2000;
 
 /** Every row, folder and the storage line, for the Assets view and the pickers. */
@@ -144,7 +153,8 @@ export async function listLibrary(owner: AssetOwner) {
     AssetFolder.find(ownerScope(owner)).sort({ name: 1 }).lean<Array<{ _id: mongoose.Types.ObjectId; name: string; parentId: mongoose.Types.ObjectId | null }>>(),
     usageMap(owner),
   ]);
-  const assets = rows.map((a) => assetView(a, usagesOf(srcsOf(a), map).length));
-  const storage = await storageOf(owner, rows.reduce((n, a) => n + (a.sizeBytes || 0), 0));
+  // 3D models are counted in storage but not offered in the library's pickers (they are only for the 3D source).
+  const assets = rows.filter((a) => a.kind !== 'model').map((a) => assetView(a, usagesOf(srcsOf(a), map).length));
+  const storage = await storageOf(owner, await libraryBytes(owner));
   return { assets, folders: folders.map((f) => ({ id: String(f._id), name: f.name, parentId: f.parentId ? String(f.parentId) : null })), storage };
 }
