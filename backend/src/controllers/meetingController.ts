@@ -16,6 +16,7 @@ import { logger } from '../utils/logger';
 import { isMeetingCrew, meetingReader } from '../services/meetingReaders';
 import { meetingVideoOf } from '../services/meetingRecording';
 import { linesFor } from '../utils/meetingRoomLines';
+import { listMeetingRows } from '../services/meetingList';
 
 /**
  * Meetings (sessions of kind 'meeting'): the live transcript while it runs
@@ -180,17 +181,9 @@ export const postChunk = async (req: Request, res: Response): Promise<void> => {
 
 export const listMeetings = async (req: Request, res: Response): Promise<void> => {
   try {
-    const me = String(caller(req));
-    // Hosted, and shared with the caller by link (meetingNotesController postOpenShared).
-    // A plain call whose notes were never turned on (mtg-plain-call) kept nothing, so it is not listed.
-    const rows = await Meeting.find({ $or: [{ userId: me }, { sharedWith: me }], notesOn: { $ne: false } }).sort({ startedAt: -1 }).limit(200)
-      .select('userId name status startedAt endedAt people lines.endMs').lean();
-    const meetings = rows.map((m) => ({
-      id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, shared: String(m.userId) !== me,
-      people: m.people.map((p) => p.name), lines: m.lines.length,
-      durationSec: m.endedAt ? Math.round((new Date(m.endedAt).getTime() - new Date(m.startedAt).getTime()) / 1000) : 0,
-    }));
-    res.json({ success: true, meetings });
+    // Hosted, and shared with the caller by link (meetingNotesController postOpenShared); a plain call
+    // only when it was recorded (services/meetingList.ts).
+    res.json({ success: true, meetings: await listMeetingRows(String(caller(req))) });
   } catch (error) {
     logger.error('List meetings failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not load your meetings' });
@@ -218,7 +211,7 @@ export const getMeeting = async (req: Request, res: Response): Promise<void> => 
     const video = await meetingVideoOf(m.sessionId, caller(req));
     res.json({
       success: true, owner, video, aiAvailable: llmAvailable() && policy.aiWriting, aiOff: !policy.aiWriting, shareByLink: policy.shareByLink, memoryAllowed: policy.memory,
-      meeting: { id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: linesFor(m.lines, String(caller(req)), found.crew) },
+      meeting: { id: String(m._id), name: m.name, notesOn: m.notesOn !== false, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: linesFor(m.lines, String(caller(req)), found.crew) },
     });
   } catch (error) {
     logger.error('Get meeting failed', { error: (error as Error).message });

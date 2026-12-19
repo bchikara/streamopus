@@ -6,9 +6,18 @@ import type { MeetingLine } from '@/lib/meeting/files';
 
 /** Meetings over REST (backend controllers/meetingController.ts). */
 
-export interface MeetingRow { id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; people: string[]; lines: number; durationSec: number; shared?: boolean }
+/**
+ * `notes` false: a plain call ("Just a call", listed only when recorded; backend services/meetingList.ts).
+ * `recordingKey`: the recording's Library page, for those who may open the show.
+ */
+export interface MeetingRow {
+  id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; people: string[]; lines: number; durationSec: number; shared?: boolean;
+  notes?: boolean; recorded?: boolean; recordingKey?: string | null;
+}
 export interface MeetingDetail {
   id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; language?: string;
+  /** False for a plain call whose notes were never turned on; absent (older API) reads as on. */
+  notesOn?: boolean;
   people: Array<{ userId: string; name: string }>; lines: MeetingLine[];
 }
 /** Whether the host recorded the meeting (backend services/meetingRecording.ts meetingVideoOf); the Library link only for those who may open the show. */
@@ -17,7 +26,7 @@ export interface MeetingVideo { state: MeetingVideoState; libraryKey: string | n
 export interface MeetingReply { meeting: MeetingDetail; owner: boolean; aiAvailable: boolean; video: MeetingVideo }
 
 const VIDEO_STATES: MeetingVideoState[] = ['none', 'recording', 'saving', 'ready', 'failed'];
-function videoOf(raw: unknown): MeetingVideo {
+export function videoOf(raw: unknown): MeetingVideo {
   const v = (raw ?? {}) as { state?: unknown; libraryKey?: unknown };
   const state = VIDEO_STATES.find((s) => s === v.state) ?? 'none';
   return { state, libraryKey: typeof v.libraryKey === 'string' && /^[0-9a-f]{24}$/i.test(v.libraryKey) ? v.libraryKey : null };

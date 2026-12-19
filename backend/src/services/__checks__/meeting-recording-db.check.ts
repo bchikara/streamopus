@@ -19,6 +19,9 @@
  *   'error', the page says failed)
  * - the meeting ending while recording (endMeetingRecording, what End, the
  *   host not coming back and the empty room call) stops and saves it once
+ * - plain calls (no notes): GET /api/meetings lists one only when recorded,
+ *   with its recording's Library key for those who may open the show; the
+ *   detail says notes off; a recording in the Trash takes it off the list
  * - the bug this guards: a recorded meeting's page said "No audio or video was
  *   saved" because the stop could never join a Recording (none was made at the
  *   start); an unrecorded meeting still says so ('none')
@@ -121,7 +124,7 @@ async function main(): Promise<void> {
     const { Project, Recording } = await import('../../models/Project');
     const { Track } = await import('../../models/Track');
     const room = await import('../../controllers/meetingRoomController');
-    const { getMeeting } = await import('../../controllers/meetingController');
+    const { getMeeting, listMeetings } = await import('../../controllers/meetingController');
     const { getLibraryItem } = await import('../../controllers/libraryController');
     const { endMeetingRecording } = await import('../../services/meetingRecording');
     const { fakeEgress } = await import('../../services/egressStub');
@@ -137,12 +140,12 @@ async function main(): Promise<void> {
     const cohost = await person('Cora Cohost');
     const hostId = String(host._id);
     const show = await Project.create({ userId: host._id, name: 'Team meetings' });
-    const mk = async (name: string, kind: 'meeting' | 'show' = 'meeting') => {
+    const mk = async (name: string, kind: 'meeting' | 'show' = 'meeting', notesOn = true) => {
       const s = await Session.create({
         userId: host._id, name, kind, date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'active', projectId: show._id,
         crew: [{ userId: guest._id, name: 'Gail Guest', role: 'guest', joinedAt: new Date() }, { userId: cohost._id, name: 'Cora Cohost', role: 'producer', joinedAt: new Date() }],
       });
-      const m = await Meeting.create({ sessionId: s._id, userId: host._id, name, status: 'ended', startedAt: new Date(), endedAt: new Date(), people: [{ userId: String(guest._id), name: 'Gail Guest' }], lines: [] });
+      const m = await Meeting.create({ sessionId: s._id, userId: host._id, name, status: 'ended', notesOn, startedAt: new Date(), endedAt: new Date(), people: [{ userId: String(guest._id), name: 'Gail Guest' }], lines: [] });
       return { sid: String(s._id), mid: String(m._id) };
     };
     const record = (userId: string, sid: string, on: unknown) => call(room.postRecord, { userId, params: { id: sid }, body: { on } });
@@ -230,6 +233,29 @@ async function main(): Promise<void> {
     await record(hostId, c.sid, false);
     check(await until(async () => (await Recording.findOne({ sessionId: c.sid }).lean())?.status === 'error'), 'a file that is never written marks the recording failed');
     check((await videoOf(c.mid)).state === 'failed', 'the meeting page says the recording failed');
+
+    // Plain calls ("Just a call", no notes): listed in Meetings only when recorded, with the way to the recording.
+    stub.fileWriter = async () => ({ size: 4321, durationMs: 3000 });
+    const plainRec = await mk('Call recorded', 'meeting', false);
+    const plainBare = await mk('Call not recorded', 'meeting', false);
+    await record(hostId, plainRec.sid, true);
+    await endMeetingRecording(plainRec.sid, null);
+    const plainDetail = await call(getMeeting, { userId: hostId, params: { id: plainRec.mid } });
+    check((plainDetail.body.meeting as { notesOn?: boolean }).notesOn === false && ['saving', 'ready'].includes((plainDetail.body.video as Video).state), 'a recorded plain call reads notes off and recorded', plainDetail.body.video);
+    check((await videoOf(plainRec.mid)).libraryKey === plainRec.sid, "a recorded plain call links the host to the recording");
+    type Row = { id: string; notes: boolean; recorded: boolean; recordingKey: string | null };
+    const listed = async (userId: string) => ((await call(listMeetings, { userId })).body.meetings as Row[]);
+    const hostRows = await listed(hostId);
+    const recRow = hostRows.find((r) => r.id === plainRec.mid);
+    check(Boolean(recRow) && recRow?.notes === false && recRow.recorded && recRow.recordingKey === plainRec.sid, 'Meetings lists a recorded plain call with its recording', recRow);
+    check(!hostRows.some((r) => r.id === plainBare.mid), 'Meetings leaves out a plain call that kept nothing');
+    const notesRow = hostRows.find((r) => r.id === a.mid);
+    check(Boolean(notesRow) && notesRow?.notes === true && notesRow.recorded && notesRow.recordingKey === a.sid, 'a recorded meeting with notes is listed as recorded', notesRow);
+    await Meeting.updateOne({ _id: plainRec.mid }, { $addToSet: { sharedWith: String(guest._id) } });
+    const guestRow = (await listed(String(guest._id))).find((r) => r.id === plainRec.mid);
+    check(Boolean(guestRow) && guestRow?.recordingKey === null, 'someone who may not open the show gets no recording link', guestRow);
+    await Recording.updateMany({ sessionId: plainRec.sid }, { $set: { deletedAt: new Date() } });
+    check(!(await listed(hostId)).some((r) => r.id === plainRec.mid), 'a plain call whose recording is in the Trash is no longer listed');
 
     endPathsWired();
   } finally {

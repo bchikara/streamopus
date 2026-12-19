@@ -9,6 +9,9 @@ import { savesChoice } from '@/lib/meeting/large/deviceChoice';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { shouldTranscribe } from '@/lib/meeting/capture';
+import { afterEndPath, type VideoInfo } from '@/lib/meeting/afterCall';
+import { api } from '@/lib/api';
+import { videoOf } from '@/components/tape/library/meetings/data';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import { ParticipantAudioControls } from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
@@ -98,7 +101,18 @@ function SidePanels({ sessionId, session: s, panel, onClose, myId }: { sessionId
   );
 }
 
-/** The host ends: the server saves the transcript, then the host lands on its page in the Library (a plain call kept nothing: home). */
+/** A plain call's recording, if it has one: asked once at the end (whoever pressed Record, even before a refresh). Null when it cannot be read. */
+async function plainCallVideo(meetingId: string): Promise<VideoInfo | null> {
+  if (!meetingId) return null;
+  const r = await api.get<unknown>(`/api/meetings/${meetingId}`);
+  return r.success ? videoOf((r as { video?: unknown }).video) : null;
+}
+
+/**
+ * The host ends and lands on what the meeting kept (lib/meeting/afterCall.ts): the notes page for a
+ * meeting with notes, the recording's Library page for a recorded plain call, Today for a call that
+ * kept nothing (Zoom, Teams and Meet link a call's recording to its player; nothing kept, back home).
+ */
 function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId: string | null, notes: boolean) {
   const router = useRouter();
   const [ending, setEnding] = useState(false);
@@ -113,8 +127,8 @@ function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId
       if (left.current) return;
       left.current = true;
       leave.current();
-      if (!notes) { router.push('/dashboard'); return; }
-      router.push(id ? `/dashboard/library/meeting/${id}` : '/dashboard/library?tab=meetings');
+      if (notes) { router.push(afterEndPath({ notes, meetingId: id, video: null })); return; }
+      void plainCallVideo(id).catch(() => null).then((video) => router.push(afterEndPath({ notes, meetingId: id, video })));
     };
     if (endedId) { go(endedId); return; }
     const t = window.setTimeout(() => go(meetingId), END_WAIT_MS);

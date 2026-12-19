@@ -409,6 +409,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/meeting-rules.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/meeting/__checks__/meeting-capture.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/meeting/__checks__/meeting-files.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/meeting/__checks__/after-call.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/meeting-notes.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-notes-ai.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-share-access.check.ts']],

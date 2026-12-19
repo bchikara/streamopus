@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { FileText, Search } from 'lucide-react';
+import { FileText, Search, Video } from 'lucide-react';
 import { EmptyState } from '../../states/EmptyState';
 import { LoadFailed } from '../../states/LoadFailed';
 import { RowsSkeleton } from '../../states/Skeleton';
@@ -17,16 +17,24 @@ import { MemoryView } from './MemoryView';
  * dense list like the Sessions tab (Otter's "My conversations", Granola's
  * notes list). A meeting has no picture, so each row leads with a text mark.
  * Ask across meetings sits on top (MeetingsAsk.tsx); meetings a teammate
- * shared by link are listed too, marked Shared. Memory (MemoryView.tsx) is
+ * shared by link are listed too, marked Shared. A recorded plain call ("Just
+ * a call") is listed with a camera mark and opens its recording (Zoom's
+ * Recordings list); one that kept nothing is not listed. Memory (MemoryView.tsx) is
  * the second view of the tab (`?view=memory`): what Cue keeps across them.
  */
 
+/** A plain call ("Just a call") kept only its recording, so its row opens the recording; a meeting with notes opens its notes page. */
+function rowHref(m: MeetingRow): string {
+  return m.notes === false && m.recordingKey ? `/dashboard/library/${m.recordingKey}` : `/dashboard/library/meeting/${m.id}`;
+}
+
 function Row({ m }: { m: MeetingRow }) {
   const when = new Date(m.startedAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const plain = m.notes === false;
   return (
     <li>
-      <Link href={`/dashboard/library/meeting/${m.id}`} className={`grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-4 rounded-[16px] p-2 pr-4 hover:bg-[#F5F6F7] ${FOCUS}`}>
-        <span className="grid h-12 w-12 place-items-center rounded-[12px] border-[1.5px] border-black bg-[#C7F000]"><FileText size={20} aria-hidden /></span>
+      <Link href={rowHref(m)} data-testid="meeting-row" className={`grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-4 rounded-[16px] p-2 pr-4 hover:bg-[#F5F6F7] ${FOCUS}`}>
+        <span className="grid h-12 w-12 place-items-center rounded-[12px] border-[1.5px] border-black bg-[#C7F000]">{plain ? <Video size={20} aria-hidden /> : <FileText size={20} aria-hidden />}</span>
         <span className="min-w-0">
           <span className="block truncate text-[17px] font-medium">{m.name}</span>
           <span className="block truncate text-[14px] text-[#6B6F76]">{m.people.length ? `${m.people.join(', ')} · ` : ''}{when}</span>
@@ -34,8 +42,9 @@ function Row({ m }: { m: MeetingRow }) {
         <span className="flex items-center gap-3 text-[14px] text-[#4A4E55]">
           {m.shared && <span className="rounded-full bg-[#F6F7F8] px-2.5 py-0.5 text-[13px] font-medium text-[#4A4E55]">Shared</span>}
           {m.status === 'live' && <span className="rounded-full border-[1.5px] border-black bg-white px-2.5 py-0.5 text-[13px] font-medium text-black">Still open</span>}
+          {m.recorded && <span className="rounded-full bg-[#F6F7F8] px-2.5 py-0.5 text-[13px] font-medium text-[#4A4E55]">{plain ? 'Call recording' : 'Recorded'}</span>}
           <span className="tabular-nums">{meetingLength(m.durationSec)}</span>
-          <span className="hidden tabular-nums sm:inline">{m.lines} line{m.lines === 1 ? '' : 's'}</span>
+          {!plain && <span className="hidden tabular-nums sm:inline">{m.lines} line{m.lines === 1 ? '' : 's'}</span>}
         </span>
       </Link>
     </li>
@@ -92,7 +101,7 @@ function MeetingsList() {
         : !q.data ? <RowsSkeleton label="Loading your meetings" rows={4} />
           : rows.length === 0 ? (
             q.data.length === 0
-              ? <EmptyState title="No meetings yet." body="Start a meeting from Today. It is transcribed live and nothing else is saved." />
+              ? <EmptyState title="No meetings yet." body="Start a meeting from Today. Meetings with notes and calls you record are kept here." />
               : <EmptyState title="Nothing matches that." body="Try another word." />
           ) : <ul className="-mx-2 space-y-1">{rows.map((m) => <Row key={m.id} m={m} />)}</ul>}
     </div>

@@ -11,6 +11,7 @@ import { AppBar } from '../../app/AppBar';
 import { LoadFailed } from '../../states/LoadFailed';
 import { SessionSkeleton } from '../../states/Skeleton';
 import { BTN_SECONDARY, FOCUS } from '../../ui';
+import { deleteBody, videoLineText, videoLinkLabel } from '@/lib/meeting/afterCall';
 import { meetingLength, useMeetingDetail, type MeetingDetail, type MeetingVideo } from './data';
 import { MeetingMemoryLine } from './MeetingMemoryLine';
 import { MeetingNotes } from './MeetingNotes';
@@ -24,7 +25,12 @@ import { MeetingTranscript, type TranscriptFocus } from './MeetingTranscript';
  * says so and links to the recording in the Library (Zoom's and Teams'
  * meeting recap link to the cloud recording the same way) for those who may
  * open the host's show; anyone else is told it was recorded. Unrecorded, it
- * says so rather than offering a player.
+ * says so rather than offering a player. A plain call ("Just a call", notes
+ * never turned on) has no notes or transcript: one line says so instead of
+ * empty sections (Teams' recap of an untranscribed call shows only what
+ * exists), and its line reads "Just a call", never "Transcript only"
+ * (lib/meeting/afterCall.ts). The Meetings list opens such a call's
+ * recording directly; this page is for a link or the address.
  * `?share=<token>` (a teammate opening the host's link) first adds the
  * signed-in person as a reader; `?t=&line=` opens the transcript at a moment.
  */
@@ -47,38 +53,38 @@ function useShareOpen(id: string, token: string | null): ShareOpen {
   return state;
 }
 
-/** `where`: "the Library" for someone who may open it, "the host's Library" for everyone else. */
-const VIDEO_LINE: Record<MeetingVideo['state'], (where: string) => string> = {
-  none: () => 'Transcript only. No audio or video was saved.',
-  recording: () => 'This meeting is being recorded.',
-  saving: (where) => `Recorded. The video is being saved to ${where}.`,
-  ready: (where) => `Recorded. The video is in ${where}.`,
-  failed: () => 'Recorded, but the video could not be saved.',
-};
-
-/** What was kept besides the transcript, with the way to the recording when the reader may open it. */
-function VideoLine({ live, video }: { live: boolean; video: MeetingVideo }) {
-  if (video.state === 'none') return <p className="mt-1 text-[13px] text-[#6B6F76]" data-testid="meeting-video-line">{live ? 'Still open. Lines are added while people talk.' : VIDEO_LINE.none('')}</p>;
-  const text = `${live ? 'Still open. ' : ''}${VIDEO_LINE[video.state](video.libraryKey ? 'the Library' : "the host's Library")}`;
+/** What was kept (lib/meeting/afterCall.ts, every notes x recorded case), with the way to the recording when the reader may open it. */
+function VideoLine({ live, notes, video }: { live: boolean; notes: boolean; video: MeetingVideo }) {
+  const text = videoLineText({ notes, live, state: video.state, where: video.libraryKey ? 'the Library' : "the host's Library" });
+  const label = video.libraryKey ? videoLinkLabel(video.state) : null;
   return (
     <p className={`mt-1 text-[13px] ${video.state === 'failed' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`} data-testid="meeting-video-line">
       {text}
-      {video.libraryKey && video.state !== 'failed' && (
-        <> <Link href={`/dashboard/library/${video.libraryKey}`} className={`rounded font-medium text-black underline underline-offset-2 ${FOCUS}`}>{video.state === 'ready' ? 'Watch the recording' : 'Open in the Library'}</Link></>
+      {label && video.libraryKey && (
+        <> <Link href={`/dashboard/library/${video.libraryKey}`} className={`rounded font-medium text-black underline underline-offset-2 ${FOCUS}`}>{label}</Link></>
       )}
     </p>
   );
 }
 
+/** A plain call ("Just a call"): no notes or transcript to show, so one calm line instead of empty sections. */
+function NoNotes() {
+  return (
+    <p className="mt-8 rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[15px] text-[#4A4E55]" data-testid="meeting-no-notes">
+      No notes for this call. It was just a call, so nothing was transcribed.
+    </p>
+  );
+}
+
 function Header({ m, owner, video }: { m: MeetingDetail; owner: boolean; video: MeetingVideo }) {
+  const notes = m.notesOn !== false;
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [busy, setBusy] = useState(false);
   const started = new Date(m.startedAt);
   const sec = m.endedAt ? (new Date(m.endedAt).getTime() - started.getTime()) / 1000 : 0;
   const remove = async () => {
-    const body = video.state === 'none' ? 'The transcript is deleted for good. Nothing else was saved.' : 'The transcript is deleted for good. The recording stays in the Library.';
-    const ok = await confirm({ title: 'Delete this meeting?', body, confirmLabel: 'Delete' });
+    const ok = await confirm({ title: notes ? 'Delete this meeting?' : 'Remove this call?', body: deleteBody({ notes, state: video.state }), confirmLabel: notes ? 'Delete' : 'Remove' });
     if (!ok) return;
     setBusy(true);
     const r = await api.delete(`/api/meetings/${m.id}`);
@@ -93,7 +99,7 @@ function Header({ m, owner, video }: { m: MeetingDetail; owner: boolean; video: 
           {started.toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
           {sec > 0 ? ` · ${meetingLength(sec)}` : ''}{m.people.length ? ` · ${m.people.map((p) => p.name).join(', ')}` : ''}
         </p>
-        <VideoLine live={m.status === 'live'} video={video} />
+        <VideoLine live={m.status === 'live'} notes={notes} video={video} />
       </div>
       {owner && (
         <button type="button" onClick={() => void remove()} disabled={busy} className={BTN_SECONDARY}><Trash2 size={15} aria-hidden /> Delete</button>
@@ -110,9 +116,13 @@ function Body({ id, focus }: { id: string; focus: TranscriptFocus }) {
   return (
     <>
       <Header m={m} owner={q.data.owner} video={q.data.video} />
-      <MeetingMemoryLine meetingId={m.id} />
-      <div className="mt-8"><MeetingNotes meetingId={m.id} title={m.name} startedAt={m.startedAt} people={m.people} owner={q.data.owner} /></div>
-      <MeetingTranscript title={m.name} lines={m.lines} focus={focus} />
+      {m.notesOn === false ? <NoNotes /> : (
+        <>
+          <MeetingMemoryLine meetingId={m.id} />
+          <div className="mt-8"><MeetingNotes meetingId={m.id} title={m.name} startedAt={m.startedAt} people={m.people} owner={q.data.owner} /></div>
+          <MeetingTranscript title={m.name} lines={m.lines} focus={focus} />
+        </>
+      )}
     </>
   );
 }

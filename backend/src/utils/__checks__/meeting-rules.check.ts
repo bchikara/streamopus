@@ -8,7 +8,7 @@
 // meeting takes nothing; chunk timing maps the browser's clock to the meeting's; a plain call
 // (mtg-plain-call, notes off) takes nobody's chunk until notes are on, and its starting state is read safely.
 
-import { chunkVerdict, chunkWindow, notesOnAtStart, readNotesChoice, setOptOut, setPaused, speakerName, type MeetingGate } from '../meetingRules';
+import { chunkVerdict, chunkWindow, listsMeeting, notesOnAtStart, readNotesChoice, setOptOut, setPaused, speakerName, type MeetingGate } from '../meetingRules';
 
 let failed = 0;
 const t = (name: string, ok: boolean, got?: unknown): void => {
@@ -66,6 +66,10 @@ t('anything else is a plain call', readNotesChoice('ON') === 'off' && readNotesC
 t('a session marked off starts plain', notesOnAtStart({ meetingNotes: 'off' }) === false);
 t('a session marked on starts with notes', notesOnAtStart({ meetingNotes: 'on' }) === true);
 t('an older session (unset) keeps notes on', notesOnAtStart({}) === true && notesOnAtStart({ meetingNotes: null }) === true);
+t('Meetings lists a notes meeting, recorded or not', listsMeeting({ notesOn: true }, false) && listsMeeting({ notesOn: true }, true));
+t('Meetings lists an older meeting (notesOn unset)', listsMeeting({}, false));
+t('Meetings lists a recorded plain call', listsMeeting({ notesOn: false }, true));
+t('Meetings leaves out a plain call that kept nothing', !listsMeeting({ notesOn: false }, false));
 
 process.stdout.write(`\n${failed ? `${failed} failed` : 'all passed'}\n`);
 process.exit(failed ? 1 : 0);

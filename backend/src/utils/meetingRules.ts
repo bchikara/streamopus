@@ -77,3 +77,10 @@ export const readNotesChoice = (v: unknown): MeetingNotesChoice => (v === 'on' ?
 
 /** Whether a session's meeting starts with notes on. Sessions from before the choice existed (unset) keep notes on. */
 export const notesOnAtStart = (s: { meetingNotes?: string | null }): boolean => s.meetingNotes !== 'off';
+
+/**
+ * Whether the Library's Meetings list shows a meeting: one with notes always; a plain call only
+ * when it was recorded (the recording is what it kept; Zoom and Teams list a call by its recording).
+ * A plain call that kept nothing is not listed.
+ */
+export const listsMeeting = (m: { notesOn?: boolean }, recorded: boolean): boolean => m.notesOn !== false || recorded;
