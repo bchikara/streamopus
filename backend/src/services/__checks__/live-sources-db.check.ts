@@ -208,7 +208,10 @@ async function modelUploads(): Promise<void> {
   check((await libraryBytes(owner)) - before === bytes.length, 'the storage total grows by the model size');
   check((await usageReport(active)).storage.usedBytes - usedBefore === bytes.length, 'the enforced usage total grows by the model size too');
   const lib = await listLibrary(owner).catch(() => null);
-  check(lib === null || (!lib.assets.some((a) => a.src === url) && lib.storage.libraryBytes === before + bytes.length), 'hidden from the library list, counted in its storage', lib?.storage);
+  // Not vacuous: the list must be read, and the model's row must exist (kind 'model') while the list leaves it out.
+  const row = await Asset.findOne({ userId: owner.userId, src: url }).select('kind').lean<{ kind?: string } | null>();
+  check(row?.kind === 'model', 'the model has its own (hidden) library row', row);
+  check(lib !== null && !lib.assets.some((a) => a.src === url) && lib.storage.libraryBytes === before + bytes.length, 'hidden from the library list, counted in its storage', lib?.storage);
 
   // An account at its limit (library bytes seeded up to the plan's storage): the next model is refused with 402, nothing stored.
   const full = await person('full', { trialEndsAt: new Date(Date.now() + 5 * 86_400_000) });
