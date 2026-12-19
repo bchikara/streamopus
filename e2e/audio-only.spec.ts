@@ -66,7 +66,7 @@ test('audio only: switch, what the guest is told, a take with no video, and the 
   const started = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
   await expect(host.getByText(/Recording audio (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
-  await expect(guest.getByText('Your mic is being recorded')).toBeVisible();
+  await expect(guest.getByRole('banner').getByText('Your mic is being recorded')).toBeVisible();
   // Locked during the take: a take is one mode from start to stop.
   await host.getByRole('button', { name: 'Recording options' }).click();
   await expect(options.getByRole('switch', { name: 'Audio only' })).toBeDisabled();
