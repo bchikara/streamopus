@@ -131,11 +131,11 @@ const switched = applySubscription(ending.next, snap({ items: { data: [{ id: 'si
 check(switched.notices.map((n) => n.kind).join() === 'changed', 'choosing another plan undoes the cancel with the plan-change email only', switched.notices);
 check(applySubscription(ending.next, snap({ status: 'canceled', cancel_at_period_end: true }), sec(t0) + 9, src, t0).notices.map((n) => n.kind).join() === 'canceled', 'the end itself is told once');
 
-// The public plan list is plans.ts itself; trial only when configured.
+// The public plan list is the paid plans of plans.ts as they are, and the 14-day trial (no free plan).
 const pub = publicPlans(cfg);
-check(pub.plans.length === 4 && pub.plans.every((p) => JSON.stringify(p) === JSON.stringify(PLANS[p.id])) && pub.trialDays === 14, 'public plans are plans.ts as is');
+check(pub.plans.map((p) => p.id).join() === 'creator,pro,business' && pub.plans.every((p) => JSON.stringify(p) === JSON.stringify(PLANS[p.id])) && pub.trialDays === 14 && pub.trial.id === 'trial' && pub.keepDays === 90, 'public plans: the paid plans as plans.ts has them, and the trial');
 const pubOff = publicPlans(billingConfigFrom({ ...src, secretKey: '' }));
-check(!pubOff.configured && pubOff.trialDays === 0 && pubOff.offered.pro.length === 0, 'not set up: no trial promised, nothing offered');
+check(!pubOff.configured && pubOff.trialDays === 14 && pubOff.offered.pro.length === 0, 'not set up: the trial still runs (it needs no card), nothing can be bought');
 
 process.stdout.write(`billing-rules: ${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

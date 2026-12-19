@@ -1,4 +1,5 @@
-import { requireActive } from '../services/billing/entitlements';
+import { requireActive } from '../middleware/planGate';
+import { PAYER } from '../services/billing/payers';
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
@@ -55,7 +56,7 @@ router.post('/:id/sso/saml/refresh', protect, fullAccountOnly, ssoAdminLimiter, 
 router.get('/:id/scim', protect, fullAccountOnly, getScim);
 router.post('/:id/scim/token', protect, fullAccountOnly, scimTokenLimiter, ...requireSudo, postScimToken);
 router.delete('/:id/scim/token', protect, fullAccountOnly, scimTokenLimiter, ...requireSudo, deleteScimToken);
-router.post('/:id/invites', protect, fullAccountOnly, requireActive('invite'), workspaceInviteLimiter, createInvite);
+router.post('/:id/invites', protect, fullAccountOnly, requireActive('invite', PAYER.workspaceParam), workspaceInviteLimiter, createInvite);
 router.delete('/:id/invites/:inviteId', protect, deleteInvite);
 router.patch('/:id/members/:userId', protect, patchMember);
 router.delete('/:id/members/:userId', protect, deleteMember);

@@ -1,4 +1,5 @@
-import { requireFeature } from '../services/billing/entitlements';
+import { requireFeature } from '../middleware/planGate';
+import { PAYER } from '../services/billing/payers';
 import express from 'express';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { getAudience, postAcceptStage, postAttendeeAct, postHide } from '../controllers/audienceController';
@@ -39,7 +40,7 @@ router.get('/certificates/:code/pdf', certificateLimiter, getPublicPdf);
 
 // HOST: the session's owner.
 router.get('/session/:sessionId', protect, getWebinar);
-router.put('/session/:sessionId', protect, requireFeature('webinars'), putWebinar);
+router.put('/session/:sessionId', protect, requireFeature('webinars', PAYER.sessionIdParam), putWebinar);
 router.get('/session/:sessionId/registrants', protect, getRegistrants);
 router.get('/session/:sessionId/registrants.csv', protect, getRegistrantsCsv);
 router.get('/session/:sessionId/analytics', protect, getAnalytics);
