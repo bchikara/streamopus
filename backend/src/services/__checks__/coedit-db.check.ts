@@ -18,7 +18,8 @@
  *   browser keys cannot lock real viewers out (services/review/reviewAdmission.ts):
  *   one network (IPv4 /24, IPv6 /64) keeps at most 3 anonymous rows, an
  *   established viewer of another network survives a flood, concurrent new
- *   keys settle under the caps, new keys are rate limited per link, a
+ *   keys settle under the caps, new keys are rate limited per network and per
+ *   link (one network's flood does not stop another's viewer), a
  *   signed-in viewer is always stored, a known key refreshes, only a hash of
  *   the network is kept
  *
@@ -265,8 +266,17 @@ async function capped(opened: Opened): Promise<void> {
 
   await ReviewPresence.deleteMany({ shareId });
   A.setNewKeyHitsForChecks(memoryHits());
-  for (let i = 0; i < A.NEW_PER_MIN + 5; i++) await markReviewer(anonOf(opened, `rate-${i}`) as never, {}, `100.64.${i}.1`);
-  t('new anonymous keys are rate limited per link', (await rows()) === A.NEW_PER_MIN, await rows());
+  for (let i = 0; i < A.NEW_PER_MIN + 5; i++) await markReviewer(anonOf(opened, `g-${i}`) as never, {}, `2001:db8:aa:1::${(i + 1).toString(16)}`);
+  t('new keys are rate limited per network', await has(`r:g-${A.NEW_PER_MIN - 1}`) && !(await has(`r:g-${A.NEW_PER_MIN}`)) && (await rows()) === A.MAX_PER_GROUP);
+  await markReviewer(anonOf(opened, 'rate-0') as never, {}, '100.64.0.1');
+  t('a flood from one network does not stop a new viewer from another', await has('r:rate-0'));
+  await ReviewPresence.deleteMany({ shareId });
+  A.setNewKeyHitsForChecks(memoryHits());
+  for (let i = 0; i <= A.NEW_PER_LINK_MIN; i++) await markReviewer(anonOf(opened, `l-${i}`) as never, {}, `100.${64 + (i >> 8)}.${i & 255}.1`);
+  t('the whole link has a higher cap of its own', await has(`r:l-${A.NEW_PER_LINK_MIN - 1}`) && !(await has(`r:l-${A.NEW_PER_LINK_MIN}`)));
+  await ReviewPresence.deleteMany({ shareId });
+  A.setNewKeyHitsForChecks(memoryHits());
+  await markReviewer(anonOf(opened, 'rate-0') as never, {}, '100.64.0.1');
   await markReviewer(anonOf(opened, 'rate-0') as never, { name: 'Still here' }, '100.64.0.1');
   t('a known key still refreshes past the limit and counts a beat', ((await ReviewPresence.findOne({ shareId, key: 'r:rate-0' }).lean<{ name: string; beats: number }>()) ?? { name: '', beats: 0 }).beats === 2);
 

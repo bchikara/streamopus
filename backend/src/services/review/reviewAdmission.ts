@@ -11,8 +11,8 @@ import { memoryHits, type HitStore } from '../socketRateLimit';
  * Which anonymous review-page viewers are stored (security review
  * 2026-12-19; services/review/reviewPresence.ts). A signed-out visitor's key
  * is whatever the browser sends, so a new anonymous key must earn its row:
- * - at most NEW_PER_MIN new anonymous keys per link a minute (Redis window,
- *   memory when Redis is down);
+ * - at most NEW_PER_MIN new anonymous keys a minute per network per link,
+ *   and NEW_PER_LINK_MIN per link (Redis windows, memory when Redis is down);
  * - visitors are grouped by network (IPv4 /24, IPv6 /64: one person easily
  *   holds a whole /64), stored only as an HMAC of link + group; a group keeps
  *   at most MAX_PER_GROUP rows, its own oldest goes first;
@@ -28,7 +28,9 @@ import { memoryHits, type HitStore } from '../socketRateLimit';
 
 export const MAX_ANON = 50;
 export const MAX_PER_GROUP = 3;
+/** New anonymous keys a minute per network per link, and per link overall. */
 export const NEW_PER_MIN = 20;
+export const NEW_PER_LINK_MIN = 120;
 /** A viewer counts as here this long after their last beat (the page beats every 20 s). */
 export const HERE_MS = 50_000;
 
@@ -96,9 +98,10 @@ async function makeRoom(shareId: mongoose.Types.ObjectId, group: string): Promis
 
 /** A new anonymous key: stored or turned away, and the keys pushed out (editors are told they left). */
 export async function admitAnon(shareId: mongoose.Types.ObjectId, raw: string, ip: string, set: Record<string, unknown>): Promise<{ stored: boolean; evicted: string[] }> {
-  const { count } = await hits(`rl:review-new:${String(shareId)}`, 60_000);
-  if (count > NEW_PER_MIN) return { stored: false, evicted: [] };
   const group = groupHashOf(String(shareId), ip);
+  // Per network first, so one network cannot spend everyone's budget; then a higher cap for the whole link.
+  if ((await hits(`rl:review-new:${String(shareId)}:${group}`, 60_000)).count > NEW_PER_MIN) return { stored: false, evicted: [] };
+  if ((await hits(`rl:review-new:${String(shareId)}`, 60_000)).count > NEW_PER_LINK_MIN) return { stored: false, evicted: [] };
   const room = await makeRoom(shareId, group);
   if (!room) return { stored: false, evicted: [] };
   await ReviewPresence.updateOne({ shareId, key: raw }, { $set: { ...set, ipHash: group }, $setOnInsert: { beats: 1 } }, { upsert: true });
