@@ -199,7 +199,7 @@ async function meetingFullAtLink(res: Response, session: ISession, caller: Calle
   const role = roleInSession(session, caller?.userId) ?? (viaProducerLink || invitedProducer ? 'producer' : 'guest');
   const full = await refuseMeetingSeat(session, caller?.userId, role);
   if (!full) return false;
-  res.status(full.status).json({ success: false, code: full.code, full: true, message: full.message });
+  res.status(full.status).json({ success: false, code: full.code, full: full.code === 'meeting-full', message: full.message });
   return true;
 }
 

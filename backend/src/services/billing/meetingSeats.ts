@@ -20,8 +20,11 @@ import { meetingPayerOf, sessionPayerOf } from './payers';
  * (controllers/sessionEntryController.ts, before a guest identity is made),
  * admitting from the waiting room (services/meetingLobby.ts), the studio
  * socket (socket/handlers/participantHandlers.ts join-studio) and the LiveKit
- * token (controllers/livekitController.ts). "In the meeting" is the server's
- * own present count (the studio sockets), the same the green room reads.
+ * token (controllers/livekitController.ts). "In the meeting" is everyone with
+ * a studio socket OR connected to the meeting's main LiveKit room, one per
+ * account (security review 2026-12-19: a token used straight against LiveKit,
+ * with no studio socket, must still count). When enforcing and LiveKit cannot
+ * be read, nobody new gets in (fail closed); the host and co-hosts still do.
  * Two people arriving at the very same moment at cap - 1 may both get in.
  */
 
@@ -36,14 +39,56 @@ export async function meetingCapOf(sessionId: string): Promise<MeetingCap> {
   return { cap: plan.meetingMaxParticipants, plan };
 }
 
-/** The people in the studio now (one per account). */
-export async function presentIn(sessionId: string, io: Server | null = getIOSafe()): Promise<Set<string>> {
-  if (!io) return new Set();
-  const sockets = await io.in(`studio:${sessionId}`).fetchSockets();
-  return new Set(sockets.map((s) => String((s.data as { userId?: string }).userId ?? '')).filter(Boolean));
+/** The account ids connected to a LiveKit room; throws when LiveKit cannot be read. */
+export type RoomPeople = (room: string) => Promise<string[]>;
+
+const LIVEKIT_READ_MS = 5_000;
+/** A person's identity is their account id; phones used as cameras (`phone:`), egress and other agents are not people. */
+const PERSON = /^[0-9a-f]{24}$/i;
+
+async function livekitPeople(room: string): Promise<string[]> {
+  const { RoomServiceClient } = await import('livekit-server-sdk');
+  const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+  const read = async () => {
+    // listRooms by name answers [] for a room not made yet, where listParticipants would throw "not found".
+    const [open] = await rooms.listRooms([room]);
+    if (!open || !open.numParticipants) return [];
+    return (await rooms.listParticipants(room)).map((p) => p.identity);
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('LiveKit did not answer in time')), LIVEKIT_READ_MS); });
+  try { return await Promise.race([read(), late]); } finally { clearTimeout(timer); }
 }
 
-export interface MeetingFull { status: 403; code: 'meeting-full'; message: string }
+let roomPeople: RoomPeople = livekitPeople;
+/** For checks: a stand-in LiveKit; null puts the real one back. */
+export function useRoomPeopleForChecks(f: RoomPeople | null): void { roomPeople = f ?? livekitPeople; }
+
+/**
+ * The people in the meeting now, one per account: the studio sockets united
+ * with the main LiveKit room. Null when LiveKit could not be read.
+ */
+export async function presentIn(sessionId: string, io: Server | null = getIOSafe()): Promise<Set<string> | null> {
+  const sockets = io ? await io.in(`studio:${sessionId}`).fetchSockets() : [];
+  let live: string[];
+  try {
+    live = await roomPeople(sessionId);
+  } catch (error) {
+    logger.warn('Meeting size: LiveKit could not be read', { sessionId, error: (error as Error).message });
+    return null;
+  }
+  const ids = [...sockets.map((s) => String((s.data as { userId?: string }).userId ?? '')), ...live];
+  return new Set(ids.filter((id) => PERSON.test(id)));
+}
+
+export interface MeetingFull { status: 403 | 503; code: 'meeting-full' | 'meeting-unavailable'; message: string }
+
+const UNAVAILABLE: MeetingFull = { status: 503, code: 'meeting-unavailable', message: 'Cue could not let you in just now. Try again in a moment.' };
+
+/** Tells the host and co-hosts that admitting waits: the meeting's size could not be read. */
+export function tellCrewUnchecked(sessionId: string, io: Server | null = getIOSafe()): void {
+  io?.to(`studio:${sessionId}:control`).emit('meeting-full', { sessionId, message: 'Cue could not check how many people are in the meeting, so nobody new was let in. Try again in a moment.' });
+}
 
 /** Tells the host and co-hosts, as one line in their meeting room, why someone was turned away. */
 export function tellCrewFull(sessionId: string, plan: Plan | null, io: Server | null = getIOSafe()): void {
@@ -61,7 +106,14 @@ export async function refuseMeetingSeat(
   if (session.kind !== 'meeting' || role === 'host' || role === 'producer' || !env.USAGE_ENFORCE) return null;
   const sessionId = String(session._id);
   const { cap, plan } = await meetingCapOf(sessionId);
+  if (cap === 0) {
+    logger.info('Meeting full: no payer, someone new turned away', { sessionId });
+    tellCrewFull(sessionId, plan, io);
+    return { status: 403, code: 'meeting-full', message: MEETING_FULL_GUEST };
+  }
   const present = await presentIn(sessionId, io);
+  // Fail closed: without LiveKit's count nobody new comes in.
+  if (!present) return UNAVAILABLE;
   if (userId) present.delete(userId);
   if (meetingSeat({ kind: session.kind, role, othersPresent: present.size, cap }) === 'enter') return null;
   logger.info('Meeting full: someone new turned away', { sessionId, cap, present: present.size, plan: plan?.id ?? null });

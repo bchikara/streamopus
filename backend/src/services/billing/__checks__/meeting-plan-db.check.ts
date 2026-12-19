@@ -8,6 +8,10 @@
  *    nobody new; a guest's own plan never matters; USAGE_ENFORCE off = no
  *    limit; the join link refuses before a guest identity is made; admitting
  *    from the waiting room stops at the cap;
+ *  - presence is the studio sockets united with the LiveKit room (a stand-in
+ *    LiveKit): LiveKit-only people count, one person in both counts once,
+ *    phones/egress do not count, LiveKit unreachable lets nobody new in
+ *    (503 meeting-unavailable at the link and token, admit holds guests);
  *  - automatic work after a meeting: connector autopilot only on Pro,
  *    Business and the trial (402 plan-feature otherwise; a manual approve on
  *    Creator is not refused for the plan), the autopilot run and the AI part
@@ -142,6 +146,56 @@ async function size(m: M, ids: Record<string, Id>): Promise<void> {
   setEnforce(m, true);
 }
 
+/**
+ * Presence beyond the studio sockets (security review 2026-12-19): someone
+ * connected to LiveKit with no studio socket still counts, one person in both
+ * counts once, and LiveKit unreachable lets nobody new in.
+ */
+async function livekitPresence(m: M, ids: Record<string, Id>): Promise<void> {
+  const { ses } = await meetingOf(m, ids.creator);
+  const s = await sessionDoc(m, ses);
+  const sid = String(ses);
+  const asked: string[] = [];
+  const room = (list: string[]) => m.seats.useRoomPeopleForChecks(async (r) => { asked.push(r); return list; });
+
+  // Ten connected straight to LiveKit, no studio socket at all: full.
+  room(people(10));
+  const lkOnly = await m.seats.refuseMeetingSeat(s, String(oid()), 'guest', fakeIo([]).io);
+  check(lkOnly?.code === 'meeting-full', 'LiveKit only: 10 in the room with no studio socket count, the next guest is refused', lkOnly);
+  check(asked.every((r) => r === sid), 'LiveKit is asked about the meeting\'s main room', asked);
+
+  // The same six in both places count once: 6 + 3 LiveKit-only = 9, so one more gets in; 6 + 4 = 10 is full.
+  const both = people(6);
+  room([...both, ...people(3)]);
+  check((await m.seats.presentIn(sid, fakeIo(both).io))?.size === 9, 'union: a person with a socket and a LiveKit seat counts once');
+  check(await m.seats.refuseMeetingSeat(s, String(oid()), 'guest', fakeIo(both).io) === null, 'union: 9 people, the 10th gets in');
+  room([...both, ...people(4)]);
+  check((await m.seats.refuseMeetingSeat(s, String(oid()), 'guest', fakeIo(both).io))?.code === 'meeting-full', 'union: 10 people, the next is refused');
+  // A reconnect: the caller is in LiveKit already and is not counted against themselves.
+  const tenth = people(1)[0];
+  room([...both, ...people(3), tenth]);
+  check(await m.seats.refuseMeetingSeat(s, tenth, 'guest', fakeIo(both).io) === null, 'union: someone already in LiveKit is not refused on reconnect');
+  // Phones used as cameras and egress are not people.
+  room([...people(9), `phone:${String(oid())}`, 'EG_abc123', 'agent-x']);
+  check((await m.seats.presentIn(sid, fakeIo([]).io))?.size === 9, 'phones, egress and agents are not counted');
+
+  // LiveKit unreachable: nobody new in (503), the host and co-hosts still in, admit holds the guests.
+  m.seats.useRoomPeopleForChecks(async () => { throw new Error('connect ECONNREFUSED'); });
+  const down = await m.seats.refuseMeetingSeat(s, String(oid()), 'guest', fakeIo([]).io);
+  check(down?.status === 503 && down.code === 'meeting-unavailable', 'LiveKit unreachable: a new guest is refused (fail closed)', down);
+  check(await m.seats.refuseMeetingSeat(s, String(ids.creator), 'host', fakeIo([]).io) === null && await m.seats.refuseMeetingSeat(s, String(oid()), 'producer', fakeIo([]).io) === null, 'LiveKit unreachable: host and co-hosts still get in');
+  const { ses: lobbySes } = await meetingOf(m, ids.creator, { meetingRoom: { waitingRoom: true, locked: false } });
+  for (const id of people(2)) await m.lobby.knock(String(lobbySes), { userId: id, name: 'Knock', role: 'guest' });
+  check((await m.lobby.admit(String(lobbySes), { all: true })).length === 0, 'LiveKit unreachable: admit lets no guest in');
+  const { token } = await meetingOf(m, ids.creator);
+  const link = await enter(m, token, 'Down Guest');
+  check(link.status === 503 && link.body.code === 'meeting-unavailable' && link.body.full === false, 'LiveKit unreachable: the join link refuses (503)', link);
+  setEnforce(m, false);
+  check(await m.seats.refuseMeetingSeat(s, String(oid()), 'guest', fakeIo([]).io) === null, 'USAGE_ENFORCE off: LiveKit is not asked, nobody refused');
+  setEnforce(m, true);
+  room([]);
+}
+
 interface Out { status: number; body: Record<string, unknown> }
 async function enter(m: M, token: string, name: string): Promise<Out> {
   const out: Out = { status: 200, body: {} };
@@ -247,8 +301,11 @@ async function main(): Promise<void> {
   try {
     const ids: Record<string, Id> = {};
     for (const [k, over] of Object.entries(ACCOUNTS)) ids[k] = await person(m, k, over);
+    // No LiveKit here: an empty room unless a case says otherwise.
+    m.seats.useRoomPeopleForChecks(async () => []);
     await size(m, ids);
     await joinLinkAndLobby(m, ids);
+    await livekitPresence(m, ids);
     await automation(m, ids);
   } finally {
     await closeCheckDb();

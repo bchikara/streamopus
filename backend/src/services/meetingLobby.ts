@@ -11,7 +11,7 @@ import { getIOSafe } from './socketService';
 import { producerSeatFree } from './roleChange';
 import { isInvitedProducer } from '../utils/producerSeat';
 import { admitRoom } from '../utils/billing/meetingPlan';
-import { meetingCapOf, presentIn, tellCrewFull } from './billing/meetingSeats';
+import { meetingCapOf, presentIn, tellCrewFull, tellCrewUnchecked } from './billing/meetingSeats';
 import {
   MAX_WAITING, admitRole, clientLimits, knockStatus, meetingRoomOf, pickAdmitted, readWaiting,
   type KnockStatus, type MeetingRoomSettings, type WaitingEntry,
@@ -149,7 +149,13 @@ async function withinMeetingSize(sessionId: string, wanted: WaitingEntry[]): Pro
   const { cap, plan } = await meetingCapOf(sessionId);
   if (cap === null || wanted.length === 0) return wanted;
   const guests = wanted.filter((w) => w.role !== 'producer');
-  const room = admitRoom((await presentIn(sessionId)).size, cap, guests.length);
+  const present = await presentIn(sessionId);
+  if (!present) {
+    // Fail closed: LiveKit could not be read, so only co-hosts come in now; the rest keep waiting.
+    tellCrewUnchecked(sessionId);
+    return wanted.filter((w) => w.role === 'producer');
+  }
+  const room = admitRoom(present.size, cap, guests.length);
   if (room >= guests.length) return wanted;
   const keep = new Set(guests.slice(0, room).map((w) => w.userId));
   logger.info('Meeting full: admits held in the waiting room', { sessionId, cap, held: guests.length - room });
