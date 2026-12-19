@@ -75,6 +75,13 @@ export interface Plan {
   webinars: boolean;
   /** Meetings past SMALL_MEETING_MAX people (Business; the trial includes it). */
   largeMeetings: boolean;
+  /**
+   * The most people in one meeting at once, host included (services/billing/meetingSeats.ts),
+   * set by the plan of the meeting's payer (its show's workspace owner, else its host), never a
+   * guest's. The host and co-hosts always get in; anyone else past it is told "This meeting is
+   * full". Refused only when USAGE_ENFORCE is on. Numbers pending owner sign-off (docs/PRICING.md).
+   */
+  meetingMaxParticipants: number;
   /** White label and a custom domain (config/whiteLabelPlans.ts applies it; this field is what the pricing page shows). */
   whiteLabel: boolean;
   /** Exports end with the "Made with Cue" card and public pages carry the badge, whatever the badge setting (trial and read-only). */
@@ -84,11 +91,11 @@ export interface Plan {
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Read-only', price: 0, yearlyMonthly: 0, aiHours: 0, streamHours: 0, storageGb: 20, aiWritingUsd: 0, producers: 1, backupCopy: false, members: 0, urlImportGb: 0, maxQuality: '1080p', maxFps: 30, avatarMinutes: 0, versionDays: 7, namedVersions: 10, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, watermark: true, readOnly: true, whiteLabel: false },
-  trial: { id: 'trial', name: 'Trial', price: 0, yearlyMonthly: 0, aiHours: 5, streamHours: 3, storageGb: 20, aiWritingUsd: 1, producers: 3, backupCopy: true, members: 2, urlImportGb: 5, maxQuality: '4k', maxFps: 30, avatarMinutes: 1, versionDays: 14, namedVersions: 20, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, watermark: true, readOnly: false, whiteLabel: false },
-  creator: { id: 'creator', name: 'Creator', price: 29, yearlyMonthly: 24, aiHours: 10, streamHours: 10, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 1, urlImportGb: 10, maxQuality: '1080p', maxFps: 30, avatarMinutes: 5, versionDays: 30, namedVersions: 50, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, watermark: false, readOnly: false, whiteLabel: false },
-  pro: { id: 'pro', name: 'Pro', price: 49, yearlyMonthly: 39, aiHours: 20, streamHours: 15, storageGb: 250, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 3, urlImportGb: 20, maxQuality: '4k', maxFps: 60, avatarMinutes: 20, versionDays: 90, namedVersions: 100, proCodecs: true, autopilot: true, webinars: false, largeMeetings: false, watermark: false, readOnly: false, whiteLabel: false },
-  business: { id: 'business', name: 'Business', price: 99, yearlyMonthly: 79, aiHours: 40, streamHours: 30, storageGb: 500, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 10, urlImportGb: 50, maxQuality: '4k', maxFps: 60, avatarMinutes: 60, versionDays: 365, namedVersions: 100, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, watermark: false, readOnly: false, whiteLabel: true },
+  free: { id: 'free', name: 'Read-only', price: 0, yearlyMonthly: 0, aiHours: 0, streamHours: 0, storageGb: 20, aiWritingUsd: 0, producers: 1, backupCopy: false, members: 0, urlImportGb: 0, maxQuality: '1080p', maxFps: 30, avatarMinutes: 0, versionDays: 7, namedVersions: 10, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, meetingMaxParticipants: 10, watermark: true, readOnly: true, whiteLabel: false },
+  trial: { id: 'trial', name: 'Trial', price: 0, yearlyMonthly: 0, aiHours: 5, streamHours: 3, storageGb: 20, aiWritingUsd: 1, producers: 3, backupCopy: true, members: 2, urlImportGb: 5, maxQuality: '4k', maxFps: 30, avatarMinutes: 1, versionDays: 14, namedVersions: 20, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, meetingMaxParticipants: 100, watermark: true, readOnly: false, whiteLabel: false },
+  creator: { id: 'creator', name: 'Creator', price: 29, yearlyMonthly: 24, aiHours: 10, streamHours: 10, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 1, urlImportGb: 10, maxQuality: '1080p', maxFps: 30, avatarMinutes: 5, versionDays: 30, namedVersions: 50, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, meetingMaxParticipants: 10, watermark: false, readOnly: false, whiteLabel: false },
+  pro: { id: 'pro', name: 'Pro', price: 49, yearlyMonthly: 39, aiHours: 20, streamHours: 15, storageGb: 250, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 3, urlImportGb: 20, maxQuality: '4k', maxFps: 60, avatarMinutes: 20, versionDays: 90, namedVersions: 100, proCodecs: true, autopilot: true, webinars: false, largeMeetings: false, meetingMaxParticipants: 25, watermark: false, readOnly: false, whiteLabel: false },
+  business: { id: 'business', name: 'Business', price: 99, yearlyMonthly: 79, aiHours: 40, streamHours: 30, storageGb: 500, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 10, urlImportGb: 50, maxQuality: '4k', maxFps: 60, avatarMinutes: 60, versionDays: 365, namedVersions: 100, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, meetingMaxParticipants: 300, watermark: false, readOnly: false, whiteLabel: true },
 };
 
 /** The plans that can be bought, in order. */
@@ -103,7 +110,10 @@ export const PAID_PLAN_IDS = ['creator', 'pro', 'business'] as const;
  */
 export const TRIAL = { days: 14, keepDays: 90, warnDays: 7 } as const;
 
-/** Meetings up to this many people are on every plan; larger ones need `largeMeetings`. */
+/**
+ * Meetings up to this many people are on every plan (the smallest `meetingMaxParticipants`);
+ * "large meetings" (`largeMeetings`: Business, and the trial) hold 100 or more.
+ */
 export const SMALL_MEETING_MAX = 10;
 
 /**

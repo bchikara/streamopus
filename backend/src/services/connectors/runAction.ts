@@ -17,6 +17,10 @@ import { ConnectorError, RECONNECT_MESSAGE } from './types';
 import { policyFor, toolAllowed } from '../meetingPolicy';
 import { isMeetingCrew } from '../meetingReaders';
 import { POLICY_MESSAGES } from '../../utils/meetingPolicy';
+import { featureMessage } from '../../utils/billing/entitlement';
+import { meetingAutomationOf } from '../billing/meetingSeats';
+
+const AUTOPILOT_PLAN_LINE = featureMessage('autopilot');
 
 /**
  * Runs one approved proposal, at most once. The row in AgentAction is the
@@ -129,6 +133,8 @@ export async function approve(m: AgentMeeting, userId: string, host: boolean, ke
   if (!toolAllowed(policy, parsed.tool)) throw new AgentRefusal(403, 'policy', POLICY_MESSAGES.toolOff(toolName(parsed.tool)));
   if (how === 'autopilot' && !policy.autopilot) throw new AgentRefusal(403, 'policy', 'An admin turned autopilot off for meetings in this workspace.');
   if (how === 'autopilot' && (parsed.tool === 'cue' || !TOOLS[parsed.tool].autopilot)) throw new AgentRefusal(403, 'approve-only', `${toolName(parsed.tool)} always waits for your approval.`);
+  // The payer's plan (services/billing/meetingSeats.ts): a manual approve always may; autopilot only with the plan feature.
+  if (how === 'autopilot' && (await meetingAutomationOf(m)) !== 'full') throw new AgentRefusal(402, 'plan-feature', AUTOPILOT_PLAN_LINE);
   const p = proposalFor((await agentView(m, userId, host, deps.cfg)).proposals, key);
   if (p.state === 'done') return p;
   // A row still 'running' goes on to claim(), which refuses it unless the run crashed (stale).

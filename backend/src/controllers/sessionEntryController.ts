@@ -17,6 +17,7 @@ import { producerSeatFree } from '../services/roleChange';
 import { entryVerdict, meetingRoomOf } from '../utils/meetingRoom';
 import { knock } from '../services/meetingLobby';
 import { holdOf } from '../services/trust/holds';
+import { refuseMeetingSeat } from '../services/billing/meetingSeats';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
@@ -187,6 +188,21 @@ function lockedOut(session: ISession, userId: string | undefined): boolean {
   return entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated: roleInSession(session, userId) !== null }) === 'locked';
 }
 
+/**
+ * True once "This meeting is full" is sent. With the waiting room on, people
+ * knock as usual and admitting checks the size instead. Someone coming in as
+ * a co-host (producer link, or invited as producer) is never refused here.
+ */
+async function meetingFullAtLink(res: Response, session: ISession, caller: Caller | null, viaProducerLink: boolean): Promise<boolean> {
+  if (session.kind !== 'meeting' || meetingRoomOf(session.meetingRoom).waitingRoom) return false;
+  const invitedProducer = caller ? isInvitedProducer({ ...caller, signedIn: true }, session.invitees) : false;
+  const role = roleInSession(session, caller?.userId) ?? (viaProducerLink || invitedProducer ? 'producer' : 'guest');
+  const full = await refuseMeetingSeat(session, caller?.userId, role);
+  if (!full) return false;
+  res.status(full.status).json({ success: false, code: full.code, full: true, message: full.message });
+  return true;
+}
+
 export const enterSession = async (req: Request, res: Response): Promise<void> => {
   try {
     // A series link (services/series/seriesLink.ts) enters its current date.
@@ -214,6 +230,8 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
       res.status(423).json({ success: false, locked: true, message: 'The host locked this meeting. Ask them to unlock it, then try again.' });
       return;
     }
+    // A meeting at its plan's size takes nobody new, also before a guest identity is made (services/billing/meetingSeats.ts).
+    if (await meetingFullAtLink(res, session, caller, viaProducerLink)) return;
 
     let userId = caller?.userId;
     let email = caller?.email;

@@ -19,5 +19,6 @@ t('garbage, no user', userIdOfToken('nope'), null);
 
 t('message names the account now', removalMessage('identity-changed', 'Yash'), 'You joined as Yash in another tab of this browser, so this window was signed out of the studio. Reload to continue as Yash.');
 t('replaced message', removalMessage('replaced', null), 'You opened the studio in another window, so this one left the room.');
+t('meeting full message: calm, no plan talk', removalMessage('meeting-full', null), 'This meeting is full. You can try again when someone leaves.');
 
 if (fail) { console.log(`${fail} failed`); process.exit(1); }

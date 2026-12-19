@@ -28,6 +28,7 @@ import { sendRefusal } from '../services/billing/entitlements';
 import { ensureViewerRun } from '../services/viewers/collector';
 import { tokenRoom } from '../services/breakouts';
 import { holdOf } from '../services/trust/holds';
+import { refuseMeetingSeat } from '../services/billing/meetingSeats';
 import { parseBreakoutRoomName } from '../utils/breakouts';
 import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
 import { audiencePushFor } from '../services/audience/feed';
@@ -63,6 +64,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     // The host suspended: nobody gets into the room, crew included (services/trust/holds.ts).
     const hold = await holdOf({ ownerId: access.session.userId });
     if (hold) { res.status(hold.status).json({ error: hold.message, code: 'removed' }); return; }
+    // The meeting's main room at its plan's size: someone new gets no token (services/billing/meetingSeats.ts).
+    const full = target.room === target.sessionId ? await refuseMeetingSeat(access.session, String(req.user?.userId), access.role) : null;
+    if (full) { res.status(full.status).json({ error: full.message, message: full.message, code: full.code }); return; }
     const resolvedIdentity = String(req.user?.userId);
     const given = typeof name === 'string' && name.trim() ? name : typeof participantName === 'string' ? participantName : '';
     const resolvedName = given.trim().slice(0, 80) || resolvedIdentity;

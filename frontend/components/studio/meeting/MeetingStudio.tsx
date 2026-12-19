@@ -23,6 +23,7 @@ import { useGuestRules } from '@/components/studio/GuestRules';
 import { useLargeRoom } from './large/useLargeRoom';
 import { MeetingGallery } from './large/MeetingGallery';
 import { LobbyBanner } from './large/LobbyBanner';
+import { MeetingFullLine } from './large/MeetingFullLine';
 import { ReactionsLayer } from './large/ReactionsLayer';
 import { PeoplePanel as RawPeople } from './large/PeoplePanel';
 import { useMeeting } from './useMeeting';
@@ -275,7 +276,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
         <RoomChip view={rooms.b.view} now={rooms.b.now} />
         {runs && <RoomButtons b={rooms.b} myId={myId} onPanel={() => rooms.setPanel(true)} />}
       </MeetingHeader>
-      {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /></div>}
+      {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /><MeetingFullLine socket={s.socket} sessionId={sessionId} /></div>}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
           {notes && <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} onOpenChange={setJoinOpen} />}

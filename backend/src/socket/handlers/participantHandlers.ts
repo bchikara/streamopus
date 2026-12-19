@@ -5,6 +5,7 @@ import Participant from '../../models/Participant';
 import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
 import { holdOf } from '../../services/trust/holds';
+import { refuseMeetingSeat } from '../../services/billing/meetingSeats';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import { emitStage, sendStage } from '../../services/stageView';
 import mongoose from 'mongoose';
@@ -70,6 +71,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       if (hold) { socket.emit('join-error', { sessionId, error: hold.message }); return; }
       const userId = String((socket as Socket & { userId?: string }).userId);
       const role = access.role;
+      // A meeting at its plan's size: someone new is not counted in (services/billing/meetingSeats.ts).
+      const full = await refuseMeetingSeat(access.session, userId, role, io);
+      if (full) { socket.emit('join-error', { sessionId, error: full.message, code: full.code }); return; }
       // Cancel any pending reconnection timeout for this user
       for (const [oldSocketId, timeout] of disconnectTimeouts.entries()) {
         if (timeout.participantId) {

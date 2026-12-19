@@ -24,7 +24,8 @@ export function identityDecision(input: IdentityInput): IdentityDecision {
   return input.currentUserId === input.joinedUserId ? 'rejoin' : 'stop-identity-changed';
 }
 
-export type StudioRemoval = 'identity-changed' | 'replaced';
+/** 'meeting-full': the meeting is at its plan's size (backend services/billing/meetingSeats.ts); the call server gave no seat. */
+export type StudioRemoval = 'identity-changed' | 'replaced' | 'meeting-full';
 
 /** The account a JWT names. Best effort, no verification (the server checks the token). */
 export function userIdOfToken(token: string | null | undefined): string | null {
@@ -46,8 +47,17 @@ export function userIdOfToken(token: string | null | undefined): string | null {
 /** The one line shown when this tab stopped. `nowName` is the account signed in now, when known. */
 export function removalMessage(why: StudioRemoval, nowName: string | null): string {
   if (why === 'replaced') return 'You opened the studio in another window, so this one left the room.';
+  if (why === 'meeting-full') return 'This meeting is full. You can try again when someone leaves.';
   if (!nowName) return 'This browser’s sign-in changed in another tab, so this window was signed out of the studio. Reload to continue.';
   return `You joined as ${nowName} in another tab of this browser, so this window was signed out of the studio. Reload to continue as ${nowName}.`;
+}
+
+/** Thrown when the token endpoint answers that the meeting is at its size (403 `meeting-full`). */
+export class MeetingFullError extends Error {
+  constructor() {
+    super('This meeting is full');
+    this.name = 'MeetingFullError';
+  }
 }
 
 /** Thrown when the token endpoint answers for a different account than the tab joined as. */

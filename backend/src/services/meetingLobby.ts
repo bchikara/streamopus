@@ -10,6 +10,8 @@ import { crewRoomOf, forgetRoleEverywhere } from './crewRoom';
 import { getIOSafe } from './socketService';
 import { producerSeatFree } from './roleChange';
 import { isInvitedProducer } from '../utils/producerSeat';
+import { admitRoom } from '../utils/billing/meetingPlan';
+import { meetingCapOf, presentIn, tellCrewFull } from './billing/meetingSeats';
 import {
   MAX_WAITING, admitRole, clientLimits, knockStatus, meetingRoomOf, pickAdmitted, readWaiting,
   type KnockStatus, type MeetingRoomSettings, type WaitingEntry,
@@ -139,12 +141,30 @@ async function roleAtAdmit(s: ISession, w: WaitingEntry): Promise<'producer' | '
   return admitRole(w, { linkHash: fresh.producerToken ? linkHashOf(fresh.producerToken) : null, stillInvited, seatFree });
 }
 
+/**
+ * The knocks that fit under the plan's size, first knock first. A knock for a
+ * co-host seat is not counted against it (co-hosts always get in).
+ */
+async function withinMeetingSize(sessionId: string, wanted: WaitingEntry[]): Promise<WaitingEntry[]> {
+  const { cap, plan } = await meetingCapOf(sessionId);
+  if (cap === null || wanted.length === 0) return wanted;
+  const guests = wanted.filter((w) => w.role !== 'producer');
+  const room = admitRoom((await presentIn(sessionId)).size, cap, guests.length);
+  if (room >= guests.length) return wanted;
+  const keep = new Set(guests.slice(0, room).map((w) => w.userId));
+  logger.info('Meeting full: admits held in the waiting room', { sessionId, cap, held: guests.length - room });
+  tellCrewFull(sessionId, plan);
+  return wanted.filter((w) => w.role === 'producer' || keep.has(w.userId));
+}
+
 /** Seat these people from the waiting list and tell each one. Returns who got in. */
 export async function admit(sessionId: string, ask: { all?: unknown; userIds?: unknown }): Promise<string[]> {
   const s = await readSession(sessionId);
   if (!s) return [];
   const removed = new Set((s.removed ?? []).map(String));
-  const picked = pickAdmitted(waitingOf(s), ask).filter((w) => !removed.has(w.userId));
+  const wanted = pickAdmitted(waitingOf(s), ask).filter((w) => !removed.has(w.userId));
+  // The plan's meeting size (services/billing/meetingSeats.ts): the rest stay waiting and the crew is told why.
+  const picked = await withinMeetingSize(sessionId, wanted);
   const seated: string[] = [];
   for (const w of picked) {
     // Pulled first and seated only if this call took them off the list, so two admits never seat twice.

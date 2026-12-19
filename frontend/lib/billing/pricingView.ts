@@ -15,6 +15,8 @@ export interface PlanFacts {
   producers?: number; members?: number; maxQuality?: string; maxFps?: number; avatarMinutes?: number; backupCopy?: boolean;
   /** ProRes and DNxHR exports (rec-pro-codecs). */ proCodecs?: boolean;
   autopilot?: boolean; webinars?: boolean; largeMeetings?: boolean; watermark?: boolean;
+  /** The most people in one meeting (backend services/billing/meetingSeats.ts). */
+  meetingMaxParticipants?: number;
   /** Not in plans.ts yet; listed only when the server sends it. */
   whiteLabel?: boolean;
 }
@@ -52,7 +54,9 @@ export function featuresOf(p: PlanFacts): string[] {
   if (p.maxQuality) features.push(`Record up to ${qualityText(p)}`);
   if (p.autopilot) features.push('Autopilot: Clipper, Publisher and Engager run on their own');
   if (p.webinars) features.push('Webinars with a registration page');
-  if (p.largeMeetings) features.push('Large meetings');
+  const upTo = p.meetingMaxParticipants ? `, up to ${p.meetingMaxParticipants} people` : '';
+  if (p.largeMeetings) features.push(`Large meetings${upTo}`);
+  else if (upTo) features.push(`Meetings${upTo}`);
   if (p.members !== undefined && p.members > 1) features.push(`${plural(p.members, 'team seat', 'team seats')}`);
   if (p.whiteLabel) features.push('Your own branding (white label)');
   if (p.proCodecs) features.push('ProRes and DNxHR exports for editing apps');
