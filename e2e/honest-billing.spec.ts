@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo } from './support/helpers';
+import { E2E, SIGNED_OUT, mongo } from './support/helpers';
 
 /**
  * Honest billing and lifecycle email (backend services/billing/, services/lifecycle/):
@@ -41,7 +41,10 @@ interface PlanRow { id: string; name: string; price: number; yearlyMonthly: numb
 
 test.describe.configure({ mode: 'serial' });
 
-test('pricing page shows the plans the server applies', async ({ page }) => {
+test('pricing page shows the plans the server applies', async ({ page: signedIn, browser }) => {
+  // A visitor (signed out) is offered the trial; someone signed in chooses a plan (lib/billing/pricingView.ts).
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, storageState: SIGNED_OUT });
+  const page = await ctx.newPage();
   await page.goto('/pricing');
   const plans = await api(page, 'GET', '/api/billing/plans');
   expect(plans.status).toBe(200);
@@ -61,6 +64,9 @@ test('pricing page shows the plans the server applies', async ({ page }) => {
   await page.getByRole('radio', { name: 'Yearly' }).click();
   for (const p of rows) await expect(page.locator(`[data-plan="${p.id}"]`).getByTestId('plan-price')).toHaveText(`$${p.yearlyMonthly}`);
   await expect(page.getByText(/real-time translation|watermark|2 months free|free plan|Free forever/i)).toHaveCount(0);
+  await ctx.close();
+  await signedIn.goto('/pricing');
+  for (const p of rows) await expect(signedIn.locator(`[data-plan="${p.id}"]`).getByRole('link', { name: `Choose ${p.name}` })).toHaveAttribute('href', '/dashboard/settings?s=plan');
 });
 
 async function stubOrSkip(page: Page): Promise<void> {

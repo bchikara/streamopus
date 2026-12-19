@@ -32,7 +32,8 @@ async function newAccount(browser: Browser): Promise<{ page: Page; id: string; c
   const page = await ctx.newPage();
   const signup = await page.request.post(`${API}/api/auth/signup`, { data: { name: 'Trial Tester', email, password: 'TestPass123' } });
   expect(signup.ok()).toBeTruthy();
-  mongo(`db.users.updateOne({email:"${email}"},{$set:{emailVerified:true}})`);
+  // Past the two start questions (they redirect Today on the client, after the first URL settles).
+  mongo(`db.users.updateOne({email:"${email}"},{$set:{emailVerified:true,"onboarding.skippedAt":new Date()}})`);
   const id = mongo(`print(db.users.findOne({email:"${email}"})._id.toString())`);
   await page.goto('/signin');
   await page.getByPlaceholder('you@example.com').fill(email);
