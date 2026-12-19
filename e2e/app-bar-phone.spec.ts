@@ -4,14 +4,14 @@ import { E2E, mongo } from './support/helpers';
 import { api, findVideoTake } from './support/editor';
 
 /**
- * The app bar at phone and tablet width (components/tape/app/AppBar.tsx). At 390 px the four places (Today, Library,
- * Publish, Setups) sit in a tab bar along the bottom: all four on screen, each a quarter of the bar, 44 px or more to tap, the current one marked, reached
+ * The app bar at phone and tablet width (components/tape/app/AppBar.tsx). At 390 px the five places (Today, Library,
+ * Publish, Tools, Setups) sit in a tab bar along the bottom: all five on screen, each a fifth of the bar, 44 px or more to tap, the current one marked, reached
  * by keyboard, and the page ends above the bar. At 768 px they are back in the top bar, all visible, and there is no
  * bottom bar. Every app page with the bar is checked at both widths, with no sideways scrolling. Screenshots go to the
  * test's output folder (E2E_SHOTS=<dir> copies them there too).
  */
 
-const PLACES = ['Today', 'Library', 'Publish', 'Setups'];
+const PLACES = ['Today', 'Library', 'Publish', 'Tools', 'Setups'];
 
 const PAGES: Array<{ path: string; current?: string; name: string }> = [
   { path: '/dashboard', current: 'Today', name: 'today' },
@@ -92,7 +92,7 @@ async function phoneChecks(page: Page, path: string, current: string | undefined
     await expect(link).toBeInViewport({ ratio: 1 });
     const box = (await link.boundingBox())!;
     expect(box.width, `${label} tab width`).toBeGreaterThanOrEqual(44);
-    expect(box.width, `${label} is a quarter of the bar`).toBeGreaterThanOrEqual(390 / 4 - 1);
+    expect(box.width, `${label} is a fifth of the bar`).toBeGreaterThanOrEqual(390 / 5 - 1);
     expect(box.height, `${label} tab height`).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height).toBeLessThanOrEqual(844 + 0.5);
   }

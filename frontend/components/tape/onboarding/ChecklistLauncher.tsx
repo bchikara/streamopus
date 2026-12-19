@@ -49,8 +49,8 @@ export function ChecklistLauncher() {
     <div ref={wrap} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" data-testid="checklist-launcher"
         aria-label={`Getting started, ${done} of ${total} done`}
-        className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>
-        <ListChecks size={15} aria-hidden /> <span className="hidden md:inline">Get started</span> <span className="tabular-nums text-[#4A4E55]">{done}/{total}</span>
+        className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] max-sm:h-9 max-sm:w-9 max-sm:justify-center max-sm:px-0 ${FOCUS}`}>
+        <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span> <span className="tabular-nums text-[#4A4E55] max-sm:hidden">{done}/{total}</span>
       </button>
       {open && (
         <div ref={panel} role="dialog" aria-label="Getting started" data-testid="checklist-panel"

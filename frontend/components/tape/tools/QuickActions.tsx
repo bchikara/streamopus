@@ -18,7 +18,7 @@ import { ToolIcon } from './ToolIcon';
  * page header.
  */
 
-export function QuickActions({ recording, icon = false, onTake }: { recording: RecordingRef; icon?: boolean; /** On the take page: show the result here instead of navigating. */ onTake?: (tool: ToolId, tab: string) => void }) {
+export function QuickActions({ recording, icon = false, align = 'right', onTake }: { recording: RecordingRef; icon?: boolean; /** Which edge the menu lines up with. */ align?: 'left' | 'right'; /** On the take page: show the result here instead of navigating. */ onTake?: (tool: ToolId, tab: string) => void }) {
   const m = useMenu();
   const router = useRouter();
   const { showToast } = useToast();
@@ -40,7 +40,7 @@ export function QuickActions({ recording, icon = false, onTake }: { recording: R
         {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Wand2 size={15} aria-hidden />}{!icon && <> Tools <ChevronDown size={15} aria-hidden /></>}
       </button>
       {m.open && (
-        <div ref={m.box} role="menu" aria-label={`Tools for ${recording.name}`} onKeyDown={m.onKeyDown} className={`absolute right-0 top-full z-30 mt-2 w-[min(280px,calc(100vw-32px))] ${MENU}`}>
+        <div ref={m.box} role="menu" aria-label={`Tools for ${recording.name}`} onKeyDown={m.onKeyDown} className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} top-full z-30 mt-2 w-[min(280px,calc(100vw-32px))] ${MENU}`}>
           {actions.map((a) => {
             const tool = TOOLS.find((t) => t.id === a.tool);
             return (

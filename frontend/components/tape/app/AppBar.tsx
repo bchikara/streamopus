@@ -54,7 +54,7 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
             <WorkspaceSwitcher />
-            <nav aria-label="Studio" className="hidden items-center gap-4 whitespace-nowrap text-[15px] text-[#4A4E55] sm:flex lg:gap-6">
+            <nav aria-label="Studio" className="hidden items-center gap-4 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
               {PLACES.map((p) => (
                 <Link key={p.place} href={p.href} aria-current={current === p.place ? 'page' : undefined} className={`rounded ${current === p.place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{p.label}</Link>
               ))}
@@ -88,12 +88,13 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
  * search, alerts and account. A hamburger menu was rejected: it hides the
  * places a phone user switches between most. Selected is the tape black pill.
  * Each tab is a fifth of the bar (78 px at 390 px) and 56 px tall (44 px
- * minimum).
+ * minimum). Below 768 px (md), since five places and the Getting started
+ * launcher no longer fit the top bar between 640 and 768 px.
  * `data-app-tabs` lets globals.css keep page ends and bottom notices clear.
  */
 function PhoneTabs({ current }: { current?: Place }) {
   return (
-    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
+    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
       <ul className="grid grid-cols-5">
         {PLACES.map(({ place, href, label, Icon }) => {
           const on = current === place;
@@ -156,7 +157,7 @@ function AccountMenu() {
 function SearchButton({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label="Search" className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] sm:px-3 ${FOCUS}`}>
-      <Search size={15} aria-hidden /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium lg:inline">⌘K</kbd>
+      <Search size={15} aria-hidden /> <span className="hidden lg:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium lg:inline">⌘K</kbd>
     </button>
   );
 }

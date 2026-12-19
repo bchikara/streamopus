@@ -79,7 +79,7 @@ export function toolCommands(): ToolCommand[] {
 /** ⌘K answers to "can Cue ...": "Yes: Make clips" for each tool that fits. */
 export function helpAnswers(q: string): ToolCommand[] {
   if (!isQuestion(q)) return [];
-  return findTools(q).map((t) => ({ id: `answer-${t.id}`, label: `Yes, Cue can: ${t.label}`, hint: t.line, href: toolHref(t.id), keywords: `${q} ${t.keywords}`, tool: t.id }));
+  return findTools(q).map((t) => ({ id: `answer-${t.id}`, label: `Yes, Cue can: ${t.label}`, hint: 'Tool', href: toolHref(t.id), keywords: `${q} ${t.keywords}`, tool: t.id }));
 }
 
 export interface RecordingRef { key: string; id: string; name: string }

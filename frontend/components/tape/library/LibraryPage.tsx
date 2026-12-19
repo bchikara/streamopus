@@ -92,7 +92,7 @@ function Ready({ item }: { item: LibraryItem }) {
 }
 
 /** The row's tools (components/tape/tools/QuickActions.tsx) on its latest take; beside the link, never inside it. */
-function RowTools({ item, className = 'absolute right-2 top-2 sm:top-1/2 sm:-translate-y-1/2' }: { item: LibraryItem; className?: string }) {
+function RowTools({ item, className = 'absolute right-2 top-2 sm:top-1/2 sm:-mt-[18px]' }: { item: LibraryItem; className?: string }) {
   const take = item.takes[item.takes.length - 1];
   if (!take) return null;
   return <div className={className}><QuickActions icon recording={{ key: item.key, id: take.id, name: item.name }} /></div>;

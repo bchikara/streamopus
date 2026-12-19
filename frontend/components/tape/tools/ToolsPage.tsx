@@ -51,9 +51,10 @@ export function ToolsPage() {
         <p className="mt-2 text-[16px] text-[#4A4E55]">One step each, on a new file or a recording you have. Results land on the recording.</p>
         <label className="mt-6 flex max-w-[560px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 py-2.5 focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
           <Search size={17} className="text-[#6B6F76]" aria-hidden />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="What do you want to do? Try “subtitles” or “can Cue remove noise?”" aria-label="What do you want to do?" data-testid="tools-search"
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="What do you want to do?" aria-label="What do you want to do?" data-testid="tools-search"
             className="w-full min-w-0 bg-transparent text-[16px] outline-none placeholder:text-[#6B6F76]" />
         </label>
+        {!q && <p className="mt-2 text-[13px] text-[#6B6F76]">Try “subtitles” or “can Cue remove noise?”</p>}
         {q && isQuestion(q) && shown.length > 0 && <p className="mt-3 text-[15px]" role="status">Yes. {shown.length === 1 ? `${shown[0].label} does that.` : `These do that: ${shown.map((t) => t.label).join(', ')}.`}</p>}
 
         <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Tools">

@@ -64,7 +64,7 @@ function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: str
   );
 }
 
-function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void; onMake: (to: MakeTarget) => void; onSynced: () => void }) {
+function Overview({ item, takeId, onTake, onMode, onMake, onSynced, runs = 0 }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void; onMake: (to: MakeTarget) => void; onSynced: () => void; /** Tool runs on this page (tools/useTakeTools.ts): reloads Sound after Clean audio. */ runs?: number }) {
   const take = item.takes.find((t) => t.id === takeId) ?? item.takes[0];
   // Studio takes keep their picture as a track; play the camera (or screen) track that's ready.
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.type === 'video' && t.status === 'ready');
@@ -94,7 +94,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: Se
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <SessionMake takeId={take.id} video={!take.audioOnly} onJump={onMake} />
         </div>
-        <div data-tool-target="clean-audio" className="scroll-mt-24"><TakeEnhance key={`enhance-${take.id}`} recordingId={take.id} canEdit={canEdit(take)} /></div>
+        <div data-tool-target="clean-audio" className="scroll-mt-24"><TakeEnhance key={`enhance-${take.id}-${runs}`} recordingId={take.id} canEdit={canEdit(take)} /></div>
         {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
           <div>
             <h2 className="mb-2 text-[15px] font-semibold">Sync</h2>
@@ -174,7 +174,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
               <div className="flex flex-wrap items-start gap-2">
-                {!boardOnly && take && <QuickActions recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
+                {!boardOnly && take && <QuickActions align="left" recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
                 {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
                 {!boardOnly && !item.key.startsWith('rec-') && <Link href={`/dashboard/engagement/${encodeURIComponent(item.key)}`} data-testid="session-engagement" className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}
@@ -188,11 +188,11 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             </div>
             <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${mode}`} className="mt-8">
               {mode === 'overview' && boardOnly && <BoardOnly item={item} />}
-              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onMake={onMake} onSynced={q.retry} />}
+              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onMake={onMake} onSynced={q.retry} runs={tools.runs} />}
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
-                  <SessionTranscript key={take.id} take={take} focusTool={tools.focus ?? undefined} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} onClipMade={onAddClip} onOpenMoments={() => setMode('moments')} />
+                  <SessionTranscript key={`${take.id}-${tools.runs}`} take={take} focusTool={tools.focus ?? undefined} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} onClipMade={onAddClip} onOpenMoments={() => setMode('moments')} />
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}

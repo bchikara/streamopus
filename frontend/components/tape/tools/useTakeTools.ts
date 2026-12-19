@@ -10,17 +10,20 @@ import type { Command } from '../home/CommandK';
  * The take page's tools: ⌘K context actions on this recording ("Make clips
  * from Episode 12"), and `show`, which opens the tab a tool's result is on
  * and brings its part into view (`[data-tool-target=<tool>]`: captions,
- * chapters, translate, clean audio). `asked` is `?tool=` from a link
+ * chapters, translate, clean audio); `runs` counts runs so those parts reload. `asked` is `?tool=` from a link
  * (lib/tools/registry.ts resultHref).
  */
 export function useTakeTools(rec: RecordingRef | null, asked: string | null, setMode: (tab: string) => void, mode: string) {
   const { showToast } = useToast();
   const [focus, setFocus] = useState<ToolId | null>(toolById(asked)?.id ?? null);
+  // Bumped after each run, so the parts showing a result load it again (their keys carry it).
+  const [runs, setRuns] = useState(0);
 
   const show = useCallback((tool: ToolId) => {
     const t = toolById(tool);
     if (!t) return;
     setFocus(tool);
+    setRuns((n) => n + 1);
     setMode(t.tab);
   }, [setMode]);
 
@@ -48,5 +51,5 @@ export function useTakeTools(rec: RecordingRef | null, asked: string | null, set
     },
   })) : []), [rec?.id, rec?.key, rec?.name, show, showToast]); // eslint-disable-line react-hooks/exhaustive-deps -- rec is rebuilt each render; its fields are the deps
 
-  return { commands, show, focus };
+  return { commands, show, focus, runs };
 }
