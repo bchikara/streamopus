@@ -75,6 +75,8 @@ test('a recorded meeting shows its recording in the Library', async ({ page: hos
   // The link opens the session in the Library, with the recording and its video track.
   await line.getByRole('link', { name: 'Watch the recording' }).click();
   await host.waitForURL(new RegExp(`/dashboard/library/${sid}`), { timeout: 30_000 });
-  await expect(host.getByText(/\(recording\)/).first()).toBeVisible({ timeout: 30_000 });
+  // A session with one take opens straight on that take: its player, files saved (no take list to name it).
+  await expect(host.locator('video').first()).toBeVisible({ timeout: 30_000 });
+  await expect(host.getByText('Saved', { exact: true })).toBeVisible({ timeout: 30_000 });
   expect(mongo(`const r=db.recordings.findOne({sessionId:ObjectId("${sid}")}); print(r.status+":"+db.tracks.countDocuments({recordingId:r._id,sourceId:"program"}))`).trim()).toBe('ready:1');
 });
