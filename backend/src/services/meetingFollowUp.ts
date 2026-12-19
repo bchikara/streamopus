@@ -5,7 +5,7 @@ import User from '../models/User';
 import { EmailSuppressedError, sendDeps, sendEmail } from './emailService';
 import { unsubscribeUrlOf } from './email/prepare';
 import { meetingFollowUpMail } from './email/templates/meeting';
-import { notesOf } from './meetingNotesStore';
+import { everyoneNotes } from './meetingNotesStore';
 import type { DraftInput, FollowUpBody } from '../utils/meetingDrafts';
 import { logger } from '../utils/logger';
 
@@ -49,7 +49,8 @@ export async function hostOf(m: { userId: unknown }): Promise<{ name: string; em
 
 export async function draftInputOf(m: MeetingDoc): Promise<DraftInput> {
   const [zone, host] = await Promise.all([meetingZone(m.sessionId), hostOf(m)]);
-  const { notes } = notesOf(m);
+  // The email goes to everyone in the meeting: only what everyone may read (services/meetingNotesStore.ts everyoneNotes).
+  const notes = everyoneNotes(m);
   return {
     meetingName: m.name, dayLabel: dayLabelIn(new Date(m.startedAt), zone), host: host.name,
     summary: notes.summary, decisions: notes.decisions, actions: notes.actions, dueLabel: dueDayLabel,

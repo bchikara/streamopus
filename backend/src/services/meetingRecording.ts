@@ -10,6 +10,7 @@ import { markAssembling, programKey, startEgress, stopProgramRecording } from '.
 import { pushMeetingRoom } from './meetingLobby';
 import { announceRecording } from './recordingAnnounce';
 import { canInProject } from './workspaceAccess';
+import { breakoutsOpen } from './breakouts';
 
 /**
  * Recording a large meeting (live-large-meetings phase 1): ONE composite file,
@@ -62,6 +63,8 @@ export async function startMeetingRecording(sessionId: string): Promise<MeetingR
   if (!s || s.kind !== 'meeting') return { ok: false, status: 404, message: 'Meeting not found' };
   if (s.status === 'ended') return { ok: false, status: 409, message: 'This meeting has ended' };
   if (s.programRecording?.egressId) return { ok: true, started: false };
+  // The recording draws the main room only; while people are in breakout rooms nothing is recorded (same rule as a take).
+  if (await breakoutsOpen(sessionId)) return { ok: false, status: 409, message: 'Bring everyone back from the breakout rooms before recording.' };
   if (!s.projectId) return { ok: false, status: 409, message: 'This meeting has no show to save the recording in' };
   if (!env.R2_ENDPOINT || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) return { ok: false, status: 503, message: comingSoon('Recording meetings') };
   const recordingId = `meeting-${sessionId}-${Date.now()}`;

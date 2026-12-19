@@ -19,6 +19,8 @@ export interface Person { id: string; name: string; stream: MediaStream | null; 
 
 interface Props {
   media: MeetingMedia;
+  /** In a breakout room the count says "in this room". */
+  inRoom?: boolean;
   person: (id: string) => Person | null;
   me: string;
   handOf: (id: string) => number | null;
@@ -108,7 +110,7 @@ export function MeetingGallery(p: Props) {
       data-per-page={m.perPage} data-sub-video={m.stats.video} data-sub-audio={m.stats.audio} data-publishers={m.stats.publishers}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ViewSwitch media={m} />
-        <span className="text-[13px] text-[#4A4E55]" data-testid="meeting-count">{m.total} in the meeting</span>
+        <span className="text-[13px] text-[#4A4E55]" data-testid="meeting-count">{m.total} in {p.inRoom ? 'this room' : 'the meeting'}</span>
         {m.view === 'gallery' ? <Pager media={m} /> : <span className="hidden sm:block" aria-hidden />}
       </div>
       {m.view === 'gallery' ? <Gallery {...p} /> : <Speaker {...p} />}

@@ -7,8 +7,9 @@ import { logger } from '../utils/logger';
 import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem } from '../utils/meetingMemory';
 import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
-import { autoNotes, notesOf } from './meetingNotesStore';
-import { meetingReader, type MeetingFacts } from './meetingReaders';
+import { autoNotes, notesFromLines, notesOf } from './meetingNotesStore';
+import { isMeetingCrew, meetingReader, type MeetingFacts } from './meetingReaders';
+import { hidesAny, mayRead as mayReadLine } from '../utils/meetingRoomLines';
 import { llmUnder, policyFor } from './meetingPolicy';
 
 /**
@@ -24,7 +25,7 @@ import { llmUnder, policyFor } from './meetingPolicy';
  * never a join-link guest. Each row is private to its owner.
  */
 
-type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'workspaceId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn' | 'unremembered'>;
+type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'workspaceId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn' | 'unremembered' | 'crew'>;
 
 /** Whether the meeting is in this person's memory by its own lists (the account switch is checked apart). */
 export function remembers(m: { userId: unknown; memoryOff?: string[]; memoryOn?: string[] }, userId: string): boolean {
@@ -133,7 +134,7 @@ function rememberedNotes(m: MemoryMeeting, lines: MemoryMeeting['lines']) {
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
 export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
-  const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered').lean<MemoryMeeting>();
+  const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered crew').lean<MemoryMeeting>();
   if (!m || m.status !== 'ended') return 0;
   // The workspace's meeting rules (utils/meetingPolicy.ts): memory off keeps nothing new; AI writing off keeps the model out.
   const { policy } = await policyFor(m);
@@ -146,10 +147,24 @@ export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {
   const lines = m.lines.filter((l) => !quiet.has(l.userId));
   const notes = rememberedNotes(m, lines);
   const ai = await aiFacts(m, lines, policy.aiWriting, opts);
-  const facts = [...factsOf(lines), ...(ai ?? [])].filter((f) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId)));
+  const notQuiet = (f: MemoryItem) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId));
+  const facts = [...factsOf(lines), ...(ai ?? [])].filter(notQuiet);
   const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];
   const series = await seriesOf(m);
-  for (const owner of owners) await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
+  for (const owner of owners) {
+    // The crew (host, co-hosts) keep every room. Anyone else not in every breakout room keeps only what they may
+    // read (utils/meetingRoomLines.ts), fail closed.
+    // Whether anything is hidden is read from the whole transcript, before the quiet filter: a room whose only
+    // speakers are quiet is still hidden. Then notes read by rules from lines both readable and not quiet,
+    // facts from those lines, and no AI facts (those may draw on any room).
+    if (hidesAny(m.lines, owner, await isMeetingCrew(m, owner))) {
+      const mine = m.lines.filter((l) => mayReadLine(l, owner, false) && !quiet.has(l.userId));
+      const own = notesFromLines(notesOf(m).notes, mine, m);
+      await applyItems(owner, m, series, itemsFor(owner, own, m.people, factsOf(mine).filter(notQuiet)), ['notes', 'rules']);
+      continue;
+    }
+    await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
+  }
   return owners.length;
 }
 

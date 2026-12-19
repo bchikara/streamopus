@@ -12,6 +12,7 @@ import { recordingSyncWithPolicy } from './recordingHandlers';
 import { ensureBackupCopy } from '../../services/backupCopy';
 import { revokeCamerasQuietly } from '../../services/phoneCamera';
 import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
+import { isMeetingSession, sendStageNumbered } from '../../services/stagePatches';
 import {
   socketToParticipant,
   disconnectTimeouts,
@@ -97,7 +98,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // claim), so everyone already in the room needs the new producers list: their
       // push-to-talk routing and the "talking to you" chip read it.
       if (stage) {
-        if (role === 'producer') await emitStage(io, stage);
+        if (await isMeetingSession(sessionId)) await sendStageNumbered(io, socket, stage, role, broadcastStage);
+        else if (role === 'producer') await emitStage(io, stage);
         else sendStage(socket, stage, role);
         // Forced: the LiveKit room may be new since the last write (services/stageState.ts mirrorStageToRoom).
         await mirrorStageToRoom(stage, { force: true });
@@ -109,9 +111,10 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // Joined or came back mid-take: their backup copy starts (or restarts) once their video has had time to connect.
       if (role !== 'producer') setTimeout(() => { void ensureBackupCopy(sessionId, userId); }, BACKUP_JOIN_DELAY_MS).unref();
 
+      // Who is connected, read once per join (it was read twice for a host): a big meeting has hundreds of sockets.
+      const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
-        const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
         for (const p of allParticipants) {
           if (p.socketId && !connectedSocketIds.has(p.socketId)) {
             await SessionStateService.updateParticipantStatus(String(p._id), 'left');
@@ -124,7 +127,6 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       }
 
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
-      const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
 
       const existingParticipants = activeParticipants
         .filter(p => p.socketId && p.socketId !== socket.id && p.userId?.toString() !== userId && connectedSocketIds.has(p.socketId!))

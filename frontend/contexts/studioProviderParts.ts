@@ -47,28 +47,25 @@ export interface ManagerDeps {
 
 // Participants map is keyed by userId (= LiveKit identity, passed in by us).
 // Socket events also key by userId so the two sources merge cleanly.
+// One entry is written (KeyedStore.setKey), never a copy of the whole room (large meetings).
 function upsert(store: KeyedStore<StudioParticipant>, p: ParticipantStream): void {
-  store.update((prev) => {
-    const next = new Map(prev);
-    const key = p.identity;
-    const existing = next.get(key);
-    next.set(key, {
-      socketId: existing?.socketId ?? '',
-      userId: p.identity,
-      userName: p.name || existing?.userName || p.identity,
-      role: p.role || existing?.role || 'guest',
-      photo: p.photo,
-      stream: p.cameraStream,
-      screenStream: p.screenStream,
-      extraScreens: p.extraScreens,
-      mediaStream: p.audioStream,
-      isCameraOn: p.isCameraEnabled,
-      isMicOn: p.isMicEnabled,
-      hasRaisedHand: existing?.hasRaisedHand ?? false,
-      isScreenSharing: !!p.screenStream || p.extraScreens.length > 0,
-      connectionState: 'connected',
-    });
-    return next;
+  const key = p.identity;
+  const existing = store.get(key);
+  store.setKey(key, {
+    socketId: existing?.socketId ?? '',
+    userId: p.identity,
+    userName: p.name || existing?.userName || p.identity,
+    role: p.role || existing?.role || 'guest',
+    photo: p.photo,
+    stream: p.cameraStream,
+    screenStream: p.screenStream,
+    extraScreens: p.extraScreens,
+    mediaStream: p.audioStream,
+    isCameraOn: p.isCameraEnabled,
+    isMicOn: p.isMicEnabled,
+    hasRaisedHand: existing?.hasRaisedHand ?? false,
+    isScreenSharing: !!p.screenStream || p.extraScreens.length > 0,
+    connectionState: 'connected',
   });
 }
 
@@ -95,14 +92,7 @@ export function managerCallbacks(d: ManagerDeps): LiveKitCallbacks {
   return {
     onParticipantJoined: (p) => upsert(d.participants, p),
     onParticipantUpdated: (p) => upsert(d.participants, p),
-    onParticipantLeft: (participantId) => {
-      d.participants.update((prev) => {
-        if (!prev.has(participantId)) return prev;
-        const next = new Map(prev);
-        next.delete(participantId);
-        return next;
-      });
-    },
+    onParticipantLeft: (participantId) => d.participants.setKey(participantId, undefined),
     onLocalStreamsReady: (streams) => {
       // camera stream now includes the mic track (LiveKitManager publishes mic first
       // then builds the camera stream with both). Audio is always exposed separately.
@@ -132,13 +122,8 @@ export function managerCallbacks(d: ManagerDeps): LiveKitCallbacks {
       // participant's quality to the room (the previous behaviour, which
       // dropped the id) made one guest's poor link read as the host's own.
       if (pid === d.userInfoRef.current?.userId) { d.setConnectionQuality(normalized); return; }
-      d.participants.update((prev) => {
-        const existing = prev.get(pid);
-        if (!existing || existing.connectionQuality === normalized) return prev;
-        const next = new Map(prev);
-        next.set(pid, { ...existing, connectionQuality: normalized });
-        return next;
-      });
+      const existing = d.participants.get(pid);
+      if (existing && existing.connectionQuality !== normalized) d.participants.setKey(pid, { ...existing, connectionQuality: normalized });
     },
     onError: (err) => toastMediaError(err, d.showToast),
     onLocalScreenShareEnded: () => {

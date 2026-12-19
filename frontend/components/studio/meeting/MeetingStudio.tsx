@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
@@ -33,6 +33,10 @@ import { withPanelBoundary } from '@/components/studio/PanelBoundary';
 import { TranscriptPanel as RawTranscript } from './TranscriptPanel';
 import { AssistantPanel as RawAssistant } from './AssistantPanel';
 import { useAssistant } from './useAssistant';
+import { useBreakouts } from '@/components/studio/breakouts/useBreakouts';
+import { linesForRoom, peopleHere } from '@/lib/studio/breakouts';
+import { MeetingBreakouts, RoomButtons, RoomChip } from './MeetingBreakouts';
+import type { StudioParticipant } from '@/contexts/studioTypes';
 
 const ChatSidebar = withPanelBoundary(RawChatSidebar, 'chat');
 const PeoplePanel = withPanelBoundary(RawPeople, 'people');
@@ -180,7 +184,7 @@ function useKeepDeviceChoice(s: Session, sessionId: string) {
   return useCallback((key: 'mic' | 'camera') => { intent.current[key] = Date.now(); }, []);
 }
 
-function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId: string) {
+function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId: string, participants: Map<string, StudioParticipant>) {
   const chose = useKeepDeviceChoice(s, sessionId);
   const { showToast } = s;
   const notify = useCallback((m: string) => showToast('info', m, 5000), [showToast]);
@@ -191,7 +195,7 @@ function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId:
     toggleMic: s.toggleMic, startScreenShare: share.startScreenShare, stopScreenShare: share.stopScreenShare, notify,
   });
   const large = useLargeRoom({
-    sessionId, socket: s.socket, participants: s.participants, localScreen: s.localScreenStream ?? null, notify,
+    sessionId, socket: s.socket, participants, localScreen: s.localScreenStream ?? null, notify,
     me: { id: myId, name: resolveUserName(s.user, 'You'), stream: s.localStream, cameraOn: s.isCameraOn, micOn: s.isMicOn, role },
   });
   // The dock and the keyboard shortcuts (M, V, Space to talk) press the same way, so both count as a choice.
@@ -201,7 +205,7 @@ function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId:
 }
 
 /** The top bar: the title, the transcript chip (only once notes are on, or while recording), and the host's notes controls. */
-function MeetingHeader({ title, t, runs, assistantOn, recording, locked }: { title: string; t: ReturnType<typeof useTranscript>; runs: boolean; assistantOn: boolean; recording: boolean; locked: boolean }) {
+function MeetingHeader({ title, t, runs, assistantOn, recording, locked, children }: { title: string; t: ReturnType<typeof useTranscript>; runs: boolean; assistantOn: boolean; recording: boolean; locked: boolean; children?: ReactNode }) {
   const { meeting } = t;
   const notes = meeting.notesOn;
   const allowed = meeting.policy?.transcribe ?? true;
@@ -211,13 +215,26 @@ function MeetingHeader({ title, t, runs, assistantOn, recording, locked }: { tit
       {(notes || recording) && <TranscribingChip paused={meeting.paused} optedOut={t.optedOut} policy={meeting.policy} assistantOn={assistantOn} recording={recording} />}
       {runs && notes && allowed && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
       {runs && !notes && meeting.loaded && meeting.policy !== null && allowed && <TurnOnNotes onTurnOn={meeting.turnOnNotes} />}
+      {children}
       {locked && <span className="rounded-full border-[1.5px] border-black px-2.5 py-0.5 text-[12px] font-medium" data-testid="meeting-locked">Locked</span>}
     </header>
   );
 }
 
+/**
+ * Breakout rooms (MeetingBreakouts.tsx): the server's view, the room this tab follows, and what the
+ * room shows: in a breakout room its people and its transcript lines, in the main room everyone not away.
+ */
+function useRooms(sessionId: string, s: Session) {
+  const b = useBreakouts(sessionId);
+  const [panel, setPanel] = useState(false);
+  const participants = useMemo(() => peopleHere(s.participants, b.view), [s.participants, b.view]);
+  return { b, panel, setPanel, participants };
+}
+
 function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
   const myId = resolveUserId(s.user) || '';
+  const rooms = useRooms(sessionId, s);
   const t = useTranscript(sessionId, s, myId);
   const { meeting } = t;
   const notes = meeting.notesOn;
@@ -230,7 +247,8 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId, notes);
   const runs = role === 'host' || role === 'producer';
   const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
-  const { notify, share, rules, large: L, pressMic, pressCamera } = useRoomControls(sessionId, role, s, myId);
+  const { notify, share, rules, large: L, pressMic, pressCamera } = useRoomControls(sessionId, role, s, myId, rooms.participants);
+  const lines = useMemo(() => linesForRoom(meeting.lines, rooms.b.view), [meeting.lines, rooms.b.view]);
   const close = () => setPanel(null);
   // Recording the meeting: everyone, late joiners included, gets the banner from the room's state (the server's), after the join card.
   const rec = useRecordingNotice(L.room.room.recording ? RECORDING : NOTHING);
@@ -239,17 +257,20 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
       <StudioShortcuts isMicOn={s.isMicOn} toggleMic={pressMic} toggleCamera={pressCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={NO_SCENE_KEYS} />
-      <MeetingHeader title={title} t={t} runs={runs} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} locked={L.room.room.locked} />
+      <MeetingHeader title={title} t={t} runs={runs} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} locked={L.room.room.locked}>
+        <RoomChip view={rooms.b.view} now={rooms.b.now} />
+        {runs && <RoomButtons b={rooms.b} myId={myId} onPanel={() => rooms.setPanel(true)} />}
+      </MeetingHeader>
       {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /></div>}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
           {notes && <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} onOpenChange={setJoinOpen} />}
           <RecordingNotice notice={rec} who={{ role, place: null, kind: 'meeting' }} hidden={joinOpen} />
-          <MeetingGallery media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
+          <MeetingGallery inRoom={Boolean(rooms.b.view?.myRoomId)} media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
             noteOf={(id) => (notes && meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
           <ReactionsLayer reactions={reactions.reactions} nameOf={L.nameOfSocket} />
         </section>
-        <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={t.people} trouble={t.trouble} failed={meeting.failed} />
+        <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={lines} paused={meeting.paused} people={t.people} trouble={t.trouble} failed={meeting.failed} />
         <AssistantPanel isOpen={panel === 'assistant'} onClose={close} runs={runs} assistant={assistant} meetingId={meeting.id} sessionId={sessionId} />
         <PeoplePanel isOpen={panel === 'people'} onClose={close} me={myId} runs={runs} people={L.people} hands={L.hands} spotlight={L.spotlight} room={L.room} actions={L.actions}
           guestRules={{ rules: rules.rules, onChange: rules.setRule }} />
@@ -266,6 +287,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
         panel={panel} onPanel={(p) => setPanel((cur) => (cur === p ? null : p))} peopleCount={L.people.length} unread={unread}
         onLeave={s.leaveSession} onEnd={end} onReact={s.sendReaction}
       />
+      <MeetingBreakouts b={rooms.b} crew={runs} myId={myId} panel={rooms.panel} onClosePanel={() => rooms.setPanel(false)} />
       <RoomOverlays sessionId={sessionId} role={role} session={s} />
     </div>
   );

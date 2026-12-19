@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Participant from '../models/Participant';
 import Session from '../models/Session';
+import Meeting from '../models/Meeting';
 import { Project } from '../models/Project';
 import { roleForDoc } from './workspaceAccess';
 import type { OwnedDoc } from '../utils/workspaceRoles';
@@ -81,4 +82,32 @@ export async function meetingReader(
  */
 export function searchableMeetingsFilter(userId: string): Record<string, unknown> {
   return { $or: [{ userId: new mongoose.Types.ObjectId(userId) }, { sharedWith: userId }, { 'people.userId': userId }, { optedOut: userId }] };
+}
+
+/**
+ * The meeting's crew: the host and the session's co-hosts (producers). They
+ * read every breakout room everywhere: the meeting page, notes, agent items and
+ * memory (owner decision 2026-12-18; utils/meetingRoomLines.ts). Everyone else
+ * reads the main room and the rooms they were in.
+ */
+export async function isMeetingCrew(m: { userId: unknown; sessionId: unknown; crew?: string[] | null }, userId: string | undefined): Promise<boolean> {
+  if (!userId) return false;
+  if (String(m.userId) === userId) return true;
+  // Saved while the meeting ran (saveMeetingCrew): who was a co-host then, whatever their seat is now.
+  if (Array.isArray(m.crew)) return m.crew.includes(userId);
+  // Meetings from before the list was kept: the session's co-hosts now.
+  if (!mongoose.Types.ObjectId.isValid(userId)) return false;
+  return Boolean(await Session.exists({ _id: m.sessionId, crew: { $elemMatch: { userId, role: 'producer' } } }));
+}
+
+/**
+ * Adds the session's co-hosts right now to the meeting's saved crew. Called when breakout rooms open
+ * (a meeting that never ends cleanly still has a list) and when the meeting ends; someone who was a
+ * co-host at either moment stays crew for this meeting.
+ */
+export async function saveMeetingCrew(meetingFilter: Record<string, unknown>, sessionId: string): Promise<void> {
+  if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
+  const s = await Session.findById(sessionId).select('crew').lean<{ crew?: Array<{ userId: unknown; role: string }> }>();
+  const producers = (s?.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId));
+  await Meeting.updateOne(meetingFilter, { $addToSet: { crew: { $each: producers } } });
 }

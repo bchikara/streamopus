@@ -16,9 +16,14 @@ export interface IMeetingLine {
   startMs: number;
   endMs: number;
   text: string;
+  /** Said in a breakout room (utils/breakouts.ts roomOfPerson): its id and name. Unset = the main room. */
+  roomId?: string;
+  room?: string;
+  /** Breakout lines only: who was in that room when it was said, the only guests who may read it (utils/meetingRoomLines.ts). Never sent to a browser. */
+  audience?: string[];
 }
 
-export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number }
+export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number; /** The breakout room its line was said in. */ room?: string }
 export interface IMeetingAction extends IMeetingNoteItem {
   owner?: string;
   ownerUserId?: string;
@@ -105,6 +110,12 @@ export interface IMeeting extends Document {
   memoryOff: string[];
   /** People other than the host who chose to keep this meeting in their own memory. */
   memoryOn: string[];
+  /**
+   * The co-hosts during the meeting (the host always counts): saved when breakout rooms open and when the
+   * meeting ends, so someone promoted afterwards never reads its rooms (services/meetingReaders.ts isMeetingCrew).
+   * Unset on meetings from before 2026-12-18.
+   */
+  crew?: string[];
   /** People who asked that what they say is not kept in anyone's meeting memory (services/meetingMemory.ts drops their lines and facts about them). */
   unremembered: string[];
   createdAt: Date;
@@ -132,15 +143,15 @@ const MeetingSchema = new Schema<IMeeting>(
     optedOut: { type: [String], default: [] },
     people: { type: [{ _id: false, userId: String, name: String }], default: [] },
     lines: {
-      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String }],
+      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String, roomId: String, room: String, audience: { type: [String], default: undefined } }],
       default: [],
     },
     notes: {
       type: {
         _id: false,
         summary: String,
-        decisions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number }],
-        actions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, owner: String, ownerUserId: String, due: String, dueText: String, done: Boolean }],
+        decisions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, room: String }],
+        actions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, room: String, owner: String, ownerUserId: String, due: String, dueText: String, done: Boolean }],
         source: { type: String, enum: ['auto', 'ai', 'edited'] },
         writtenAt: Date,
         editedAt: Date,
@@ -160,6 +171,7 @@ const MeetingSchema = new Schema<IMeeting>(
     reminders: { type: [{ _id: false, actionId: String, ownerUserId: String, due: String, at: Date, sentAt: Date }], default: [] },
     memoryOff: { type: [String], default: [] },
     memoryOn: { type: [String], default: [] },
+    crew: { type: [String], default: undefined },
     unremembered: { type: [String], default: [] },
   },
   { timestamps: true },

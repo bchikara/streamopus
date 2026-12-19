@@ -15,6 +15,7 @@ import { logAgent } from './audit';
 import { runAsana, runCalendar, runJira, runNotion, type Outcome, type RunCtx, type RunDeps } from './runners';
 import { ConnectorError, RECONNECT_MESSAGE } from './types';
 import { policyFor, toolAllowed } from '../meetingPolicy';
+import { isMeetingCrew } from '../meetingReaders';
 import { POLICY_MESSAGES } from '../../utils/meetingPolicy';
 
 /**
@@ -68,7 +69,7 @@ async function runLinear({ m, userId, row, deps }: RunCtx): Promise<Outcome> {
   if (!conn) throw new ConnectorError('reconnect', 'Linear is not connected. Connect it in Settings > Meeting tools.');
   const teamId = conn.target?.id;
   if (!teamId) throw new ConnectorError('fatal', 'Pick a Linear team in Settings > Meeting tools first.');
-  const item = notesIn(m).actions.find((a) => a.id === row.itemId);
+  const item = notesIn(m, userId, await isMeetingCrew(m, userId)).actions.find((a) => a.id === row.itemId);
   if (!item) throw new ConnectorError('fatal', 'That action item is no longer in the notes.');
   const ref = await meetingRef(m, deps.cfg);
   const id = row.externalId ?? issueIdFor(String(row._id));
@@ -81,7 +82,7 @@ async function runSlack({ m, userId, deps }: RunCtx): Promise<Outcome> {
   if (!conn?.webhookSealed) throw new ConnectorError('reconnect', 'Slack is not connected. Connect it in Settings > Meeting tools.');
   if (conn.status === 'reconnect') throw new ConnectorError('reconnect', conn.lastError || RECONNECT_MESSAGE);
   try {
-    await postToWebhook(deps.http, open(conn.webhookSealed, 'platform-tokens'), recapMessage(notesIn(m), await meetingRef(m, deps.cfg)));
+    await postToWebhook(deps.http, open(conn.webhookSealed, 'platform-tokens'), recapMessage(notesIn(m, String(m.userId), true), await meetingRef(m, deps.cfg)));
   } catch (error) {
     if (error instanceof ConnectorError && error.kind === 'reconnect') {
       await conn.updateOne({ $set: { status: 'reconnect', lastError: error.message } });

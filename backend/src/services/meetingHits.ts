@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import { searchableMeetingsFilter } from './meetingReaders';
 import { prefilterPattern, queryTerms, searchMeetings, type MeetingHits, type SearchMeeting } from '../utils/meetingSearch';
+import { mayRead } from '../utils/meetingRoomLines';
 import type { AskMoment } from './meetingNotesAi';
 
 /**
@@ -20,9 +21,10 @@ export async function findHits(userId: string, q: string, exceptMeetingId?: stri
   const not = exceptMeetingId && mongoose.Types.ObjectId.isValid(exceptMeetingId) ? [{ _id: { $ne: new mongoose.Types.ObjectId(exceptMeetingId) } }] : [];
   const rows = await Meeting.find({ $and: [searchableMeetingsFilter(userId), { $or: [{ 'lines.text': rx }, { name: rx }, { 'lines.name': rx }] }, ...not] })
     .sort({ startedAt: -1 }).limit(SCAN_MEETINGS)
-    .select('name startedAt lines.id lines.name lines.startMs lines.text')
-    .lean<Array<{ _id: unknown; name: string; startedAt: Date; lines: SearchMeeting['lines'] }>>();
-  return searchMeetings(rows.map((r) => ({ id: String(r._id), name: r.name, startedAt: r.startedAt, lines: r.lines })), q);
+    .select('userId name startedAt lines.id lines.name lines.startMs lines.text lines.roomId lines.audience')
+    .lean<Array<{ _id: unknown; userId: unknown; name: string; startedAt: Date; lines: Array<SearchMeeting['lines'][number] & { roomId?: string; audience?: string[] }> }>>();
+  // A breakout room's words are found only by the people in that room and the host (utils/meetingRoomLines.ts).
+  return searchMeetings(rows.map((r) => ({ id: String(r._id), name: r.name, startedAt: r.startedAt, lines: r.lines.filter((l) => mayRead(l, userId, String(r.userId) === userId)) })), q);
 }
 
 export function momentsOf(results: ReadonlyArray<MeetingHits>): AskMoment[] {

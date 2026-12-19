@@ -38,14 +38,17 @@ export function AutoText({ value, onChange, label, placeholder, className = '', 
   );
 }
 
-export function MomentLink({ meetingId, startMs, lineId }: { meetingId: string; startMs?: number; lineId?: string }) {
+/** The moment it was said, and in which breakout room when it was not the main room. */
+export function MomentLink({ meetingId, startMs, lineId, room }: { meetingId: string; startMs?: number; lineId?: string; room?: string }) {
   if (typeof startMs !== 'number') return null;
-  return (
+  const link = (
     <Link href={momentHref(meetingId, startMs, lineId)} scroll={false} aria-label={`Open the transcript at ${clock(startMs)}`}
       className={`shrink-0 rounded px-1 text-[13px] tabular-nums text-[#4A4E55] underline-offset-2 hover:text-black hover:underline ${FOCUS}`}>
       {clock(startMs)}
     </Link>
   );
+  if (!room) return link;
+  return <span className="inline-flex shrink-0 items-baseline gap-1">{link}<span className="text-[13px] text-[#4A4E55]" data-testid="meeting-item-room">in {room}</span></span>;
 }
 
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -79,7 +82,7 @@ export function DecisionList({ meetingId, items, canEdit, onChange }: {
             {canEdit
               ? <AutoText value={d.text} label="Decision" onChange={(text) => onChange(replaceItem(items, d.id, { text }))} className="text-[15px]" />
               : <p className="flex-1 text-[15px]">{d.text}</p>}
-            <MomentLink meetingId={meetingId} startMs={d.startMs} lineId={d.lineId} />
+            <MomentLink meetingId={meetingId} startMs={d.startMs} lineId={d.lineId} room={d.room} />
             {canEdit && <RemoveButton label="Remove decision" onClick={() => onChange(items.filter((x) => x.id !== d.id))} />}
           </li>
         ))}
@@ -89,10 +92,10 @@ export function DecisionList({ meetingId, items, canEdit, onChange }: {
   );
 }
 
-function Tick({ done, label, onToggle }: { done: boolean; label: string; onToggle: () => void }) {
+function Tick({ done, label, onToggle }: { done: boolean; label: string; onToggle?: () => void }) {
   return (
-    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onToggle}
-      className={`mt-[3px] grid h-5 w-5 shrink-0 place-items-center rounded-[6px] border-[1.5px] border-black ${done ? 'bg-[#C7F000]' : 'bg-white hover:bg-[#F6F7F8]'} ${FOCUS}`}>
+    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onToggle} disabled={!onToggle}
+      className={`mt-[3px] grid h-5 w-5 shrink-0 place-items-center rounded-[6px] border-[1.5px] border-black disabled:opacity-50 ${done ? 'bg-[#C7F000]' : 'bg-white hover:bg-[#F6F7F8]'} ${FOCUS}`}>
       {done && <Check size={14} strokeWidth={3} aria-hidden />}
     </button>
   );
@@ -140,7 +143,8 @@ function ActionMeta({ a, people, canEdit, onChange, remind }: {
 
 export function ActionList({ meetingId, items, people, canEdit, onChange, onTick, remind }: {
   meetingId: string; items: ActionItem[]; people: Person[]; canEdit: boolean;
-  onChange: (next: ActionItem[]) => void; onTick: (id: string, done: boolean) => void;
+  /** Absent: the reader cannot tick (a meeting with breakout rooms shows them notes from their own rooms only). */
+  onChange: (next: ActionItem[]) => void; onTick?: (id: string, done: boolean) => void;
   /** The host's due-date reminders (ReminderBell.tsx); absent for readers. */
   remind?: ReminderControl;
 }) {
@@ -151,13 +155,13 @@ export function ActionList({ meetingId, items, people, canEdit, onChange, onTick
       <ul className="space-y-3">
         {items.map((a) => (
           <li key={a.id} className="group flex items-start gap-3" data-testid="meeting-action">
-            <Tick done={a.done} label={a.done ? `Mark not done: ${a.text}` : `Mark done: ${a.text}`} onToggle={() => onTick(a.id, !a.done)} />
+            <Tick done={a.done} label={a.done ? `Mark not done: ${a.text}` : `Mark done: ${a.text}`} onToggle={onTick ? () => onTick(a.id, !a.done) : undefined} />
             <div className="min-w-0 flex-1">
               <div className="flex items-start gap-2">
                 {canEdit
                   ? <AutoText value={a.text} label="Action item" onChange={(text) => onChange(replaceItem(items, a.id, { text }))} className={`text-[15px] ${a.done ? 'text-[#6B6F76] line-through' : ''}`} />
                   : <p className={`flex-1 text-[15px] ${a.done ? 'text-[#6B6F76] line-through' : ''}`}>{a.text}</p>}
-                <MomentLink meetingId={meetingId} startMs={a.startMs} lineId={a.lineId} />
+                <MomentLink meetingId={meetingId} startMs={a.startMs} lineId={a.lineId} room={a.room} />
                 {canEdit && <RemoveButton label="Remove action item" onClick={() => onChange(items.filter((x) => x.id !== a.id))} />}
               </div>
               <ActionMeta a={a} people={people} canEdit={canEdit} remind={remind} onChange={(patch) => onChange(replaceItem(items, a.id, patch))} />

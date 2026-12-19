@@ -101,7 +101,7 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
   }, [owner, hasReminders, q.state, refreshReminders]);
   if (q.error && !q.data) return <LoadFailed error={q.error} what="the notes" onRetry={q.retry} />;
   if (!q.data) return <RowsSkeleton label="Loading the notes" rows={3} />;
-  const { notes, saved, canEdit, aiAvailable, aiOff } = q.data;
+  const { notes, saved, canEdit, canTick, aiAvailable, aiOff } = q.data;
   const edit = (patch: Partial<Pick<Notes, 'summary' | 'decisions' | 'actions'>>) => q.edit({ summary: notes.summary, decisions: notes.decisions, actions: notes.actions, ...patch });
   return (
     <section aria-label="Meeting notes" data-testid="meeting-notes">
@@ -139,7 +139,7 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
         <div className={`${CARD} md:col-span-2`} data-testid="meeting-notes-actions">
           <h3 className="mb-1 flex items-center gap-2 text-[16px] font-semibold"><ListChecks size={16} aria-hidden /> Action items</h3>
           <ActionList meetingId={meetingId} items={notes.actions} people={people} canEdit={canEdit}
-            onChange={(actions) => edit({ actions })} onTick={(id, done) => void q.tick(id, done)}
+            onChange={(actions) => edit({ actions })} onTick={canTick ? (id, done) => void q.tick(id, done) : undefined}
             remind={owner && f.data ? { list: f.data.reminders, onRemind: f.remind } : undefined} />
         </div>
       </div>

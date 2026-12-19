@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Search } from 'lucide-react';
 import { clock, fileName, groupTurns, searchLines, toSrt, toTxt, type MeetingLine } from '@/lib/meeting/files';
 import { lineAt } from '@/lib/meeting/notes';
-import { BTN_SECONDARY, FOCUS } from '../../ui';
+import { BTN_SECONDARY, CHIP, FOCUS } from '../../ui';
 import { download } from '../transcriptText';
 
 /**
@@ -80,7 +80,7 @@ export function MeetingTranscript({ title, lines, focus }: { title: string; line
           <ol data-testid="meeting-page-transcript" className="mt-6 max-w-[760px] space-y-5">
             {turns.map((t) => (
               <li key={t.lines[0].id}>
-                <p className="flex items-baseline gap-2 text-[14px]"><span className="font-semibold">{t.name}</span><span className="tabular-nums text-[#6B6F76]">{clock(t.startMs)}</span></p>
+                <p className="flex items-baseline gap-2 text-[14px]"><span className="font-semibold">{t.name}</span><span className="tabular-nums text-[#6B6F76]">{clock(t.startMs)}</span>{t.room && <span className={CHIP} data-testid="meeting-turn-room">{t.room}</span>}</p>
                 <p className="mt-1 text-[16px] leading-relaxed">{t.lines.map((l) => (
                   <span key={l.id} id={`line-${l.id}`} data-testid={l.id === focusId ? 'meeting-line-focus' : undefined}
                     className={l.id === focusId ? 'scroll-mt-24 rounded bg-[#C7F000]/50 shadow-[0_0_0_2px_#C7F000]' : 'scroll-mt-24'}>

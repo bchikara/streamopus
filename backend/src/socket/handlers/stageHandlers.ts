@@ -16,6 +16,7 @@ import { presentationStopped, slideChanged } from '../../services/annotationStor
 import { sendAnnotation } from './presenterHandlers';
 import { keepUploadReport } from '../../services/recap/uploadReports';
 import { setCameraOnStage } from '../../services/phoneCamera';
+import { isMeetingSession, sendStageNumbered } from '../../services/stagePatches';
 import { ownerOfPhone } from '../../utils/phoneCameraToken';
 
 /**
@@ -62,7 +63,10 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     const access = await findSessionRole(sessionId, me(socket));
     if (!access) return;
     const state = await readStageState(sessionId);
-    if (state) sendStage(socket, state, access.role);
+    if (!state) return;
+    // A meeting's numbered copy (services/stagePatches.ts): also how a client whose number did not match catches up.
+    if (await isMeetingSession(sessionId)) await sendStageNumbered(io, socket, state, access.role, broadcastStage);
+    else sendStage(socket, state, access.role);
   });
 
   socket.on('stage:set', async ({ sessionId, userId, on }: { sessionId: string; userId: string; on: boolean }) => {

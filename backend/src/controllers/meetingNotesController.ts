@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
 import { writeNotesAi } from '../services/meetingNotesAi';
-import { ensureShareToken, MAX_SHARED, notesOf, setActionDone, shareViewOf, storeNotes, tokenMatches } from '../services/meetingNotesStore';
+import { ensureShareToken, MAX_SHARED, mayTick, notesForReader, notesOf, setActionDone, shareViewOf, storeNotes, tokenMatches } from '../services/meetingNotesStore';
 import { writeNotes } from '../utils/meetingNotes';
 import { checkEditedNotes } from '../utils/meetingNotesText';
 import { logger } from '../utils/logger';
@@ -46,7 +46,8 @@ export const getNotes = async (req: Request, res: Response): Promise<void> => {
     const found = await readable(req, res);
     if (!found) return;
     const { policy } = await policyFor(found.m);
-    res.json({ success: true, ...notesOf(found.m), canEdit: found.owner, aiAvailable: getLlm().available && policy.aiWriting, aiOff: !policy.aiWriting });
+    const view = notesOf(found.m);
+    res.json({ success: true, ...view, notes: notesForReader(view.notes, found.m, caller(req), found.crew), canEdit: found.owner, canTick: mayTick(found.m, caller(req), found.crew), aiAvailable: getLlm().available && policy.aiWriting, aiOff: !policy.aiWriting });
   } catch (error) { fail(res, 'Load the notes', error); }
 };
 
@@ -69,11 +70,12 @@ export const patchAction = async (req: Request, res: Response): Promise<void> =>
     if (typeof done !== 'boolean') { res.status(400).json({ success: false, message: 'done must be true or false' }); return; }
     const found = await readable(req, res);
     if (!found) return;
+    if (!mayTick(found.m, caller(req), found.crew)) { res.status(403).json({ success: false, message: 'Only the host can tick items in a meeting with breakout rooms' }); return; }
     const notes = await setActionDone(found.m, String(req.params.actionId), done);
     if (!notes) { res.status(404).json({ success: false, message: 'That action item is gone' }); return; }
     await syncReminders(found.m._id);
     rememberLater(found.m._id);
-    res.json({ success: true, notes, saved: true });
+    res.json({ success: true, notes: notesForReader(notes, found.m, caller(req), found.crew), saved: true });
   } catch (error) { fail(res, 'Save the tick', error); }
 };
 

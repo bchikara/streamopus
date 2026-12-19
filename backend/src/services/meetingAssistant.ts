@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
-import type { IMeeting } from '../models/Meeting';
+import type { IMeeting, IMeetingLine } from '../models/Meeting';
+import { roleInSession } from './sessionAccess';
+import { mayRead } from '../utils/meetingRoomLines';
 import Meeting from '../models/Meeting';
 import MeetingAsk, { type IMeetingAsk } from '../models/MeetingAsk';
 import type { ISession } from '../models/Session';
@@ -91,7 +93,7 @@ async function write(a: AskInput, rules: RulesAnswer, past: AskMoment[]): Promis
   if (!llm.available) return fallback('not-set-up');
   const nowMs = a.nowMs ?? Date.now() - a.meeting.startedAt.getTime();
   const ask = parseAsk(a.question, a.meeting.people);
-  const lines = linesFor(a.meeting.lines, ask, nowMs);
+  const lines = linesFor(heardBy(a), ask, nowMs);
   try {
     // Only moments of meetings whose workspace allows AI writing go in the prompt (services/meetingPolicy.ts).
     const out = await answerLiveAi(llm, a.userId, { question: a.question, lines, span: spanOf(ask), past: await aiAllowedMoments(past) });
@@ -104,10 +106,18 @@ async function write(a: AskInput, rules: RulesAnswer, past: AskMoment[]): Promis
   }
 }
 
+/** The meeting's lines the asker may read; the crew (host, co-hosts) read every room's. */
+function heardBy(a: AskInput): IMeetingLine[] {
+  const role = roleInSession(a.session, a.userId);
+  const crew = role === 'host' || role === 'producer';
+  return a.meeting.lines.filter((l) => mayRead(l, a.userId, crew));
+}
+
 /** Answers one question and keeps it for the asker. */
 export async function askAssistant(a: AskInput): Promise<{ ask: AskView; ai: AiState }> {
   const nowMs = a.nowMs ?? Date.now() - a.meeting.startedAt.getTime();
-  const rules = rulesAnswer(a.question, a.meeting, nowMs);
+  // Only the lines the asker may read: a breakout room's words stay in that room (utils/meetingRoomLines.ts).
+  const rules = rulesAnswer(a.question, { lines: heardBy(a), people: a.meeting.people, startedAt: a.meeting.startedAt }, nowMs);
   const past = await pastMoments(a.userId, a.question, String(a.meeting._id), a.signedIn);
   const w = await write(a, rules, past);
   const host = await User.findById(a.session.userId).select('name').lean<{ name?: string }>();

@@ -12,6 +12,7 @@ import { createJiraIssue, findByLabel } from './jiraApi';
 import { jiraDescription, notionBlocks, notionTitle, plainDescription } from './messages';
 import { appendToPage, createRow, findInDatabase, findOnPage } from './notionApi';
 import { refOf } from './restCall';
+import { isMeetingCrew } from '../meetingReaders';
 import { ConnectorError, RECONNECT_MESSAGE, type Http } from './types';
 
 /**
@@ -51,8 +52,8 @@ async function connected(userId: string, tool: ConnectorTool): Promise<SealedCon
 
 const pickFirst = (tool: ConnectorTool): ConnectorError => new ConnectorError('fatal', `Pick a ${TOOLS[tool].target.toLowerCase()} for ${TOOLS[tool].name} in Settings > Meeting tools first.`);
 
-function itemOf(ctx: RunCtx) {
-  const item = notesIn(ctx.m).actions.find((a) => a.id === ctx.row.itemId);
+async function itemOf(ctx: RunCtx) {
+  const item = notesIn(ctx.m, ctx.userId, await isMeetingCrew(ctx.m, ctx.userId)).actions.find((a) => a.id === ctx.row.itemId);
   if (!item) throw new ConnectorError('fatal', 'That action item is no longer in the notes.');
   return item;
 }
@@ -72,7 +73,7 @@ export async function runJira(ctx: RunCtx): Promise<Outcome> {
   const meta = conn.meta ?? {};
   const projectId = (conn.target?.id ?? '').split('/')[1];
   if (!projectId || !meta.siteId || !meta.siteUrl || !meta.issueTypeId) throw pickFirst('jira');
-  const item = itemOf(ctx);
+  const item = await itemOf(ctx);
   const ref = await meetingRef(ctx.m, ctx.deps.cfg);
   const label = `cue-${refOf(String(ctx.row._id))}`;
   const { siteId, siteUrl, issueTypeId } = meta;
@@ -93,7 +94,7 @@ export async function runAsana(ctx: RunCtx): Promise<Outcome> {
   const target = conn.target?.id ?? '';
   const workspaceId = conn.meta?.workspaceId;
   if (!workspaceId || !/^(ws|proj):/.test(target)) throw pickFirst('asana');
-  const item = itemOf(ctx);
+  const item = await itemOf(ctx);
   const ref = await meetingRef(ctx.m, ctx.deps.cfg);
   const externalId = `cue-${refOf(String(ctx.row._id))}`;
   const task = await withToken(conn, ctx.deps.http, async (t) => {
@@ -113,7 +114,7 @@ export async function runNotion(ctx: RunCtx): Promise<Outcome> {
   if (!id || (kind !== 'page' && kind !== 'database')) throw pickFirst('notion');
   const ref = await meetingRef(ctx.m, ctx.deps.cfg);
   const marker = `#cue-${refOf(String(ctx.row._id))}`;
-  const blocks = notionBlocks(notesIn(ctx.m), ref, marker);
+  const blocks = notionBlocks(notesIn(ctx.m, String(ctx.m.userId), true), ref, marker);
   const title = notionTitle(ref);
   const label = `Added to ${conn.target?.name ?? 'Notion'}`;
   return withToken(conn, ctx.deps.http, async (t) => {

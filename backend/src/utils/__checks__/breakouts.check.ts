@@ -7,7 +7,7 @@
 
 import {
   autoAssign, BREAKOUT_LIMITS, breakoutRoomName, bringBack, choiceCap, chooseRoom, countIn, createDraft, evenSplit, mayAct,
-  mayJoinRoom, movePerson, nextDeadline, openRooms, parseBreakoutRoomName, roomOf, setBroadcast, tick, updateDraft, viewFor, visitRoom,
+  awayIds, mayJoinRoom, movePerson, nextDeadline, openRooms, parseBreakoutRoomName, roomOf, roomOfPerson, setBroadcast, tick, updateDraft, viewFor, visitRoom,
   type BreakoutState, type Outcome,
 } from '../breakouts';
 
@@ -150,6 +150,14 @@ t('a guest view lists their room people', gv.myRoomPeople.includes(G[0]));
 const hv = viewFor(visit, HOST, 'host', ctx);
 t('crew view has who is where and the live warning', hv.crew === true && hv.assign[G[0]] === g0Room && hv.mainLive);
 t('the session in a view is never another one', hv.sessionId === SID && hv.sessionId !== OTHER);
+
+// Meeting mode: who is away from the main room, and which room a person's words belong to.
+t('a guest view lists who is away, not where', gv.away.includes(G[0]) && gv.away.includes(HOST) && !('assign' in gv));
+t('nobody is away in a draft', awayIds(assigned).length === 0 && viewFor(assigned, G[0], 'guest', ctx).away.length === 0);
+t('a guest in a room is attributed to it', roomOfPerson(visit, G[0])?.id === g0Room);
+t('visiting crew are attributed to the room they visit', roomOfPerson(visit, HOST)?.id === 'r2' && roomOfPerson(visit, HOST)?.name === visit.rooms[1].name);
+t('the main room is no room', roomOfPerson(visit, OTHER) === null && roomOfPerson(null, G[0]) === null);
+t('a draft attributes nobody', roomOfPerson(assigned, G[0]) === null);
 
 process.stdout.write(failed ? `${failed} FAILED\n` : 'ALL PASS\n');
 process.exit(failed ? 1 : 0);

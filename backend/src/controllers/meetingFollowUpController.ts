@@ -4,7 +4,7 @@ import { writeDraftAi } from '../services/meetingDraftsAi';
 import { policyFor } from '../services/meetingPolicy';
 import { POLICY_MESSAGES } from '../utils/meetingPolicy';
 import { draftInputOf, recipientsOf, saveFollowUp, sendFollowUp, unknownRecipient } from '../services/meetingFollowUp';
-import { notesOf } from '../services/meetingNotesStore';
+import { notesForReader, notesOf } from '../services/meetingNotesStore';
 import { REMINDER_REFUSAL_GUEST, reminderViews, setReminder } from '../services/meetingReminders';
 import { actionsCsv, actionsIcs, countInIcs, exportFileName } from '../utils/meetingActionExport';
 import { checkFollowUp, isDraftKind, templateDraft } from '../utils/meetingDrafts';
@@ -138,7 +138,7 @@ export const getActionsExport = async (req: Request, res: Response): Promise<voi
     const found = await readable(req, res);
     if (!found) return;
     const { m } = found;
-    const { actions } = notesOf(m).notes;
+    const { actions } = notesForReader(notesOf(m).notes, m, String(req.user?.userId ?? ''), found.crew);
     const meta = { meetingId: String(m._id), meetingName: m.name, meetingDay: new Date(m.startedAt).toISOString().slice(0, 10) };
     const fileName = exportFileName(m.name, format);
     if (format === 'csv') {

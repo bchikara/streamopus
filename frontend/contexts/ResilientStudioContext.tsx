@@ -91,10 +91,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // Participants and per-source volume live in keyed stores, read per person (contexts/studioStores.ts).
   const [stores] = useState<StudioStores>(() => ({ participants: createKeyedStore<StudioParticipant>(), audio: createKeyedStore<GlobalAudioSetting>() }));
   const participantsStore = stores.participants;
-  // setState-shaped writer for useStudioParticipantSync; the store skips unchanged entries.
-  const setParticipants = useCallback((change: React.SetStateAction<Map<string, StudioParticipant>>) => {
-    participantsStore.update((cur) => (typeof change === 'function' ? change(cur as Map<string, StudioParticipant>) : change));
-  }, [participantsStore]);
   const [isCameraOn, setIsCameraOn] = useState(true);
   const [isMicOn, setIsMicOn] = useState(true);
   const [hasRaisedHand, setHasRaisedHand] = useState(false);
@@ -256,7 +252,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setIsScreenSharing(false);
   }, [socket, participantsStore]);
 
-  useStudioParticipantSync({ socket, setParticipants });
+  useStudioParticipantSync({ socket, store: participantsStore });
 
   const stageError = useCallback((message: string) => showToast('error', message), [showToast]);
   // Re-applied on every stage-state, which the server sends right after join-studio.

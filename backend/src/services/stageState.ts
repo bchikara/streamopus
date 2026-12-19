@@ -16,6 +16,7 @@ import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
 import { talksOf, type Talk } from './talkStore';
 import { emitStage, roomMirror } from './stageView';
+import { emitStagePatched, isMeetingSession } from './stagePatches';
 import { liveNextScene } from './nextSceneStore';
 import type { NextScene } from '../utils/nextScene';
 import { needingConsent } from '../utils/recordingConsent';
@@ -340,7 +341,9 @@ async function broadcastNow(io: Server, sessionId: string): Promise<void> {
   if (!state) return;
   // Independent sends, at once: the crew get it all and each guest a projection (services/stageView.ts), the
   // stream renderer the room metadata, the setup's overlay pages (OBS) and presenter windows the same change.
-  await Promise.all([emitStage(io, state), mirrorStageToRoom(state), emitOverlayFromStage(io, state), emitPresenterStage(io, state)]);
+  // A meeting's people get numbered copies and small changes (services/stagePatches.ts); a show's the whole state.
+  const toPeople = (await isMeetingSession(sessionId)) ? emitStagePatched(io, state) : emitStage(io, state);
+  await Promise.all([toPeople, mirrorStageToRoom(state), emitOverlayFromStage(io, state), emitPresenterStage(io, state)]);
 }
 
 /** People whose sockets are in the room right now (user ids). */
