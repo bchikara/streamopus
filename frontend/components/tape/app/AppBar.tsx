@@ -54,13 +54,13 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
             <WorkspaceSwitcher />
-            <nav aria-label="Studio" className="hidden items-center gap-4 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
+            <nav aria-label="Studio" className="hidden items-center gap-3 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
               {PLACES.map((p) => (
                 <Link key={p.place} href={p.href} aria-current={current === p.place ? 'page' : undefined} className={`rounded ${current === p.place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{p.label}</Link>
               ))}
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3 md:gap-2 lg:gap-3">
             {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton commands={commands} />}
             <ChecklistLauncher />
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
