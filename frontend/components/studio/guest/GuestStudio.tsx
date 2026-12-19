@@ -202,9 +202,6 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       {/* One notice at a time at the top of the stage (studio leftovers #8): the consent prompt, then the recording notice, then "Viewers see". */}
       <RecordingNotice notice={rec} who={{ role: 'guest', place: backstage.place, kind: 'show', audioOnly }} hidden={consent !== null && backstage.place === 'stage'} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
-      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
-          Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
-      <PresenterEntry sessionId={sessionId} me={backstage.me} phoneRow />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000] max-sm:top-[60px]">
           You&apos;re the first one here. The others will show up as they join.
@@ -230,8 +227,13 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
         />
       )}
       {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} quiet={rec.showing} />}
-      <div className="absolute right-2 top-2 z-30 sm:hidden">
-        <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
+      {/* Top right corner. Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
+          Phones: the round panel tabs share the corner, so the button sits in their flex row, just left of them, whatever their count. */}
+      <div className="absolute right-2 top-2 z-30 flex items-center gap-2 sm:right-3 sm:top-3 sm:z-20">
+        <PresenterEntry sessionId={sessionId} me={backstage.me} phoneRow />
+        <div className="sm:hidden">
+          <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
+        </div>
       </div>
     </section>
   );

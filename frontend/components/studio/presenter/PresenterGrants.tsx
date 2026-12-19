@@ -42,19 +42,19 @@ export function PresenterGrants({ socket, sessionId, participants }: { socket: S
 
 /**
  * A guest named presenter: one button to open the presenter window, shown while a deck is on air.
- * `phoneRow`: on phones it joins the row of round panel tabs at the top right (GuestStudio), as a
- * round icon button just left of them with its words kept for screen readers, the way Meet's mobile
- * lines up its corner controls instead of stacking one over another or over the stage.
+ * `phoneRow`: the caller places it (GuestStudio puts it in one flex row with the round panel tabs at
+ * the top right), and on phones it is a round icon button with its words kept for screen readers, the
+ * way Meet's mobile lines up its corner controls instead of stacking one over another or over the stage.
+ * In the row it follows the tabs' width, so a new tab never pushes the tabs over it.
  */
 export function PresenterEntry({ sessionId, me, phoneRow = false }: { sessionId: string; me: string; phoneRow?: boolean }) {
   const state = useStageState();
   if (!maySlide(state, me) || me === state?.hostId || !decksOf(state?.scene?.active).length) return null;
   const phone = phoneRow ? 'max-sm:!h-11 max-sm:!w-11 max-sm:justify-center max-sm:!p-0' : '';
-  return (
-    <div className={`absolute right-3 top-3 z-20 ${phoneRow ? 'max-sm:right-[160px] max-sm:top-2' : ''}`}>
-      <button type="button" onClick={() => openPresenterWindow(sessionId)} data-testid="presenter-open" title="Open presenter view" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] ${phone}`}>
-        <MonitorPlay size={phoneRow ? 18 : 14} className={phoneRow ? 'sm:h-3.5 sm:w-3.5' : ''} aria-hidden /> <span className={phoneRow ? 'max-sm:sr-only' : ''}>You present: open presenter view</span>
-      </button>
-    </div>
+  const button = (
+    <button type="button" onClick={() => openPresenterWindow(sessionId)} data-testid="presenter-open" title="Open presenter view" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] ${phone}`}>
+      <MonitorPlay size={phoneRow ? 18 : 14} className={phoneRow ? 'sm:h-3.5 sm:w-3.5' : ''} aria-hidden /> <span className={phoneRow ? 'max-sm:sr-only' : ''}>You present: open presenter view</span>
+    </button>
   );
+  return phoneRow ? button : <div className="absolute right-3 top-3 z-20">{button}</div>;
 }
