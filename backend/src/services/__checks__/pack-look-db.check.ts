@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     const brand = await Brand.create({ ...packBrand(NV, 'dusk'), logo, userId });
     const setup = await Setup.create({ userId, name: 'Show', isDefault: true, scenes: built, brandId: brand._id });
     const firstId = built[0].id;
-    const session = await Session.create({ userId, name: 'Live', date: new Date(), startTime: '15:00', endTime: '16:00', timezone: 'UTC', status: 'active', live: { setupId: setup._id, sceneId: firstId, at: Date.now(), pinned: { sceneId: firstId, scene: built[0], at: new Date() } } });
+    const session = await Session.create({ userId, name: 'Live', date: new Date(), startTime: '15:00', endTime: '16:00', timezone: 'UTC', status: 'active', live: { setupId: setup._id, sceneId: firstId, at: Date.now() } });
     const live = { live: { sessionId: String(session._id) } };
     const scenesOf = async () => ((await Setup.findById(setup._id).lean())?.scenes ?? []) as unknown as Doc[];
     /** The setup put on a pack Cue no longer has, so the next change is a real pack switch. */
@@ -98,7 +98,6 @@ async function main(): Promise<void> {
     const pal = await applyLook(setup, { mode: 'tune', packId: 'neon-vice', palette: 'ultraviolet', scenesRev: 0 });
     check(pal.ok && !pal.switched && pal.brand.id === String(brand._id), 'palette reuses the setup\'s pack kit', pal);
     check((await Brand.findById(brand._id).lean())?.colors.accent === NV.palettes.find((p) => p.id === 'ultraviolet')?.colors.accent, 'palette saved on the kit');
-    check(Boolean((await Session.findById(session._id).lean())?.live?.pinned), 'the Setups tab keeps the on-air pin');
 
     // 2. Stale revision; unknown pack; a forged scenes list in the body is ignored.
     const stale = await applyLook(setup, { mode: 'tune', packId: 'neon-vice', palette: 'dusk', scenesRev: 0 });
@@ -110,7 +109,7 @@ async function main(): Promise<void> {
     const afterForge = await scenesOf();
     check(ignored.ok && !afterForge.some((s) => s.layers.some((l) => l.type === 'web')) && afterForge.some((s) => s.layers.some((l) => l.id === 'mine')), 'scenes sent in the body are never used', afterForge.map((s) => s.layers.map((l) => l.type)));
 
-    // 3. Pack switch from the Show panel, off air: built by the server, logo kept, pin dropped.
+    // 3. Pack switch from the Show panel, off air: built by the server, logo kept (saved scenes go to air at once; no on-air pin).
     await retire();
     await Session.updateOne({ _id: session._id }, { $set: { show: { rev: 2, ticker: { on: true, text: 'Stay close.', at: 1 }, lastMoment: 'Mission clear' } } });
     const sw = await applyLook((await Setup.findById(setup._id))!, { mode: 'change', packId: 'neon-vice', palette: 'sunburst' }, live);
@@ -119,7 +118,6 @@ async function main(): Promise<void> {
     check(s0.pack?.id === 'neon-vice' && s0.transition?.art === 'neonVice.slash' && s0.layers.find((l) => l.id === 'mine')?.x === 70, 'scenes restyled on the server, own layer kept', s0);
     const kitNow = await Brand.findById((await Setup.findById(setup._id).lean())?.brandId).lean();
     check(kitNow?.pack === 'neon-vice' && kitNow.logo === logo, 'Show panel switch keeps the creator\'s logo', kitNow);
-    check(!(await Session.findById(session._id).lean())?.live?.pinned, 'the switch goes to air (pin dropped)');
     const showAfter = (await Session.findById(session._id).lean())?.show as { ticker?: { on: boolean; text: string }; lastMoment?: string } | undefined;
     check(showAfter?.ticker?.on === false && showAfter.ticker.text === '' && showAfter.lastMoment === '', 'the switch takes the old pack\'s ticker and moment off air', showAfter);
 
