@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { Project } from '../../models/Project';
 import { Workspace } from '../../models/Workspace';
-import { PLANS, type Plan } from '../../config/plans';
+import { PAID_PLAN_IDS, PLANS, type Plan } from '../../config/plans';
 import { planFor } from '../usage';
 import { isProCodec, PRO_CODECS, type Codec } from './codecs';
 
@@ -18,7 +18,8 @@ export interface ProCodecGate { allowed: boolean; why?: string; locked: Codec[] 
 
 /** The cheapest plan with the editing codecs, for the one line that says where they are. */
 function cheapestWithProCodecs(): Plan | null {
-  return Object.values(PLANS).filter((p) => p.proCodecs).sort((a, b) => a.price - b.price)[0] ?? null;
+  // The cheapest plan that can be bought with them (the trial has them too but is not sold).
+  return PAID_PLAN_IDS.map((id) => PLANS[id]).filter((p) => p.proCodecs).sort((a, b) => a.price - b.price)[0] ?? null;
 }
 
 export function proCodecGateFor(plan: Plan, enforced: boolean): ProCodecGate {
