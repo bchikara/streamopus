@@ -70,6 +70,7 @@ check(featureRefusal(PLANS.pro, 'webinars', true)?.code === 'plan-feature' && fe
 check(featureRefusal(PLANS.trial, 'autopilot', true) === null && featureRefusal(PLANS.trial, 'webinars', true) === null && PLANS.trial.largeMeetings, 'the trial has everything');
 check(featureRefusal(PLANS.creator, 'autopilot', false) === null, 'features are not refused without USAGE_ENFORCE');
 check(PLANS.creator.maxQuality === '1080p' && PLANS.pro.maxQuality === '4k', '4K starts at Pro');
+check(PLANS.business.whiteLabel && !PLANS.pro.whiteLabel && !PLANS.creator.whiteLabel && !PLANS.trial.whiteLabel, 'white label is Business only');
 
 // Prices and caps: one place, the owner's prices, healthy margin with every cap used.
 check(PLANS.creator.price === 29 && PLANS.creator.yearlyMonthly === 24 && PLANS.pro.price === 49 && PLANS.pro.yearlyMonthly === 39 && PLANS.business.price === 99 && PLANS.business.yearlyMonthly === 79, 'prices as the owner set them');
