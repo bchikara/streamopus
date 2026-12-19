@@ -59,3 +59,19 @@ export function ProducerSignIn({ guestName, onSignIn }: ProducerGateProps) {
     </div>
   );
 }
+
+/**
+ * The meeting is at its plan's size (backend services/billing/meetingSeats.ts).
+ * Zoom's and Meet's "this meeting is full": one calm line on the same card, no
+ * error colour and no plan talk (that is the host's business, told in their
+ * room), and a way to try again once someone leaves.
+ */
+export function MeetingFull({ onRetry, busy }: { onRetry: () => void; busy: boolean }) {
+  return (
+    <div className="py-4 text-center" data-testid="join-meeting-full" role="status">
+      <h1 className="font-tape-display text-[24px] font-medium leading-tight">This meeting is full</h1>
+      <p className="mt-2 text-[14px] text-[#4A4E55]">You can try again when someone leaves.</p>
+      <button type="button" onClick={onRetry} disabled={busy} className={`mt-5 min-h-11 ${BTN_SECONDARY}`}>{busy ? 'Trying…' : 'Try again'}</button>
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import { connectorConfig } from './config';
 import { fetchHttp } from './connections';
 import { TOOLS, type ConnectorTool } from './catalogue';
 import { policyFor, toolAllowed } from '../meetingPolicy';
+import { meetingAutomationOf } from '../billing/meetingSeats';
 
 /**
  * Autopilot (the AI-worker rule: manual by default, autopilot when the person
@@ -23,6 +24,13 @@ import { policyFor, toolAllowed } from '../meetingPolicy';
 export async function runAutopilot(meetingId: string, deps: RunDeps = { http: fetchHttp, cfg: connectorConfig() }): Promise<number> {
   const m = await Meeting.findById(meetingId);
   if (!m || m.status !== 'ended') return 0;
+  // Autopilot is a plan feature (Pro, Business, the trial) of the meeting's payer, asked at the start of the run;
+  // without it, or read-only, or no payer, nothing runs and the proposals wait for a click (services/billing/meetingSeats.ts).
+  const level = await meetingAutomationOf(m);
+  if (level !== 'full') {
+    logger.info('Meeting autopilot skipped: the plan does not include it', { meetingId, reason: level === 'none' ? 'read-only-or-no-payer' : 'plan' });
+    return 0;
+  }
   const host = String(m.userId);
   // The workspace may turn autopilot off for its meetings, or a tool (utils/meetingPolicy.ts).
   const { policy } = await policyFor(m);

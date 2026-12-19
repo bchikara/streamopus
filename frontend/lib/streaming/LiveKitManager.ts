@@ -6,7 +6,7 @@
 
 import { apiOrigin } from '@/lib/api-config';
 import { attachMicProcessing, micCapture } from '@/lib/audio/liveDsp/micProcessing';
-import { IdentityChangedError } from '@/lib/studio/identityGuard';
+import { IdentityChangedError, MeetingFullError } from '@/lib/studio/identityGuard';
 import { readPhoto, readRole } from '@/lib/studio/participantMeta';
 import { CALL_PUBLISH, captureResolution, type CaptureFps, type CaptureQuality } from './captureSize';
 import {
@@ -154,6 +154,10 @@ export class LiveKitManager {
       credentials: 'include',
       body: JSON.stringify({ roomName, identity, name: participantName }),
     });
+    if (res.status === 403) {
+      const refusal = await res.clone().json().catch(() => null) as { code?: unknown } | null;
+      if (refusal?.code === 'meeting-full') throw new MeetingFullError();
+    }
     if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
     const body: { token: string; wsUrl: string; identity?: string } = await res.json();
     // The browser's account changed in another tab: joining would arrive as that other person.

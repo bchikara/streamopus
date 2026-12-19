@@ -99,7 +99,8 @@ function Connected({ t, onSaved, onGone }: { t: ToolView; onSaved: (tools: ToolV
   };
   const autopilot = async (on: boolean) => {
     const r = await patchTool(t.tool, { autopilot: on });
-    if (r.ok) onSaved(r.value); else setProblem(r.message);
+    // A plan refusal (Creator, or read-only) opens the one upgrade dialog (lib/billing/paywall.ts); no red line here too.
+    if (r.ok) onSaved(r.value); else if (r.code !== 'plan-feature' && r.code !== 'read-only') setProblem(r.message);
   };
   const hint = autopilotHint(t);
   const picker = t.picker ?? t.tool === 'linear';

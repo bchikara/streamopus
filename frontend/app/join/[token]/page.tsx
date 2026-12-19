@@ -9,7 +9,7 @@ import { GUEST_SESSION_KEY } from '@/components/tape/GuestHome';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { Wordmark } from '@/components/tape/SiteChrome';
-import { AlreadyOnShow, ProducerSignIn } from '@/components/tape/invite/JoinNotices';
+import { AlreadyOnShow, MeetingFull, ProducerSignIn } from '@/components/tape/invite/JoinNotices';
 import { joinMode, type JoinViewer } from '@/lib/studio/joinMode';
 import { WaitingRoomCard } from '@/components/tape/invite/WaitingRoomCard';
 
@@ -91,6 +91,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const [enterError, setEnterError] = useState<string | null>(null);
   /** A meeting's waiting room: the session they knocked at, until the host decides (components/tape/invite/WaitingRoomCard.tsx). */
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  /** The meeting is at its plan's size: the name they typed, kept for Try again. */
+  const [full, setFull] = useState<{ name?: string } | null>(null);
   const admitted = useCallback(() => { if (waitingFor) router.push(`/studio/${waitingFor}`); }, [waitingFor, router]);
 
   // Entering puts the visitor on the session's crew (and makes an
@@ -110,6 +112,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
         body: JSON.stringify({ ...(name ? { name } : {}), ...(inviteHint ? { invite: inviteHint } : {}) }),
       });
       const body = await r.json().catch(() => ({}));
+      // Not an error: the meeting is at its size (backend services/billing/meetingSeats.ts).
+      if (r.status === 403 && body.code === 'meeting-full') { setFull({ name }); setEntering(false); return; }
+      setFull(null);
       if (!r.ok) throw new Error(body.message || body.error || 'Could not join this session.');
       if (body.accessToken) rememberToken(body.accessToken);
       if (r.status === 202 && body.waiting) {
@@ -159,6 +164,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             </div>
           ) : waitingFor ? (
             <WaitingRoomCard sessionId={waitingFor} meetingName={session?.name ?? ''} onAdmitted={admitted} />
+          ) : full ? (
+            <MeetingFull busy={entering} onRetry={() => { void enter(full.name); }} />
           ) : offline ? (
             <div className="py-4 text-center">
               <h1 className="font-tape-display text-[24px] font-medium leading-tight">{offline === 'server' ? 'Cue is having trouble right now' : <>Can&apos;t reach Cue right now</>}</h1>
