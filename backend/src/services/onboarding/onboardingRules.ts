@@ -21,6 +21,10 @@ export interface OnboardingFacts {
   clip: boolean;
   live: boolean;
   scheduled: boolean;
+  /** Any clip exists, suggested ones included (the automatic results count): the checklist's "Get clips". */
+  clips: boolean;
+  /** A post went out on a connected platform: the checklist's "Publish one post". */
+  posted: boolean;
 }
 
 /** One change to the onboarding state, from PATCH /api/onboarding. */

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { createProject, deleteProject, listProjects, renameProject } from '../controllers/projectController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { postUploadsShow } from '../controllers/toolsController';
 import { getShowActivity } from '../controllers/activityController';
 import { getBookends, previewBookends, putBookends } from '../controllers/bookendController';
 import { bookendPreviewLimiter, bookendSaveLimiter } from '../middleware/bookendLimits';
@@ -13,6 +14,9 @@ router.get('/', protect, listProjects);
 
 // POST /api/projects — a new show
 router.post('/', protect, fullAccountOnly, createProject);
+
+// POST /api/projects/uploads — the "Uploads" show for dropped files (made once)
+router.post('/uploads', protect, fullAccountOnly, postUploadsShow);
 
 // GET /api/projects/:id/activity — the show's history (activity log)
 router.get('/:id/activity', protect, getShowActivity);

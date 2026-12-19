@@ -18,6 +18,7 @@ import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../control
 import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
 import { deleteTakeChatRoute, exportTakeChat, getTakeChat, getTakeChatPeaks } from '../controllers/takeChatController';
 import { getTakeMusic, muteTakeComputerSound } from '../controllers/musicFilterController';
+import { postTool } from '../controllers/toolsController';
 
 const router = Router();
 
@@ -112,6 +113,8 @@ router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
 // Audio enhance: one-click podcast-ready sound for a take, original kept (services/audioEnhance/).
 router.get('/:id/enhance-audio', protect, getEnhanceAudio);
 router.post('/:id/enhance-audio', protect, heavyWorkLimiter, startEnhanceAudio);
+// POST /api/recordings/:id/tools/:tool — one press of a tool (Tools hub, Drop a file, quick actions, ⌘K)
+router.post('/:id/tools/:tool', protect, heavyWorkLimiter, postTool);
 router.get('/:id/enhance-audio/:target/:file', protect, getEnhancedFile);
 
 // A take whose upload did not finish keeps the tracks that arrived.

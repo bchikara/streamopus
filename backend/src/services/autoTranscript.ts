@@ -4,6 +4,7 @@ import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { logger } from '../utils/logger';
 import { startTranscription } from './transcriptStart';
+import { autoResultsOn } from './tools/autoResults';
 
 /**
  * The transcript of an added file starts by itself once the file is editable
@@ -14,6 +15,7 @@ import { startTranscription } from './transcriptStart';
  * the button. Never throws.
  */
 
+const OFF = 'Automatic transcripts are off in Settings > AI services.';
 const NO_SOUND = 'This file has no sound, so there is nothing to transcribe.';
 
 async function settle(recordingId: string, transcript: 'skipped' | 'refused' | 'failed', note?: string): Promise<void> {
@@ -32,10 +34,12 @@ export async function maybeAutoTranscribe(recordingId: string): Promise<void> {
     if (!sound) { await settle(recordingId, 'skipped', NO_SOUND); return; }
     if (await Transcript.exists({ recordingId })) { await settle(recordingId, 'skipped'); return; }
 
-    const claimed = await Recording.updateOne({ _id: recordingId, 'prep.transcript': 'waiting' }, { $set: { 'prep.transcript': 'started' } });
-    if (claimed.modifiedCount === 0) return;
     const project = await Project.findById(recording.projectId).select('userId').lean<{ userId: unknown }>();
     if (!project) { await settle(recordingId, 'failed', 'The show this file is in is gone.'); return; }
+    // Settings > AI services "Automatic transcript and clips" (services/tools/autoResults.ts).
+    if (!(await autoResultsOn(String(project.userId)))) { await settle(recordingId, 'skipped', OFF); return; }
+    const claimed = await Recording.updateOne({ _id: recordingId, 'prep.transcript': 'waiting' }, { $set: { 'prep.transcript': 'started' } });
+    if (claimed.modifiedCount === 0) return;
 
     const started = await startTranscription(recording, String(project.userId));
     if (started.ok) { logger.info('Transcript started by itself', { recordingId }); return; }

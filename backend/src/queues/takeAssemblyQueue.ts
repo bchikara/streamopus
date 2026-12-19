@@ -16,6 +16,7 @@ import { primaryStream, withBackup } from '../services/backupCopy/fallback';
 import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
 import { notifyTakeReady } from '../services/notifyEvents';
+import { maybeAutoResultsForTake } from '../services/tools/autoResults';
 import { applyUploadNotice } from '../services/uploadNotice';
 import { logger } from '../utils/logger';
 import { trackForShow } from '../services/analytics/track';
@@ -240,6 +241,8 @@ async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'com
   const take = await Recording.findById(recordingId).select('status duration').lean<{ status?: string; duration?: number }>().catch(() => null);
   if (take?.status !== 'ready') return;
   await notifyTakeReady(recordingId);
+  // Transcript, then clips and chapters, by themselves (services/tools/autoResults.ts; once per take).
+  await maybeAutoResultsForTake(recordingId);
   trackForShow(data.projectId, 'recording_finished', { minutes: Math.round((take.duration ?? 0) / 6) / 10 }, { dedupeKey: recordingId });
 }
 

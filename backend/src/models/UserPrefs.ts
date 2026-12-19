@@ -8,6 +8,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  *   the frontend keymap stores (lib/edit/keymap.ts KeyPrefs);
  * - `whatsNewSeenAt` / `whatsNewDismissed`: when the person last opened
  *   What's new (entries after it are unread) and the entries they closed.
+ * - `autoResultsOff`: automatic transcript and clips after an upload or a
+ *   finished take turned off (services/tools/autoResults.ts); unset = on.
  * Deleted with the account (services/accountDeletion.ts).
  */
 
@@ -16,6 +18,7 @@ export interface IUserPrefs extends Document {
   shortcuts?: { editor?: unknown; studio?: unknown };
   whatsNewSeenAt?: Date | null;
   whatsNewDismissed: mongoose.Types.ObjectId[];
+  autoResultsOff?: boolean;
   updatedAt: Date;
 }
 
@@ -24,6 +27,7 @@ const UserPrefsSchema = new Schema<IUserPrefs>({
   shortcuts: { type: Schema.Types.Mixed, default: undefined },
   whatsNewSeenAt: { type: Date, default: null },
   whatsNewDismissed: { type: [Schema.Types.ObjectId], default: [] },
+  autoResultsOff: { type: Boolean, default: undefined },
 }, { timestamps: { createdAt: false, updatedAt: true }, minimize: false });
 
 export const UserPrefs = mongoose.model<IUserPrefs>('UserPrefs', UserPrefsSchema);

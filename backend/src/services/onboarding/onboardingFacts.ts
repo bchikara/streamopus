@@ -3,6 +3,7 @@ import { Edit, Export, Project, Recording } from '../../models/Project';
 import Session from '../../models/Session';
 import { Clip } from '../../models/Clip';
 import { StreamRun } from '../../models/Usage';
+import { SocialPost } from '../../models/SocialPost';
 import { isPlannedSession, type Activation, type OnboardingFacts } from './onboardingRules';
 
 /**
@@ -34,7 +35,7 @@ export async function loadFacts(userId: string): Promise<{ facts: OnboardingFact
   const uid = new mongoose.Types.ObjectId(userId);
   const projects = await Project.find({ userId: uid }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
   const projectIds = projects.map((p) => p._id);
-  const [takeAt, exportAt, liveAt, edit, clip, sessions] = await Promise.all([
+  const [takeAt, exportAt, liveAt, edit, clip, sessions, anyClip, posted] = await Promise.all([
     projectIds.length
       ? firstAt(Recording.findOne({ projectId: { $in: projectIds } }).sort({ createdAt: 1 }).select('createdAt').lean<{ createdAt?: Date }>(), (r) => r.createdAt)
       : Promise.resolve(undefined),
@@ -43,6 +44,8 @@ export async function loadFacts(userId: string): Promise<{ facts: OnboardingFact
     Edit.exists({ userId: uid }),
     Clip.exists({ userId: uid, status: { $ne: 'suggested' } }),
     Session.find({ userId: uid }).sort({ createdAt: -1 }).limit(200).select('date startTime timezone createdAt invitees status crew.role crew.joinedAt').lean<SessionRow[]>(),
+    Clip.exists({ userId: uid }),
+    SocialPost.exists({ userId: uid, status: 'published' }),
   ]);
   const guestAt = firstGuest(sessions);
   const facts: OnboardingFacts = {
@@ -52,6 +55,8 @@ export async function loadFacts(userId: string): Promise<{ facts: OnboardingFact
     clip: Boolean(clip),
     live: Boolean(liveAt),
     scheduled: sessions.some(isPlannedSession),
+    clips: Boolean(anyClip),
+    posted: Boolean(posted),
   };
   return { facts, seen: { firstTakeAt: takeAt, firstGuestJoinedAt: guestAt, firstExportAt: exportAt, firstLiveAt: liveAt } };
 }
