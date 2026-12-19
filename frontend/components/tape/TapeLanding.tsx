@@ -54,7 +54,7 @@ function Hero() {
 function Closing() {
   return (
     <section aria-labelledby="closing-title" className="border-t border-[#E3E5E8]">
-      <div className="mx-auto grid max-w-[1280px] items-center gap-14 px-5 py-24 sm:px-8 sm:py-36 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div className="mx-auto grid max-w-[1280px] items-center gap-14 px-5 py-20 sm:px-8 sm:py-36 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
           <h2 id="closing-title" className="max-w-[15ch] font-tape-display text-[clamp(2.2rem,4.4vw,4rem)] font-medium leading-[1] tracking-[-0.03em] [text-wrap:balance]">
             Your next episode already has a week of clips in it.

@@ -15,7 +15,7 @@ const HEADING = 'font-tape-display [text-wrap:balance] text-[clamp(2rem,4.2vw,3.
 export function AiSection() {
   return (
     <section id="engine" className="border-t border-[#E3E5E8]" aria-labelledby="engine-title">
-      <div className="mx-auto max-w-[1280px] px-5 py-28 sm:px-8 sm:py-36">
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-36">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
           <h2 id="engine-title" className={`max-w-[15ch] ${HEADING}`}>
             Press stop. Cue does the busywork.
@@ -42,7 +42,7 @@ const WORKERS = [
 
 export function Workers() {
   return (
-    <section id="workers" className="mx-auto max-w-[1280px] px-5 py-28 sm:px-8 sm:py-36" aria-labelledby="workers-title">
+    <section id="workers" className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-36" aria-labelledby="workers-title">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
         <h2 id="workers-title" className={`max-w-[16ch] ${HEADING}`}>
           Four assistants, working on every episode.
@@ -52,17 +52,17 @@ export function Workers() {
           before it goes out.
         </p>
       </div>
-      <ul className="mt-16 grid gap-x-16 gap-y-20 md:grid-cols-2">
+      <ul className="mt-10 grid gap-x-16 gap-y-14 sm:mt-16 md:grid-cols-2 md:gap-y-20">
         {WORKERS.map(({ name, art: Art, title, body }) => (
           <li key={name}>
-            <div className="max-w-[420px]"><Art /></div>
-            <p className="mt-6 text-[15px] font-medium text-[#6B6F76]">{name}</p>
+            <div className="max-w-[300px] sm:max-w-[420px]"><Art /></div>
+            <p className="mt-4 text-[15px] font-medium text-[#6B6F76] sm:mt-6">{name}</p>
             <p className="mt-1 text-[22px] font-medium leading-snug tracking-[-0.01em]">{title}</p>
             <p className="mt-2 max-w-[46ch] text-[16px] leading-relaxed text-[#4A4E55]">{body}</p>
           </li>
         ))}
       </ul>
-      <div className="mt-24">
+      <div className="mt-16 sm:mt-24">
         <Supporting
           art={<AutopilotArt />}
           title="Ask first, or autopilot. Your call, per account."

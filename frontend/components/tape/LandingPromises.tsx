@@ -46,7 +46,7 @@ const PROMISES = [
 export function Promises() {
   return (
     <section id="promises" className="border-t border-[#E3E5E8] bg-[#F6F7F8]" aria-labelledby="promises-title">
-      <div className="mx-auto max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-32">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
           <h2 id="promises-title" className={`max-w-[15ch] ${HEADING}`}>Four promises, written down.</h2>
           <p className={`max-w-[54ch] ${BODY}`}>
@@ -86,7 +86,7 @@ const GROW = [
 export function GrowSection() {
   return (
     <section id="grow" className="border-t border-[#E3E5E8]" aria-labelledby="grow-title">
-      <div className="mx-auto max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-32">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
           <h2 id="grow-title" className={`max-w-[16ch] ${HEADING}`}>Then help the right people find it.</h2>
           <p className={`max-w-[54ch] ${BODY}`}>
@@ -117,7 +117,7 @@ export function Proof() {
   if (PROOF.length === 0) return null;
   return (
     <section className="border-t border-[#E3E5E8]" aria-labelledby="proof-title">
-      <div className="mx-auto max-w-[1280px] px-5 py-24 sm:px-8 sm:py-32">
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-32">
         <h2 id="proof-title" className={`max-w-[18ch] ${HEADING}`}>From people who record with Cue.</h2>
         <ul className="mt-14 grid gap-5 md:grid-cols-3">
           {PROOF.map((p) => (

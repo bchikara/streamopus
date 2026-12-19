@@ -34,14 +34,14 @@ export function Supporting({ art, title, body }: { art: React.ReactNode; title: 
 export function LiveSection() {
   return (
     <section id="live" className="border-t border-[#E3E5E8]" aria-labelledby="live-title">
-      <div className="mx-auto max-w-[1280px] px-5 py-28 sm:px-8 sm:py-36">
+      <div className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-36">
         <SectionHead
           id="live-title"
           title="Go live everywhere at once."
           body="Sign in to YouTube or Twitch, or paste the stream key for TikTok, LinkedIn, Facebook or any other platform that takes RTMP, and stream to several at once. Your guests join with a link; your viewers watch wherever they already are."
         />
-        <div className="mx-auto mt-16 max-w-[1100px]"><BroadcastScene /></div>
-        <div className="mt-24">
+        <div className="mx-auto mt-10 max-w-[1100px] sm:mt-16"><BroadcastScene /></div>
+        <div className="mt-16 sm:mt-24">
           <Supporting
             art={<LayoutsArt />}
             title="Your show, your layout."

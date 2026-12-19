@@ -22,7 +22,7 @@ const FEATURES = [
 
 export function StudioSection() {
   return (
-    <section id="studio" className="mx-auto max-w-[1280px] px-5 py-28 sm:px-8 sm:py-36" aria-labelledby="studio-title">
+    <section id="studio" className="mx-auto max-w-[1280px] px-5 py-20 sm:px-8 sm:py-36" aria-labelledby="studio-title">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
         <h2 id="studio-title" className="max-w-[16ch] font-tape-display [text-wrap:balance] text-[clamp(2rem,4.2vw,3.5rem)] font-medium leading-[1.02] tracking-[-0.025em]">
           The call can drop. The recording doesn&apos;t.
@@ -33,23 +33,23 @@ export function StudioSection() {
         </p>
       </div>
 
-      <div className="mx-auto mt-14 max-w-[1100px]">
+      <div className="mx-auto mt-10 max-w-[1100px] sm:mt-14">
         <StudioDemo />
       </div>
 
       <Comparison />
 
-      <div className="mt-32 grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
+      <div className="mt-20 grid gap-8 sm:mt-32 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-end lg:gap-20">
         <h3 className="max-w-[18ch] font-tape-display text-[clamp(1.6rem,3vw,2.5rem)] font-medium leading-[1.05] tracking-[-0.02em] [text-wrap:balance]">
           Everything a studio needs, in a browser tab.
         </h3>
       </div>
-      <ul className="mt-14 grid gap-x-14 gap-y-16 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-10 grid gap-x-14 gap-y-12 sm:mt-14 sm:grid-cols-2 sm:gap-y-16 lg:grid-cols-3">
         {FEATURES.map((f) => {
           const FeatureArt = FEATURE_ART[f.kind];
           return (
             <li key={f.title}>
-              <div className="max-w-[320px]"><FeatureArt /></div>
+              <div className="max-w-[280px] sm:max-w-[320px]"><FeatureArt /></div>
               <p className="mt-5 text-[19px] font-medium leading-snug">{f.title}</p>
               <p className="mt-1.5 max-w-[38ch] text-[15px] leading-relaxed text-[#4A4E55]">{f.body}</p>
             </li>
