@@ -26,6 +26,8 @@ export interface ReviewViewer { key: string; name: string; signedIn: boolean }
 export const HERE_MS = 50_000;
 const MAX_EDITS = 50;
 const MAX_LISTED = 20;
+/** Live viewers stored per link; a new key past this is not stored. */
+export const MAX_PER_LINK = 50;
 
 const hashKey = (shareId: string, raw: string) => crypto.createHash('sha256').update(`rv:${shareId}:${raw}`).digest('hex').slice(0, 16);
 
@@ -55,18 +57,30 @@ async function tell(editIds: mongoose.Types.ObjectId[], projectId: mongoose.Type
   for (const id of editIds) io.to(editRoomName(project, String(id))).emit('edit:viewer', { editId: String(id), viewer, gone });
 }
 
-/** A heartbeat (or `gone`) from a review page. */
+/**
+ * Stores a heartbeat. A key already here is refreshed; a NEW key is stored
+ * only while the link has fewer than MAX_PER_LINK live viewers, so a client
+ * inventing browser keys cannot grow the table (security review 2026-12-19).
+ * False when the beat was not stored (nothing is announced then).
+ */
+async function storeBeat(shareId: mongoose.Types.ObjectId, who: { raw: string; viewer: ReviewViewer }, editIds: mongoose.Types.ObjectId[]): Promise<boolean> {
+  const set = { name: who.viewer.name, signedIn: who.viewer.signedIn, editIds, seenAt: new Date() };
+  const known = await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: set });
+  if (known.matchedCount > 0) return true;
+  const live = await ReviewPresence.countDocuments({ shareId, seenAt: { $gt: new Date(Date.now() - HERE_MS) } });
+  if (live >= MAX_PER_LINK) return false;
+  await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: set }, { upsert: true });
+  return true;
+}
+
+/** A heartbeat (or `gone`) from a review page. Past the cap a new viewer is simply not listed (the page still gets 204). */
 export async function markReviewer(o: Opened, body: unknown): Promise<void> {
   const who = viewerOf(o, body);
   if (!who) return;
   const gone = (body as { gone?: unknown } | null)?.gone === true;
   const editIds = await editsOf(o);
   if (gone) await ReviewPresence.deleteOne({ shareId: o.share._id, key: who.raw });
-  else {
-    await ReviewPresence.updateOne({ shareId: o.share._id, key: who.raw }, {
-      $set: { name: who.viewer.name, signedIn: who.viewer.signedIn, editIds, seenAt: new Date() },
-    }, { upsert: true });
-  }
+  else if (!(await storeBeat(o.share._id, who, editIds))) return;
   try { await tell(editIds, o.target.projectId, who.viewer, gone); } catch (error) { logger.warn('review presence notice failed', { error: (error as Error).message }); }
 }
 

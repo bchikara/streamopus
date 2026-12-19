@@ -14,7 +14,8 @@
  * - transcript fixes: two editors correcting different words at once both
  *   land; the same word corrected twice keeps the first and answers the
  *   second with it (`skipped`); every editor hears `edit:words` with a rev
- * - review page viewers show in the room and in a joiner's list
+ * - review page viewers show in the room and in a joiner's list; past 50
+ *   live viewers per link a new browser key is not stored, a known one refreshes
  *
  *   run (from backend/):  npx tsx src/services/__checks__/coedit-db.check.ts
  *   needs: Mongo (CHECK_MONGO_URI or localhost:27017).
@@ -209,6 +210,25 @@ async function reviewers(port: number, c: Record<string, Client>, f: Fixture): P
   await pause(150);
   t('leaving the review page is told and listed no more', (last(c.a, 'edit:viewer') as { gone?: boolean })?.gone === true && (await reviewersOf(f.edit)).length === 0);
   late.socket.close();
+  await capped(opened);
+}
+
+/** Invented browser keys cannot grow the table: past MAX_PER_LINK live rows a new key is not stored, a known key still refreshes. */
+async function capped(opened: { share: { _id: mongoose.Types.ObjectId } } & Record<string, unknown>): Promise<void> {
+  const { markReviewer, MAX_PER_LINK } = await import('../review/reviewPresence');
+  const { ReviewPresence } = await import('../../models/ReviewPresence');
+  const as = (id: string) => ({ ...opened, actor: { kind: 'reviewer', reviewerId: id, link: { access: 'comment' } } });
+  for (let i = 0; i < MAX_PER_LINK; i++) await markReviewer(as(`fill-${i}`) as never, {});
+  const rows = () => ReviewPresence.countDocuments({ shareId: opened.share._id });
+  t('the link holds its cap of live viewers', (await rows()) === MAX_PER_LINK, await rows());
+  await markReviewer(as('one-too-many') as never, { name: 'Extra' });
+  t('past the cap a new key is not stored', (await rows()) === MAX_PER_LINK && (await ReviewPresence.countDocuments({ shareId: opened.share._id, key: 'r:one-too-many' })) === 0);
+  const old = new Date(Date.now() - 30_000);
+  await ReviewPresence.updateOne({ shareId: opened.share._id, key: 'r:fill-0' }, { $set: { seenAt: old } });
+  await markReviewer(as('fill-0') as never, { name: 'Still here' });
+  const row = await ReviewPresence.findOne({ shareId: opened.share._id, key: 'r:fill-0' }).lean<{ seenAt: Date; name: string }>();
+  t('a known key still refreshes past the cap', row !== null && row.seenAt > old && row.name === 'Still here', row);
+  await ReviewPresence.deleteMany({ shareId: opened.share._id });
 }
 
 async function main(): Promise<void> {
