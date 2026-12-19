@@ -255,7 +255,7 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 | `WORKER_HEALTH_PORT` |  | `8001` | Worker role only: the port of its /health/live and /health/ready. |
 | `TIMED_LOOPS` |  | `true` | Run the timed loops and boot recoveries (reminders, sweeps, export recovery) on this job process. On exactly one. |
 | `TRUST_PROXY` |  | `0` | Proxy hops in front of the app (load balancer = 1), so rate limits see the visitor's address. |
-| `USAGE_ENFORCE` |  | off, on in production | Refuse work past a plan's monthly limits (usage is always counted). On in production. |
+| `USAGE_ENFORCE` |  | off, on in production | Refuse work past a plan's monthly limits (usage is always counted), the trial caps, and everything gated on a read-only account (trial ended unpaid). On in production. |
 | `UPLOAD_MAX_GB` |  | `10` | Largest file a person can add to their Library, by either upload route, in GB. |
 | `UPLOAD_AUTO_TRANSCRIBE` |  | `true` | Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). |
 | `URL_IMPORT_ALLOW_PRIVATE` | ignored in production | `false` | TEST ONLY: let imports from a link reach private, loopback and link-local addresses and any port (the e2e test serves its file from localhost). Never honoured in production, whatever it is set to. |
@@ -482,14 +482,15 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 | `ANTHROPIC_API_KEY` |  | (empty) | Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). |
 | `STRIPE_SECRET_KEY` |  | (empty) | Stripe billing (config/billing.ts). Without the secret key, the webhook secret and at least one price, payments are "not set up": everyone stays on their current plan and the Billing page says so. |
 | `STRIPE_WEBHOOK_SECRET` |  | (empty) | Signing secret of the billing webhook <API>/api/billing/webhook. |
-| `STRIPE_PRICE_CREATOR_MONTHLY` |  | (empty) | Price ids (price_...) per paid plan and interval, these six; an empty one is simply not offered. |
+| `STRIPE_PRICE_CREATOR_MONTHLY` |  | (empty) | Price ids (price_...) per paid plan and interval, these six; an empty one is simply not offered. Create them in Stripe (recurring, USD) to match config/plans.ts: Creator $29 monthly and $288 yearly ($24/mo), Pro $49 and $468 ($39/mo), Business $99 and $948 ($79/mo). Never reuse the old Pro $59 price for new sign-ups. |
 | `STRIPE_PRICE_CREATOR_YEARLY` |  | (empty) |  |
 | `STRIPE_PRICE_PRO_MONTHLY` |  | (empty) |  |
 | `STRIPE_PRICE_PRO_YEARLY` |  | (empty) |  |
 | `STRIPE_PRICE_BUSINESS_MONTHLY` |  | (empty) |  |
 | `STRIPE_PRICE_BUSINESS_YEARLY` |  | (empty) |  |
 | `STRIPE_PORTAL_CONFIG` |  | (empty) | Customer Portal configuration id (bpc_...); empty uses the account's default portal. |
-| `STRIPE_TRIAL_DAYS` |  | `0` | Free trial on a first subscription, in days; 0 = no trial. |
+| `STRIPE_TRIAL_DAYS` |  | `0` | A Stripe-side card trial on a first subscription. Keep 0: every account already gets the 14-day no-card trial in the app (config/plans.ts TRIAL, docs/PRICING.md); a Stripe trial on top would double it. |
+| `READONLY_CLEANUP` |  | off | After a trial or plan ends unpaid and the account has been read-only 90 days, email a warning and 7 days later move its recordings to the Trash (30 more days there). Off = files are never moved. Turn on only once the data-retention text says so (docs/PRICING.md). |
 | `BILLING_GRACE_DAYS` |  | `7` | Days a past-due subscription keeps its plan before the account drops to Free. |
 | `BILLING_STUB` | ignored in production | `false` | TEST ONLY: billing runs against the in-process fake Stripe (services/billing/stub/) with stub keys and prices. Never honoured in production. |
 | `TIP_FEE_PERCENT` |  | `5` | Cue's share of each tip, 0-50 (services/money/). OWNER DECISION (OWNER_ACTIONS 3.25): a placeholder until the owner sets it. |
