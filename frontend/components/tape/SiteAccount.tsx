@@ -36,8 +36,9 @@ export function SiteNavAccount() {
     );
   }
   return (
-    <div className="flex items-center gap-7 text-[15px] sm:text-[16px]">
-      <Link href="/signin" className={`hidden rounded text-[#4A4E55] transition-colors hover:text-black sm:block ${FOCUS}`}>Sign in</Link>
+    // Sign in stays on phones too (Linear and Notion keep "Log in" beside the main button): the page has no other way back in.
+    <div className="flex items-center gap-5 text-[15px] sm:gap-7 sm:text-[16px]">
+      <Link href="/signin" className={`rounded text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>Sign in</Link>
       <Link href={signup} className={`px-5 py-2.5 sm:px-6 sm:py-3 ${PILL}`}>Start free</Link>
     </div>
   );
