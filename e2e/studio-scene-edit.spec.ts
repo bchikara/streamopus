@@ -236,6 +236,8 @@ test('phone guest: Join on screen at 390 px, nothing covers names, and Be right 
     await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 60_000 });
     const viewersSee = guest.getByTestId('guest-viewers-see');
     await expect(viewersSee).toHaveCount(0);
+    // The recording notice holds the guest's top slot until closed (components/studio/notice/RecordingNotice.tsx).
+    await guest.getByRole('button', { name: 'Close the recording notice' }).click({ timeout: 30_000 });
     await host.keyboard.press('3');
     await expect(viewersSee).toContainText('Viewers see: Be right back', { timeout: 60_000 });
     await shot(guest, 'm04-guest-brb-banner');
