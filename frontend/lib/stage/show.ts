@@ -118,7 +118,9 @@ function liveProps(show: ShowState): Partial<Record<string, Layer['props']>> {
   };
 }
 
-const isTimed = (l: Layer) => l.type === 'widget' && (TIMED_KINDS as readonly string[]).includes(String(l.props.kind));
+// The 3D source reads the show clock too: its turntable is anchored in server time (lib/stage/liveSources.ts).
+const CLOCKED: readonly string[] = [...TIMED_KINDS, 'model'];
+const isTimed = (l: Layer) => l.type === 'widget' && CLOCKED.includes(String(l.props.kind));
 
 /** `timed`: the show clock's props (lib/stage/showClock.ts clockProps) for every countdown, clock and timer. */
 function overrideScene(scene: Scene, live: Partial<Record<string, Layer['props']>>, clean: boolean, timed: Layer['props']): Scene {

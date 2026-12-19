@@ -9,6 +9,8 @@ import { PollAirView, QuestionAirView } from './InteractWidgets';
 import { ChatAirView } from './ChatAirWidget';
 import { SocialView } from './SocialView';
 import { BoardWidget } from './BoardView';
+import { CodeView } from './CodeView';
+import { ModelView } from './ModelView';
 import { PackArt, styledGraphic, styledTicker } from './packArt/PackArt';
 import { clockFace, clockOfProps, elapsedMs, showNow, type TimerFrom } from '@/lib/stage/showClock';
 
@@ -144,6 +146,9 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'chat': return <ChatAirView p={p} />;
     // The studio whiteboard (components/stage/BoardView.tsx), from the board the renderer holds.
     case 'whiteboard': return <BoardWidget />;
+    // Live code and 3D sources (lib/stage/liveSources.ts): the presenter's changes arrive in the layer's props.
+    case 'code': return <CodeView layer={layer} edit={edit} />;
+    case 'model': return <ModelView layer={layer} edit={edit} />;
     case 'social': return <SocialView p={p} brand={brand} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     // On the pack origin, never as srcdoc on the app's own (components/stage/CustomFrame.tsx).

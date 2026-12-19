@@ -1,5 +1,5 @@
 import {
-  AlarmClock, AtSign, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
+  AlarmClock, AtSign, Bell, Box, FileCode2, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
   Layers, Mic, Monitor, MonitorPlay, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Timer, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
@@ -57,6 +57,9 @@ const cueWidgets: SourceKind[] = [
   W('goal', 'Goal bar', 'Progress to a goal', Goal, 'A progress bar towards a goal you update yourself, like a charity drive.', ['Title, current and target', 'Bar colour']),
   W('social', 'Social handles', 'Where to follow you', AtSign, 'Your YouTube, Twitch, X, Instagram, TikTok, LinkedIn and website, one at a time or all in a row. Set the handles once in the Brand tab.', ['From your brand kit', 'Cycle or row', 'Simple one-colour marks']),
   W('whiteboard', 'Whiteboard', 'The studio whiteboard', PenLine, 'The whiteboard you draw on in the studio, live: the page on screen now. Open it from Whiteboard in the studio.', ['Pen, shapes, text and sticky notes', 'Pages', 'Guests can draw when you allow it']),
+  // Live code and 3D (lib/stage/liveSources.ts): set up here, driven live from the studio, the same on the stream.
+  { id: 'w-code', type: 'widget', tab: 'widgets', label: 'Live code', hint: 'Code you type or paste live', Icon: FileCode2, props: { kind: 'code', code: '', lang: 'javascript', theme: 'dark', size: 1.6, lines: '', numbers: true }, description: 'Code with syntax colours, typed or pasted live from the studio. Point at lines while you talk; everyone in the studio and on the stream sees the same code.', supports: ['21 languages, dark or light', 'Point at lines', 'Kept with the session'] },
+  { id: 'w-model', type: 'widget', tab: 'widgets', label: '3D model', hint: 'A .glb you turn live', Icon: Box, props: { kind: 'model', src: '', spin: false, yaw: 30, pitch: 15, zoom: 1, background: '#00000000' }, description: 'A 3D model (.glb, up to 25 MB). Turn and zoom it live from the studio; the stream follows your view. Auto-rotate turns it on its own.', supports: ['glTF 2.0 (.glb)', 'Drag to turn, scroll to zoom', 'Auto-rotate'] },
   { id: 'alerts', type: 'alerts', tab: 'widgets', label: 'Alerts', hint: 'Follows, subs, tips, raids', Icon: Bell, description: 'Thanks on screen when someone follows, subscribes, tips, raids or uses a chat command, one at a time. Fire a test from the Show panel in the studio.', supports: ['A text, colour, time and sound per kind', 'Plays one at a time, never overlapping', 'Read aloud (off by default; rude words and links skipped)'] },
   W('custom', 'Custom widget', 'Your HTML, CSS and JS', Code, 'Your own HTML, CSS and JavaScript, run in a sandbox.', ['Anything a web page can draw']),
 ];
@@ -107,7 +110,7 @@ export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.m
  */
 const LIVE_ONLY: readonly LayerType[] = ['camera', 'display', 'desktop', 'audio', 'person', 'grid', 'screen', 'alerts'];
 // Sound files and designs are left out too: the editor has its own sounds, and adds one layer at a time.
-export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound' && k.id !== 'embed' && k.id !== 'w-whiteboard';
+export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound' && k.id !== 'embed' && k.id !== 'w-whiteboard' && k.id !== 'w-code' && k.id !== 'w-model';
 
 /** Label and icon for a layer already in a scene (widgets by their kind). */
 export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {

@@ -90,6 +90,8 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'stage:look': bySession({ userId: 'id' }),
   'scene:set': bySession({ setupId: 'str?:64', sceneId: 'str?:64' }),
   'slide:set': session,
+  // liveSourceHandlers: code typed live (up to 8000 characters, escaped) and the 3D view (utils/liveSources.ts)
+  'source:set': bySession({ layerId: 'str:40', patch: 'obj' }, 48 * KB),
   'stage:take-seat': bySession({ userId: 'id?' }),
   'backstage:status': bySession({ status: 'obj' }),
   'upload:status': bySession({}, 16 * KB),

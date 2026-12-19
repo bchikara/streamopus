@@ -5,6 +5,7 @@ import { alertLayerProps } from './alertLayer';
 import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
 import { themeLayerProps } from './themeLayer';
 import { parseEmbed } from './embedSource';
+import { liveSourceProps } from './liveSourceProps';
 import { layerPackTag, scenePackTag, type LayerPackTag, type ScenePackTag } from './packTags';
 
 /**
@@ -53,7 +54,7 @@ export interface Scene { id: string; name: string; layers: Layer[]; transition?:
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 /** What a timer widget counts from (utils/showClock.ts). */
 export const TIMER_FROM = ['live', 'take'] as const;
-export const WIDGET_KINDS = ['countdown', 'clock', 'timer', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art'] as const;
+export const WIDGET_KINDS = ['countdown', 'clock', 'timer', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art', 'code', 'model'] as const;
 /** Animated in and out (frontend lib/stage/motion.ts) and the media carousel's transitions (lib/stage/carousel.ts). */
 export const MOTION_STYLES = ['none', 'fade', 'slideLeft', 'slideBottom', 'wipe', 'pop', 'type'] as const;
 export const CAROUSEL_TRANSITIONS = ['cut', 'fade', 'slide', 'wipe'] as const;
@@ -134,6 +135,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
         only: str(p.only, 120).split(',').filter((x) => (SOCIAL_PLATFORMS as readonly string[]).includes(x)).join(','),
       } : {}),
       ...packProps(p),
+      // The code and 3D sources (utils/liveSourceProps.ts): their starting look; the live state rides on the session.
+      ...liveSourceProps(p),
     };
   }
 }

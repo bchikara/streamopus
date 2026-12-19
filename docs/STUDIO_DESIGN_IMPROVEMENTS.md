@@ -288,6 +288,11 @@ Status-color normalization (cause 2) and purple removal (cause 3) are mechanical
 - **References: Google Meet** "Take notes for me", **Zoom** AI Companion summary and **Teams** "Record and transcribe automatically": all off by default, the switch beside the meeting (schedule form, the call's top bar), only hosts turn it on, and everyone is told when it starts. **Rejected: Zoom's accept-or-leave consent dialog** (blocks the call for a routine event).
 - Home's meeting key has "Just a call / With notes" (remembered per device); the command menu has "Start a call" and "Start a meeting with notes"; booking has "Notes: Off / On". In a plain call there is no chip, no join card, no Transcript/Assistant tab and no "Transcribed" switch; the host and producers get "Turn on notes" in the top bar (no confirm: not destructive). Turning it on opens the existing join card for everyone, shows the chip and writes "<name> turned on notes" in the chat.
 
+## Live code and 3D sources (2026-12-19, tracker live-presentation-misc)
+
+- **References:** Carbon / ray.so code cards (one calm panel, language, theme, size, line focus that dims the rest), **VS Code Live Share "follow"** and **Figma spotlight** (one person drives, everyone sees exactly that view), **Sketchfab / Google model-viewer** (drag to orbit, scroll to zoom, a turntable that resumes from where you let go), **StreamYard / Riverside** slide controls (presentation controls live on the stage, not in a side panel). OBS has neither source: creators screen-share an editor or a 3D viewer, which a guest cannot follow and a stream renders as a blurry window.
+- Adopted: pills at the stage's bottom left open a docked, non-modal desk (the program stays visible); "Live for everyone" status, red text only when a change was refused or lost; pointing at lines lifts them (lime bar and tint) and dims the rest; the stream follows the presenter's camera with a glide, auto-rotate anchored in server time. **Rejected:** a full-screen code editor modal (hides the program while typing), per-viewer orbit (the stream and guests would disagree), showing load errors on air (only the studio says it).
+
 ---
 
 ## Standards this pass must not break

@@ -8,6 +8,7 @@ import { StageRecordingNotice } from '@/components/studio/notice/useShowRecordin
 import type { Backstage } from '@/components/studio/backstage/useBackstage';
 import { ProgramStage } from '@/components/stage/ProgramStage';
 import { SlideControls } from '@/components/stage/SlideControls';
+import { LiveSourceControls } from '@/components/studio/liveSources/LiveSourceControls';
 import { HealthNotice } from '@/components/studio/health/HealthNotice';
 import { RecordCountdown } from '@/components/studio/RecordCountdown';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
@@ -142,6 +143,7 @@ function StagePicture(p: HostStageProps & { canRun: boolean }) {
       {p.programOn && <ProgramAnnotateBar a={annotate} scene={live?.active} />}
       {p.role === 'guest' && <PresenterEntry sessionId={sessionId} me={b.me} />}
       {p.programOn && live?.active && <SlideControls scene={live.active} onSet={onSlide} />}
+      {p.programOn && p.canRun && live?.active && <LiveSourceControls scene={p.onAirScene ?? live.active} socket={socket} sessionId={sessionId} />}
       {p.programOn && live?.active ? (
         <TwoUp p={p}>
         <ProgramStage

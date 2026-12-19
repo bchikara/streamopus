@@ -11,6 +11,7 @@ import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, type BrandKit } from '../utils/brandSchema';
 import { kitForSetup, stageKit } from './brandKits';
 import { normalizeShow, type ShowState } from '../utils/showState';
+import { withLiveSources } from '../utils/liveSources';
 import { showClockOf } from '../utils/showClock';
 import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
@@ -123,7 +124,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordingStartTime recordingPausedAt recordingPauses recordProgram audioOnly guestCan mayUnmute slides show mix recordSkip mixMinus audioReports voiceFx ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordingStartTime recordingPausedAt recordingPauses recordProgram audioOnly guestCan mayUnmute slides liveSources show mix recordSkip mixMinus audioReports voiceFx ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -134,7 +135,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
   const current = picked && live ? withNested(picked, scenes) : null;
   const onAir = await onAirVersion(sessionId, s, current);
-  const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
+  const active = onAir.active ? withLiveSources(withSlides(onAir.active, s.slides), s.liveSources) : null;
   const { held } = onAir;
   keepActive(activeScenes, sessionId, active ?? null, s.status === 'ended');
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
@@ -183,7 +184,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     mixMinus: s.mixMinus === true,
     liveAudio: liveAudioView(readReports(s.audioReports), s.voiceFx?.guests === true, true),
     ...attendeeViewOf(s, hostId, stage),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withLiveSources(withNested(x, scenes), s.liveSources)), active, brand, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
 }
 

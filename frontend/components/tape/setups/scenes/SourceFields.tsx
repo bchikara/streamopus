@@ -31,7 +31,7 @@ const LIMIT: Record<Want, { bytes: number; text: string }> = {
 };
 
 /** Sends one file to the server, which decides by its content what it is; refusals come back in plain words. */
-export async function sendFile(path: string, file: File, want?: Want): Promise<Record<string, unknown>> {
+export async function sendFile(path: string, file: File, want?: Want | 'model'): Promise<Record<string, unknown>> {
   const form = new FormData();
   if (want) form.append('want', want);
   form.append('file', file);

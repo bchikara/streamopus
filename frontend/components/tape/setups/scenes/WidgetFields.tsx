@@ -5,6 +5,7 @@ import { FIELD, LABEL, type Edit } from './SourceFields';
 import { ColorField } from './ColorField';
 import { PLATFORM_LABEL, SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/stage/handles';
 import { CHECKBOX, RADIO } from '@/components/tape/ui';
+import { CodeFields, ModelFields } from './LiveSourceFields';
 
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
@@ -122,6 +123,8 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
     case 'lowerThird': return <>{t('Name', 'title')}{t('Second line', 'subtitle')}<Look p={p} set={set} /></>;
     case 'social': return <SocialFields p={p} set={set} />;
     case 'art': return <ArtFields p={p} set={set} t={t} />;
+    case 'code': return <CodeFields p={p} preview={preview} commit={commit} />;
+    case 'model': return <ModelFields p={p} set={set} />;
     case 'whiteboard': return <p className="text-[12px] text-[#6B6F76]">Shows the studio whiteboard’s current page. Draw on it from Whiteboard in the studio.</p>;
     case 'ticker': return (
       <>

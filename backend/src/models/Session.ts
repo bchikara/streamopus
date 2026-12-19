@@ -158,6 +158,8 @@ export interface ISession extends Document {
     at?: number };
   /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
   slides?: Record<string, number>;
+  /** What the code and 3D sources show right now, by layer id (socket source:set, utils/liveSources.ts); the code typed live is kept with the session. */
+  liveSources?: Record<string, unknown>;
   /** The program mix: each person's, the soundboard's, music's and the master level in the stream (utils/programMix.ts, socket mix:set). */
   mix?: unknown;
   /** What the host left out of each person's own tracks (utils/recordSelection.ts, socket record:select); only people with something left out. */
@@ -402,6 +404,7 @@ const SessionSchema = new Schema<ISession>(
       at: { type: Number },
     },
     slides: { type: Schema.Types.Mixed },
+    liveSources: { type: Schema.Types.Mixed },
     mix: { type: Schema.Types.Mixed },
     recordSkip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, sources: [String] }], default: undefined },
     recordingSkip: { takeId: { type: String }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } },

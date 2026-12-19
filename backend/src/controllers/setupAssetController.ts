@@ -8,6 +8,7 @@ import { assetOwnerOf } from '../services/assets/owner';
 import { registerAsset } from '../services/assets/registry';
 import { nameFromFile } from '../services/assets/rules';
 import { fontFile } from '../services/brandFonts';
+import { modelFile, storeModel } from '../services/modelAssets';
 
 /**
  * Images, videos, sounds and PDF slides used as scene layers (logos,
@@ -34,12 +35,20 @@ export const slidesUpload = single(MAX_PDF_BYTES, 'PDFs can be up to 50 MB. Expo
 
 const WANT = ['image', 'video', 'sound'] as const;
 
-/** POST /api/setups/assets (multipart `file`, optional `want`: image, video or sound). */
+/** A 3D model for the 3D source (services/modelAssets.ts); not listed in the asset library, which holds pictures, clips and sounds. */
+async function uploadModel(buffer: Buffer, res: Response): Promise<void> {
+  const r = await storeModel(buffer);
+  if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+  res.status(201).json({ success: true, url: r.url, kind: 'model', assetId: null });
+}
+
+/** POST /api/setups/assets (multipart `file`, optional `want`: image, video, sound or model). */
 export const uploadSetupAsset = async (req: Request, res: Response): Promise<void> => {
   try {
     const file = req.file;
     if (!file) { res.status(400).json({ success: false, message: 'Choose a file.' }); return; }
     const asked = (req.body as { want?: unknown } | undefined)?.want;
+    if (asked === 'model') { await uploadModel(file.buffer, res); return; }
     const want = WANT.find((w) => w === asked) ?? 'any';
     const r = await storeAsset(file.buffer, want);
     if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
@@ -77,6 +86,7 @@ const SERVED = /^([0-9a-f-]{36}\.(png|jpg|gif|webp|svg|mp4|webm)|s-[0-9a-f-]{36}
 export const serveSetupAsset = async (req: Request, res: Response): Promise<void> => {
   const file = req.params.file;
   if (file.startsWith('f-')) { await serveFont(file, res); return; }
+  if (file.startsWith('m-')) { await serveModel(file, res); return; }
   if (!SERVED.test(file)) { res.status(404).end(); return; }
   try {
     res.redirect(302, await getPresignedDownloadUrl(`${KEY_PREFIX}${file}`, 3600));
@@ -100,6 +110,19 @@ async function serveFont(file: string, res: Response): Promise<void> {
     res.send(font.body);
   } catch (error) {
     logger.error('Brand font serve failed', error as Error);
+    res.status(404).end();
+  }
+}
+
+/** A 3D model, sent by the API with CORS like a font: the 3D loader fetches it from script (services/modelAssets.ts). */
+async function serveModel(file: string, res: Response): Promise<void> {
+  try {
+    const model = await modelFile(file);
+    if (!model) { res.status(404).end(); return; }
+    res.set({ 'Content-Type': model.type, 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'public, max-age=86400, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    res.send(model.body);
+  } catch (error) {
+    logger.error('3D model serve failed', error as Error);
     res.status(404).end();
   }
 }

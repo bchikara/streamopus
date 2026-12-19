@@ -33,6 +33,7 @@
     "react-rnd": "^10.5.2",
     "simple-icons": "^16.23.0",
     "socket.io-client": "^4.8.1",
+    "three": "~0.187.0",
     "zod": "^4.1.12",
     "zustand": "^5.0.2"
   },
@@ -42,6 +43,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
+    "@types/three": "~0.187.0",
     "autoprefixer": "^10.4.20",
     "copy-webpack-plugin": "^13.0.1",
     "esbuild": "^0.28.2",
