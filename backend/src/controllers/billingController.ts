@@ -1,7 +1,9 @@
 import type { Request, Response } from 'express';
 import { auditInCurrent } from '../services/audit/auditLog';
 import { NOT_SET_UP, billingConfig, isInterval, isPaidPlan } from '../config/billing';
-import { PLANS } from '../config/plans';
+import { PAID_PLAN_IDS, PLANS } from '../config/plans';
+import { env } from '../config/env';
+import { accessFor } from '../services/billing/entitlements';
 import { BillingRefusal, billingSummary, isStripeError, openPortal, setCancel, startCheckout } from '../services/billing/billingAccount';
 import { isCancelFeedback } from '../services/billing/stripeApi';
 import { publicPlans } from '../utils/billing/publicPlans';
@@ -39,7 +41,7 @@ export const getBilling = async (req: Request, res: Response): Promise<void> => 
   try {
     const userId = String(req.user?.userId);
     const [billing, usage] = await Promise.all([billingSummary(userId), usageReport(userId)]);
-    res.json({ success: true, billing, usage, plans: Object.values(PLANS) });
+    res.json({ success: true, billing, usage, plans: PAID_PLAN_IDS.map((id) => PLANS[id]), trial: PLANS.trial, enforced: env.USAGE_ENFORCE });
   } catch (error) { fail(res, error, 'getBilling'); }
 };
 
@@ -79,6 +81,18 @@ export const postReactivate = async (req: Request, res: Response): Promise<void>
     auditInCurrent(String(req.user?.userId), 'billing.reactivated', { kind: 'billing', id: 'plan', name: 'Plan' });
     res.json({ success: true, billing });
   } catch (error) { fail(res, error, 'Reactivate'); }
+};
+
+/**
+ * GET /api/billing/access: the account's trial or read-only state, small and
+ * cheap, for the Today banner and the app-wide banner. `enforced` says whether
+ * the read-only lock refuses work on this server (USAGE_ENFORCE).
+ */
+export const getAccess = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const a = await accessFor(String(req.user?.userId));
+    res.json({ success: true, access: { state: a.state, planId: a.planId, trialEndsAt: a.trialEndsAt, daysLeft: a.daysLeft, reason: a.reason, keptUntil: a.keptUntil }, enforced: env.USAGE_ENFORCE });
+  } catch (error) { fail(res, error, 'Access'); }
 };
 
 /** GET /api/billing/plans (public): every plan from config/plans.ts, the trial and which intervals can be bought. The pricing page reads only this. */

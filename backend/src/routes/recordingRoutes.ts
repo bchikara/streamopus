@@ -1,3 +1,4 @@
+import { requireActive } from '../services/billing/entitlements';
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { protectOrCamera } from '../middleware/phoneCameraAuth';
@@ -28,7 +29,7 @@ router.post('/takes/:clientId/complete', protectOrCamera, completeTake);
 router.get('/takes/:clientId/status', protectOrCamera, getTakeStatus);
 
 // POST /api/recordings/multitrack — several files of one moment as one take (a slot per file, then each upload)
-router.post('/multitrack', protect, editorLimiter, createMultitrackTake);
+router.post('/multitrack', protect, requireActive('upload'), editorLimiter, createMultitrackTake);
 
 // GET /api/recordings/:id/multitrack — where each file went and how sure
 router.get('/:id/multitrack', protect, getMultitrack);
@@ -64,13 +65,13 @@ router.get('/:id/chapters', protect, getRecordingChapters);
 router.put('/:id/chapters', protect, saveRecordingChapters);
 
 // POST /api/recordings/:id/chapters/generate — make Cue's draft again
-router.post('/:id/chapters/generate', protect, generateRecordingChapters);
+router.post('/:id/chapters/generate', protect, requireActive('ai'), generateRecordingChapters);
 
 // GET /api/recordings/:id/music — what may be music in the take (warning, publish reminder, muted stretches)
 router.get('/:id/music', protect, getTakeMusic);
 
 // POST /api/recordings/:id/music/mute — silence stretches of the take's computer sound (editors and up)
-router.post('/:id/music/mute', protect, heavyWorkLimiter, muteTakeComputerSound);
+router.post('/:id/music/mute', protect, requireActive('ai'), heavyWorkLimiter, muteTakeComputerSound);
 
 // GET /api/recordings/:id/metadata — AI-written titles, description, tags and platform copy (and whether AI writing is on)
 router.get('/:id/metadata', protect, getRecordingMetadata);
@@ -79,7 +80,7 @@ router.get('/:id/metadata', protect, getRecordingMetadata);
 router.patch('/:id/metadata', protect, editorLimiter, patchRecordingMetadata);
 
 // POST /api/recordings/:id/metadata/generate — write the copy from the transcript (503 when no AI key is set)
-router.post('/:id/metadata/generate', protect, heavyWorkLimiter, generateRecordingMetadata);
+router.post('/:id/metadata/generate', protect, requireActive('ai'), heavyWorkLimiter, generateRecordingMetadata);
 
 // GET /api/recordings/:id/repurpose — show notes, blog, newsletter, X thread and LinkedIn drafts, whether AI writing is on, and this take's podcast episodes
 router.get('/:id/repurpose', protect, getRepurpose);
@@ -88,7 +89,7 @@ router.get('/:id/repurpose', protect, getRepurpose);
 router.post('/:id/repurpose/show-notes/episode', protect, editorLimiter, pushRepurposeNotes);
 
 // POST /api/recordings/:id/repurpose/:kind/generate — write a draft {mode: 'ai' (503 without a key) | 'starter' (no AI), replace?}
-router.post('/:id/repurpose/:kind/generate', protect, heavyWorkLimiter, generateRepurpose);
+router.post('/:id/repurpose/:kind/generate', protect, requireActive('ai'), heavyWorkLimiter, generateRepurpose);
 
 // POST /api/recordings/:id/repurpose/:kind/restore — put an earlier version back {version}
 router.post('/:id/repurpose/:kind/restore', protect, editorLimiter, restoreRepurpose);
@@ -97,21 +98,21 @@ router.post('/:id/repurpose/:kind/restore', protect, editorLimiter, restoreRepur
 router.patch('/:id/repurpose/:kind', protect, editorLimiter, patchRepurpose);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
-router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);
+router.post('/:id/transcript/translations', protect, requireActive('ai'), heavyWorkLimiter, translateRecordingTranscript);
 
 // PATCH /api/recordings/:id/transcript/translations/:language/lines/:index — fix one translated line (dub review)
 router.patch('/:id/transcript/translations/:language/lines/:index', protect, editorLimiter, editTranslationLine);
 
 // POST /api/recordings/:id/transcript — trigger transcription
-router.post('/:id/transcript', protect, heavyWorkLimiter, generateTranscript);
+router.post('/:id/transcript', protect, requireActive('ai'), heavyWorkLimiter, generateTranscript);
 
 // POST /api/recordings/:id/translate — start audio track translation
-router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
+router.post('/:id/translate', protect, requireActive('ai'), heavyWorkLimiter, translateAudioTrack);
 
 // PATCH /api/recordings/:id — rename a take
 // Audio enhance: one-click podcast-ready sound for a take, original kept (services/audioEnhance/).
 router.get('/:id/enhance-audio', protect, getEnhanceAudio);
-router.post('/:id/enhance-audio', protect, heavyWorkLimiter, startEnhanceAudio);
+router.post('/:id/enhance-audio', protect, requireActive('ai'), heavyWorkLimiter, startEnhanceAudio);
 router.get('/:id/enhance-audio/:target/:file', protect, getEnhancedFile);
 
 // A take whose upload did not finish keeps the tracks that arrived.

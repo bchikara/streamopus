@@ -8,6 +8,7 @@ import { env } from '../../config/env';
 import { PLANS, type PlanId } from '../../config/plans';
 import User from '../../models/User';
 import { applySubscription, effectivePlanId, isLive, type BillingState } from '../../utils/billing/billingRules';
+import type { Comp } from '../../utils/billing/comp';
 import { parseSubscription, type SubscriptionSnap } from '../../utils/billing/stripeObjects';
 import { summarize, type BillingSummary } from '../../utils/billing/billingSummary';
 import { logger } from '../../utils/logger';
@@ -39,10 +40,10 @@ export const stripeClient = (cfg: BillingConfig): StripeClient => ({
 const appBase = () => env.FRONTEND_URL.split(',')[0].trim();
 const settingsUrl = (extra = '') => `${appBase()}/dashboard/settings?s=plan${extra}`;
 
-interface Row { _id: mongoose.Types.ObjectId; email: string; name?: string; plan?: PlanId; provider?: string; billing?: BillingState }
+interface Row { _id: mongoose.Types.ObjectId; email: string; name?: string; plan?: PlanId; provider?: string; billing?: BillingState; comp?: Comp | null; trialEndsAt?: Date }
 
 async function loadUser(userId: string): Promise<Row> {
-  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('email name plan provider billing').lean<Row>() : null;
+  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('email name plan provider billing comp trialEndsAt').lean<Row>() : null;
   if (!u) throw new BillingRefusal(404, 'Account not found');
   return u;
 }

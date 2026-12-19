@@ -14,6 +14,7 @@ import { autopilotOn, runAutopilot } from './autopilot';
 import { makeBudget, mongoEngageStore, type EngageBudget } from './budget';
 import { draftContext, syncAccount, type SyncDeps } from './sync';
 import { ADAPTERS } from './platforms';
+import { payerAllows, payerForUser } from '../billing/entitlements';
 
 /**
  * The Engager's timed loop (WORKER_SPECS 'engage-poll', every minute):
@@ -59,6 +60,8 @@ export async function engageAccount(s: IEngageSettings): Promise<{ added: number
   const fresh = await EngageSettings.findOne({ accountId: s.accountId });
   if (!fresh || !autopilotOn(fresh)) return { added: r.added, autoSent: 0 };
   const acc = await SocialAccount.findById(s.accountId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
+  // A plan without autopilot (Creator, or a trial that ended) leaves the replies for a person.
+  if (acc?.userId && !(await payerAllows(await payerForUser(String(acc.userId)), 'autopilot'))) return { added: r.added, autoSent: 0 };
   const autoSent = await runAutopilot(fresh, { ...deps, llm: getLlm(), connectorId: String(acc?.userId ?? ''), context: draftContext });
   return { added: r.added, autoSent };
 }

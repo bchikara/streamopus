@@ -1,4 +1,5 @@
 import { billingLinksFor, billingMail } from '../billing/billingEmails';
+import { trialMail } from '../billing/trialEmails';
 import { lifecycleLinksFor, lifecycleMail, type LifecycleData } from '../lifecycle/lifecycleEmails';
 import type { NotificationKind } from '../../models/Notification';
 import { notificationOf, type EmailKind } from './catalog';
@@ -99,8 +100,13 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   billing_downgraded: (s) => billingMail({ kind: 'downgraded', plan: 'pro' }, s.who, LINKS),
   billing_cancel_scheduled: (s) => billingMail({ kind: 'cancel_scheduled', plan: 'pro', endsAt: ON }, s.who, LINKS),
   billing_reactivated: (s) => billingMail({ kind: 'reactivated', plan: 'pro', renewsAt: ON }, s.who, LINKS),
-  billing_renewal_reminder: (s) => billingMail({ kind: 'renewal_reminder', plan: 'pro', interval: 'year', renewsAt: ON, amount: { cents: 59000, currency: 'usd' } }, s.who, LINKS),
+  billing_renewal_reminder: (s) => billingMail({ kind: 'renewal_reminder', plan: 'pro', interval: 'year', renewsAt: ON, amount: { cents: 46800, currency: 'usd' } }, s.who, LINKS),
   billing_trial_ending: (s) => billingMail({ kind: 'trial_ending', plan: 'creator', trialEnd: ON, amount: { cents: 2900, currency: 'usd', estimate: true } }, s.who, LINKS),
+  trial_started: (s) => trialMail({ kind: 'trial_started', trialEndsAt: ON }, s.who, LINKS),
+  trial_three_days: (s) => trialMail({ kind: 'trial_three_days', trialEndsAt: ON }, s.who, LINKS),
+  trial_ends_tomorrow: (s) => trialMail({ kind: 'trial_ends_tomorrow', trialEndsAt: ON }, s.who, LINKS),
+  trial_ended: (s) => trialMail({ kind: 'trial_ended', trialEndsAt: ON }, s.who, LINKS),
+  readonly_cleanup_warning: (s) => trialMail({ kind: 'readonly_cleanup_warning', trialEndsAt: ON, moveAt: ON }, s.who, LINKS),
   lifecycle_welcome: life({ kind: 'welcome' }),
   lifecycle_first_show: life({ kind: 'first_show' }),
   lifecycle_first_clips: life({ kind: 'first_clips' }),

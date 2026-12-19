@@ -3,7 +3,8 @@ import Queue from 'bull';
 import { Clip, type IClip, type IClipRender } from '../models/Clip';
 import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService';
 import { aspectsFor, primaryRender, renderMatches, rendersOf, targetsOf } from '../services/clipFormatService';
-import { captionWordsFor, writeCaptionFile } from '../services/clipCaptionFile';
+import { captionWordsFor, writeBadgeFile, writeCaptionFile } from '../services/clipCaptionFile';
+import { clipWatermarked } from '../services/whiteLabel/badge';
 import type { CaptionWordIn } from '../utils/clipCaptions';
 import { renderClip, renderTimeoutMs, RENDERER_VERSION, type RenderedClip } from '../services/clipRenderService';
 import { cameraFiles, renderSplit, splitFor } from '../services/clipSplitRender';
@@ -157,6 +158,8 @@ interface ShapeContext {
   cams: Map<string, string>;
   /** The workspace brand kit's accent for the spoken word (utils/clipCaptions brandedPreset); null: Cue's lime. */
   accent: string | null;
+  /** The trial's "Made with Cue" label on every shape (utils/clipBadge.ts); false once the show's payer pays. */
+  badge: boolean;
 }
 
 /** One shape as a two-speaker split screen when it can be (clipSplitRender.ts); null: make it the usual way. */
@@ -174,8 +177,10 @@ async function cutShape(clip: IClip, aspect: AspectId, ctx: ShapeContext, made: 
   const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip), ctx.accent);
   if (captionsPath) made.paths.push(captionsPath);
   const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
+  const badgePath = ctx.badge ? writeBadgeFile(aspect, cut.endSec - cut.startSec) : null;
+  if (badgePath) made.paths.push(badgePath);
   if (!extras?.logo) {
-    const ass = [captionsPath, extras?.cardsPath].filter((f): f is string => Boolean(f));
+    const ass = [captionsPath, extras?.cardsPath, badgePath].filter((f): f is string => Boolean(f));
     const split = await splitShape(aspect, ctx, ass, made, onProgress);
     if (split) return { rendered: split, keys: [], frameKeys: [], split: true };
   }
@@ -183,7 +188,7 @@ async function cutShape(clip: IClip, aspect: AspectId, ctx: ShapeContext, made: 
   const keys = frameKeys.length ? [] : followFor(aspect, cut, ctx.plan, ctx.size);
   const rendered = await renderClip({
     sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
-    followKeys: keys, frameKeys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}), onProgress,
+    followKeys: keys, frameKeys, ...(captionsPath ? { captionsPath } : {}), ...(badgePath ? { badgePath } : {}), ...(extras ? { extras } : {}), onProgress,
   });
   return { rendered, keys, frameKeys, split: false };
 }
@@ -200,7 +205,7 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
   for (const [i, aspect] of shapes.entries()) {
     const old = existing.find((r) => r.aspect === aspect);
     const wantsSplit = Boolean(splitFor(aspect, cut, ctx.plan.speakers?.talks, ctx.plan.cameras));
-    if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION && (old.layout === 'split') === wantsSplit) { renders.push(old); continue; }
+    if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION && (old.layout === 'split') === wantsSplit && Boolean(old.badge) === ctx.badge) { renders.push(old); continue; }
     const { rendered, keys, frameKeys, split } = await cutShape(clip, aspect, ctx, made, (f) => ctx.onProgress((i + f) / shapes.length));
     made.paths.push(rendered.outputPath);
     const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
@@ -208,7 +213,7 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
     renders.push({
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION, captions: cut.captions,
-      ...(cut.extrasKey ? { extras: cut.extrasKey } : {}), ...(split ? { layout: 'split' as const } : {}),
+      ...(cut.extrasKey ? { extras: cut.extrasKey } : {}), ...(split ? { layout: 'split' as const } : {}), ...(ctx.badge ? { badge: true } : {}),
       ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys, autoFrame: cut.autoFrame, ...(frameKeys.length ? { frameKeys } : {}) } : {}),
     });
   }
@@ -226,14 +231,15 @@ async function videoRenders(
   made.paths.push(localSource);
   started();
   const needWords = cut.captions !== 'off' || Boolean(cut.extras.zoom);
-  const [plan, size, words, extras, accent] = await Promise.all([
+  const [plan, size, words, extras, accent, badge] = await Promise.all([
     followPlanFor(track), sourceSize(localSource, track),
     needWords ? captionWordsFor(String(clip.recordingId)) : Promise.resolve([]),
     prepareExtras(clip, cut, localSource, made),
     cut.captions !== 'off' ? clipBrandKit(String(clip.userId)).then((k) => k.accent) : Promise.resolve(null),
+    clipWatermarked(clip.projectId, clip.userId),
   ]);
   const faces = await facesFor(clip, track, cut, localSource, size);
-  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces, cams: new Map(), accent }, made), plan };
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces, cams: new Map(), accent, badge }, made), plan };
 }
 
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */

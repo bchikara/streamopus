@@ -6,7 +6,7 @@ import type { EmailKind } from '../email/catalog';
 /**
  * Billing emails: plan started, plan changed, payment failed (with the date
  * the grace period ends), payment fixed, cancel scheduled, cancel undone,
- * renewal coming up, trial ending, subscription ended, moved to Free.
+ * renewal coming up, trial ending, subscription ended, read-only after a failed payment.
  * Account emails, so they are not subject to notification settings. Sent by
  * the existing mail service (outbox locally, services/emailOutbox.ts).
  * Rendering is pure; sending lives in webhookStore.ts and renewalReminders.ts.
@@ -45,7 +45,7 @@ function endingLines(n: Notice, l: BillingLinks): Lines | null {
   switch (n.kind) {
     case 'cancel_scheduled': return {
       subject: `Your ${planName(n.plan)} plan will end on ${day(n.endsAt)}`,
-      paragraphs: [`You cancelled your ${planName(n.plan)} plan. You will not be charged again. It keeps working until ${day(n.endsAt)}, then your account moves to Free.`, KEPT, 'Changed your mind? Reactivate with one click before then and nothing else changes.'],
+      paragraphs: [`You cancelled your ${planName(n.plan)} plan. You will not be charged again. It keeps working until ${day(n.endsAt)}, then your account becomes read-only: you can sign in, watch and download everything, but not record, go live, export or publish.`, KEPT, 'Changed your mind? Reactivate with one click before then and nothing else changes.'],
       button: { label: 'Reactivate my plan', href: l.reactivate }, links: [{ label: 'Download all my content', href: l.download }],
     };
     case 'reactivated': return {
@@ -55,12 +55,12 @@ function endingLines(n: Notice, l: BillingLinks): Lines | null {
     };
     case 'canceled': return {
       subject: 'Your subscription has ended',
-      paragraphs: [`Your ${planName(n.plan)} plan has ended and your account is on Free now. ${KEPT} Nothing is deleted because a plan ended; new work follows the Free plan's limits.`],
+      paragraphs: [`Your ${planName(n.plan)} plan has ended and your account is read-only now: you can sign in, watch and download everything. Recording, going live, exports, publishing and AI work wait until you choose a plan. ${KEPT} Files are kept for at least 90 days.`],
       button: { label: 'Choose a plan', href: l.plan }, links: [{ label: 'Download all my content', href: l.download }],
     };
     case 'downgraded': return {
-      subject: 'Your account moved to Free',
-      paragraphs: [`The payment for your ${planName(n.plan)} plan is still outstanding, so your account is on Free for now. Update your card and the plan comes back at once.`, `${KEPT} Nothing is deleted.`],
+      subject: 'Your account is read-only for now',
+      paragraphs: [`The payment for your ${planName(n.plan)} plan is still outstanding, so your account is read-only for now: you can watch and download everything. Update your card and the plan comes back at once.`, `${KEPT} Nothing is deleted.`],
       button: { label: 'Update payment method', href: l.plan }, links: [{ label: 'Download all my content', href: l.download }],
     };
     default: return null;

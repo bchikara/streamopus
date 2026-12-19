@@ -1,3 +1,4 @@
+import { requireActive } from '../services/billing/entitlements';
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
@@ -22,12 +23,12 @@ const router = Router();
 router.get('/', protect, listClips);
 
 // POST /api/clips/detect — (re)run detection for a recording
-router.post('/detect', protect, heavyWorkLimiter, detectClipsForRecording);
+router.post('/detect', protect, requireActive('ai'), heavyWorkLimiter, detectClipsForRecording);
 
 // Directed clipping: a prompt, a length range and a count, or a transcript selection (controllers/clipDirectController.ts)
 router.get('/direct/options', protect, getDirectOptions);
-router.post('/direct', protect, heavyWorkLimiter, postDirect);
-router.post('/selection', protect, heavyWorkLimiter, postSelection);
+router.post('/direct', protect, requireActive('ai'), heavyWorkLimiter, postDirect);
+router.post('/selection', protect, requireActive('ai'), heavyWorkLimiter, postSelection);
 
 // PATCH /api/clips/:id — rename, or keep vs. discard
 router.patch('/:id', protect, updateClip);
@@ -44,13 +45,13 @@ router.delete('/presets/:presetId', protect, deleteClipPreset);
 router.get('/moments', protect, getMoments);
 
 // POST /api/clips/moments/score — the AI moment pass for a take (503 ai-unavailable while AI writing is off)
-router.post('/moments/score', protect, heavyWorkLimiter, scoreMoments);
+router.post('/moments/score', protect, requireActive('ai'), heavyWorkLimiter, scoreMoments);
 
 // GET /api/clips/audiogram/options?recordingId= — the look a new audiogram starts with
 router.get('/audiogram/options', protect, getAudiogramOptions);
 
 // POST /api/clips/audiogram — an audiogram from a clip or a part of a take (render: true makes it now)
-router.post('/audiogram', protect, heavyWorkLimiter, createAudiogram);
+router.post('/audiogram', protect, requireActive('export'), heavyWorkLimiter, createAudiogram);
 
 // PATCH /api/clips/:id/audiogram — an audiogram's shapes, background, waveform, title and speaker
 router.patch('/:id/audiogram', protect, updateAudiogram);
@@ -68,16 +69,16 @@ router.patch('/:id/adjust', protect, adjustClip);
 router.delete('/:id/adjust', protect, resetClipAdjust);
 
 // POST /api/clips/:id/auto-frame — where Auto-frame faces puts the crop (finds the faces once, kept on the clip)
-router.post('/:id/auto-frame', protect, heavyWorkLimiter, getClipAutoFrame);
+router.post('/:id/auto-frame', protect, requireActive('ai'), heavyWorkLimiter, getClipAutoFrame);
 
 // PATCH /api/clips/:id/formats — the platforms it will be posted to, and their shapes
 router.patch('/:id/formats', protect, setClipFormats);
 
 // POST /api/clips/:id/fit — Trim to fit the tightest chosen platform
-router.post('/:id/fit', protect, fitClipToFormats);
+router.post('/:id/fit', protect, requireActive('export'), fitClipToFormats);
 
 // POST /api/clips/:id/render — cut the kept clip in every shape its platforms need
-router.post('/:id/render', protect, heavyWorkLimiter, renderClipById);
+router.post('/:id/render', protect, requireActive('export'), heavyWorkLimiter, renderClipById);
 
 // GET /api/clips/:id/download?aspect=1:1 — short-lived signed URL for a rendered clip (the main file without aspect)
 router.get('/:id/download', protect, getClipDownloadUrl);

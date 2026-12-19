@@ -8,6 +8,7 @@ import { countdownSeconds, liveCountdown, pauseVerdict } from '../../utils/takeP
 import { consentGate } from './recordingHandlers';
 import { controlsRecording, socketUserId } from './access';
 import { HOST_ONLY_MESSAGE } from '../../utils/recordingPolicy';
+import { blockedPayload, refuseForSession } from '../../services/billing/sessionGate';
 
 /**
  * The countdown before a take and pausing a take (utils/takePauses.ts).
@@ -38,7 +39,9 @@ function registerCountdown(io: Server, socket: Socket): void {
         socket.emit('recording-countdown', { sessionId, ...running, serverNow: now });
         return;
       }
-      // Same gate as start-recording, before anyone sees 3-2-1 for a take that cannot start.
+      // Same gates as start-recording, before anyone sees 3-2-1 for a take that cannot start.
+      const locked = await refuseForSession(session, 'record');
+      if (locked) return void socket.emit('recording-blocked', blockedPayload(sessionId, locked));
       const gate = await consentGate(session, sessionId);
       if (gate.ids.length) {
         socket.emit('recording-blocked', { sessionId, waitingFor: gate.ids, message: waitingMessage(gate.names) });

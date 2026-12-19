@@ -21,6 +21,7 @@ import { newTakeId, stampTakeStart } from '../../services/takeSelection';
 import { unsignedOnStage } from '../../services/guestBooking/takeWarning';
 import { announceRecording } from '../../services/recordingAnnounce';
 import { socketUserId } from './access';
+import { blockedPayload, refuseForSession } from '../../services/billing/sessionGate';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -87,6 +88,13 @@ async function sessionThatMayRecord(io: Server, socket: Socket, sessionId: strin
   const session = await Session.findById(sessionId);
   // A meeting is never recorded: transcript only.
   if (!session || session.kind === 'meeting') return void answer({ ok: false }), null;
+  // The show's payer, never the person pressing Record: a read-only account (trial ended) records nothing new.
+  const locked = session.recordingActive ? null : await refuseForSession(session, 'record');
+  if (locked) {
+    answer({ ok: false, message: locked.message });
+    socket.emit('recording-blocked', blockedPayload(sessionId, locked));
+    return null;
+  }
   if (session.recordingActive) {
     // Already running: the caller gets the running take's id, so its recorder joins that take.
     answer({ ok: true, recordingId: session.activeRecordingId, recordingStartTime: session.recordingStartTime?.getTime(), serverNow: Date.now() });

@@ -7,6 +7,7 @@ import { resolveLabels } from './clipFollowPlan';
 import { brandedPreset, buildAss, captionPreset, clipCaptionCues, type CaptionWordIn } from '../utils/clipCaptions';
 import { ASPECTS, safeZoneFor, type AspectId, type Target } from '../utils/platformFormats';
 import type { EffectiveClip } from './clipAdjustService';
+import { badgeAss } from '../utils/clipBadge';
 
 /**
  * The words and the ASS file behind a clip's animated captions. Words are the
@@ -39,5 +40,14 @@ export function writeCaptionFile(words: ReadonlyArray<CaptionWordIn>, cut: Effec
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `captions_${uuidv4()}_${aspect.replace(':', 'x')}.ass`);
   fs.writeFileSync(file, ass, 'utf8');
+  return file;
+}
+
+/** Writes the trial's "Made with Cue" label (utils/clipBadge.ts) for one shape next to the captions, so both burn in one pass. */
+export function writeBadgeFile(aspect: AspectId, lengthSec: number): string {
+  const dir = path.join(os.tmpdir(), 'cue-clips');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `badge_${uuidv4()}_${aspect.replace(':', 'x')}.ass`);
+  fs.writeFileSync(file, badgeAss(ASPECTS[aspect], lengthSec), 'utf8');
   return file;
 }

@@ -1,3 +1,5 @@
+import { requireActive } from '../services/billing/entitlements';
+import { requireActiveSession } from '../services/billing/sessionGate';
 import express from 'express';
 import { listPresence } from '../controllers/presenceController';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
@@ -47,14 +49,14 @@ router.post('/join/:token/enter', sessionEntryIpLimiter, sessionEntryLimiter, op
 // Who is in the caller's sessions right now (live sockets only). Before '/:id'.
 router.get('/presence', protect, listPresence);
 
-router.post('/', protect, fullAccountOnly, createSession);
+router.post('/', protect, fullAccountOnly, requireActive('schedule'), createSession);
 router.get('/', protect, getSessions);
 router.get('/:id', protect, getSession);
 router.put('/:id', protect, updateSession);
 router.delete('/:id', protect, deleteSession);
 router.get('/:id/invite-links', protect, getInviteLinks);
-router.post('/:id/invite-links/reset', protect, resetInviteLink);
-router.post('/:id/invites', protect, inviteLimiter, sendInvites);
+router.post('/:id/invite-links/reset', protect, requireActiveSession('invite'), resetInviteLink);
+router.post('/:id/invites', protect, requireActiveSession('invite'), inviteLimiter, sendInvites);
 router.delete('/:id/invites/:email', protect, inviteLimiter, removeInvite);
 router.post('/:id/check', protect, reportCheck);
 // The recap after the show (host and producers): length, people, uploads, clips, stream, next date.

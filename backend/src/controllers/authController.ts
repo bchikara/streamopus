@@ -11,6 +11,7 @@ import { findAccountByEmail, burnPasswordCompare } from '../services/accountLook
 import { safeReturnPath } from '../utils/returnPath';
 import { SUSPENDED_SIGNIN } from '../utils/trustRules';
 import { SIGNIN_FAILED, SIGNUP_SENT, VERIFY_TTL_MS, canonicalEmail, isReservedEmail, signupAction } from '../utils/authRules';
+import { trialEndFrom } from '../utils/billing/entitlement';
 
 const publicUser = (user: IUser) => ({
   id: user._id, name: user.name, email: user.email, picture: user.picture,
@@ -69,6 +70,8 @@ export const signup = async (req: Request, res: Response) => {
     const user = await User.create({
       name, email: address, password, provider: 'local',
       emailVerified: false, useCase, teamSize,
+      // No free plan: every account starts the 14-day trial (utils/billing/entitlement.ts).
+      trialEndsAt: trialEndFrom(new Date()),
       onboarding: { startedAt: new Date() },
     });
     const how = signupVia(await attributeSignup(req, res, user), (req.body as { from?: unknown }).from);

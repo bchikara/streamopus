@@ -43,6 +43,8 @@ export interface IUser extends Document {
   notificationPrefs?: { email: string[]; emailOff?: string[]; lifecycleOff?: string[] };
   /** Last day Cue saw the account signed in (services/lifecycle/activity.ts, at most twice a day); win-back email reads it. */
   lastActiveAt?: Date;
+  /** End of the 14-day trial (utils/billing/entitlement.ts). Set at sign-up; older accounts get it on their first sign-in after the release (services/lifecycle/activity.ts). */
+  trialEndsAt?: Date;
   /** Meeting memory turned off (services/meetingMemory.ts): no new meetings are remembered. Unset = on. */
   meetingMemoryOff?: boolean;
   useCase?: string;
@@ -218,6 +220,7 @@ const userSchema = new Schema<IUser>(
     },
     analyticsOptOut: { type: Boolean, default: undefined },
     lastActiveAt: { type: Date },
+    trialEndsAt: { type: Date },
     // Social Media Links
     website: {
       type: String,
@@ -299,6 +302,8 @@ userSchema.index({ 'billing.status': 1, 'billing.pastDueSince': 1 }, { sparse: t
 userSchema.index({ 'suspension.at': 1 }, { partialFilterExpression: { 'suspension.at': { $type: 'date' } } });
 userSchema.index({ 'billing.status': 1, 'billing.currentPeriodEnd': 1 }, { sparse: true });
 userSchema.index({ lastActiveAt: 1 }, { sparse: true });
+// The trial emails and the read-only cleanup read accounts by trial end (services/billing/trialPass.ts).
+userSchema.index({ trialEndsAt: 1 }, { sparse: true });
 
 const User = mongoose.model<IUser>('User', userSchema);
 
