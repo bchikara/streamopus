@@ -21,12 +21,17 @@ Required = cannot be turned off (account security, something the person just ask
 | `billing_changed` | Plan changed | `services/billing/webhookStore.ts` | the account |
 | `billing_payment_failed` | Payment failed; says when the grace period ends | `services/billing/webhookStore.ts` | the account |
 | `billing_recovered` | Payment went through after a failure | `services/billing/webhookStore.ts` | the account |
-| `billing_canceled` | Subscription ended; says nothing is deleted and offers the download | `services/billing/webhookStore.ts` | the account |
-| `billing_downgraded` | Moved to Free after the grace period; says nothing is deleted and offers the download | `services/billing/webhookStore.ts` | the account |
+| `billing_canceled` | Subscription ended: the account is read-only (watch and download), files kept at least 90 days; offers the download | `services/billing/webhookStore.ts` | the account |
+| `billing_downgraded` | Read-only after the grace period of a failed payment; says nothing is deleted and offers the download | `services/billing/webhookStore.ts` | the account |
 | `billing_cancel_scheduled` | Cancelled at the end of the period (Settings > Plan & billing, or Stripe's portal): end date, "you will not be charged again", content kept, Download all my content, one-click Reactivate | `services/billing/billingAccount.ts setCancel` (at once) or the webhook, whichever is first; never both | the account |
 | `billing_reactivated` | A scheduled cancel was undone | same | the account |
 | `billing_renewal_reminder` | Before every renewal: 7 days ahead for yearly plans, 3 for monthly; the amount (Stripe's invoice preview, else the list price "plus any tax"), the date, Manage billing and Cancel the plan links. Not sent when the plan is set to end | `services/billing/renewalReminders.ts` (hourly, `queues/lifecycleQueue.ts`; once per period end) | the account |
 | `billing_trial_ending` | 3 days before a free trial turns into a charge (only when `STRIPE_TRIAL_DAYS` > 0) | same | the account |
+| `trial_started` | The 14-day trial started (no card): what is included, the trial caps, the end date | `services/billing/trialPass.ts` (hourly, in the lifecycle tick; once per trial) | the account |
+| `trial_three_days` | 3 days left in the trial; what read-only means | same | the account |
+| `trial_ends_tomorrow` | The trial ends tomorrow; the cheapest plan price from config/plans.ts | same | the account |
+| `trial_ended` | Trial ended: read-only (sign in, watch, download), files kept at least 90 days, Choose a plan, Download all my content | same | the account |
+| `readonly_cleanup_warning` | 7 days before a read-only account's recordings move to the Trash (90 days read-only; only with `READONLY_CLEANUP`) | same; the move waits 7 days after this email | the account |
 | `content_export_ready` | "Download all my content" finished (once per export; the button opens Settings, no download link in the email) | `services/contentExport/notify.ts` | the person who asked |
 | `sign_in_method_removed` | Google/GitHub unlinked in Settings > Account | `services/authEmails.ts` (identity unlink) | the account |
 | `password_added` | A password added to an account that only signed in with Google/GitHub | `services/authEmails.ts` (add password) | the account |

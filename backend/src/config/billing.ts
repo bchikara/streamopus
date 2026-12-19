@@ -9,7 +9,7 @@ import { comingSoon } from '../utils/comingSoon';
  * any shape without the environment.
  */
 
-export type PaidPlanId = Exclude<PlanId, 'free'>;
+export type PaidPlanId = Exclude<PlanId, 'free' | 'trial'>;
 export type BillingInterval = 'month' | 'year';
 
 export const PAID_PLANS: readonly PaidPlanId[] = ['creator', 'pro', 'business'];

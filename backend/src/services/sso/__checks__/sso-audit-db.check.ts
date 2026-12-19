@@ -114,7 +114,7 @@ async function audit(w: World): Promise<void> {
   const line = entries.find((e) => e.action === 'member.role_changed');
   check(log.status === 200 && Boolean(line), 'audit: an admin sees the role change', log.body);
   check(line?.from?.country === 'DE' && line?.from?.device === 'Chrome on macOS', 'audit: from where (country, device)', line);
-  check(log.body.days === 7, 'audit: the plan window (Free 7 days) is said', log.body.days);
+  check(log.body.days === 14, 'audit: the plan window (trial owner: 14 days) is said', log.body.days);
   check((await b.call('GET', `/api/workspaces/${w.ws}/audit`, { token: w.editorToken })).status === 403, 'audit: a viewer/editor cannot read it');
   const outsider = tokenOf(await signIn(new Browser(), 'admin@acme.io'));
   check(Boolean(outsider), 'audit: second sign-in works');
@@ -123,7 +123,7 @@ async function audit(w: World): Promise<void> {
   const act = await b.call('GET', `/api/workspaces/${w.ws}/activity`, { token: w.ownerToken });
   check(!((act.body.entries ?? []) as Array<{ action: string }>).some((e) => e.action === 'account.signed_in'), 'audit: members\' Activity leaves sign-ins out');
   const { Activity } = await import('../../../models/Activity');
-  const old = new Date(Date.now() - 9 * 86_400_000);
+  const old = new Date(Date.now() - 16 * 86_400_000);
   await Activity.collection.insertOne({ workspaceId: w.ws, actorId: w.owner, action: 'show.created', target: { kind: 'show', id: 'old', name: 'Old show' }, count: 1, at: old, lastAt: old });
   const win = await b.call('GET', `/api/workspaces/${w.ws}/audit?type=show`, { token: w.ownerToken });
   check(!((win.body.entries ?? []) as Array<{ target: { name: string } }>).some((e) => e.target.name === 'Old show'), 'audit: older than the plan window is hidden');

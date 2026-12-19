@@ -78,6 +78,8 @@ export interface AiEnv {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
+  /** After a trial or plan ends unpaid and the account has been read-only TRIAL.keepDays (90), move its recordings to the Trash (warned 7 days before). Off until the owner turns it on. */
+  READONLY_CLEANUP: boolean;
   /** TEST ONLY: billing runs against the in-process fake Stripe (services/billing/stub/) with stub keys and prices. Never honoured in production. */
   BILLING_STUB: boolean;
   /** Cue's share of each tip, 0-50 (services/money/). OWNER DECISION (OWNER_ACTIONS 3.25): a placeholder until the owner sets it. */
@@ -142,6 +144,7 @@ export const aiEnv: AiEnv = {
   STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
   BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
   BILLING_STUB: !IS_PROD && bool('BILLING_STUB', false),
+  READONLY_CLEANUP: bool('READONLY_CLEANUP', false),
   TIP_FEE_PERCENT: Math.min(50, Math.max(0, num('TIP_FEE_PERCENT', 5))),
   MEMBER_FEE_PERCENT: Math.min(50, Math.max(0, num('MEMBER_FEE_PERCENT', 5))),
   PAYMENTS_STUB: !IS_PROD && bool('PAYMENTS_STUB', false),

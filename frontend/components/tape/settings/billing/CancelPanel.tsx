@@ -41,7 +41,7 @@ function Confirm({ planName, ends, busy, onConfirm, onKeep }: { planName: string
       <h3 id="cancel-title" ref={first} tabIndex={-1} className="text-[16px] font-semibold outline-none">Cancel your {planName} plan?</h3>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] text-[#4A4E55]">
         <li>It keeps working until {ends}. You will not be charged again.</li>
-        <li>Then your account moves to Free. Everything you made stays, and you can <Link href={DOWNLOAD} className="font-medium text-black underline underline-offset-2">download all of it</Link> at any time.</li>
+        <li>Then your account becomes read-only: no new recording, going live, exports or publishing until you choose a plan again. Everything you made stays, and you can <Link href={DOWNLOAD} className="font-medium text-black underline underline-offset-2">download all of it</Link> at any time.</li>
         <li>You can reactivate with one click until {ends}.</li>
       </ul>
       <label className="mt-4 block text-[14px] font-medium" htmlFor="cancel-why">Why are you leaving? <span className="font-normal text-[#6B6F76]">(optional)</span></label>

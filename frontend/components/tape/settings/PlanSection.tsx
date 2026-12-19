@@ -6,7 +6,8 @@ import { useApiData } from '@/lib/net/useApiData';
 import { comingSoonLine } from '@/lib/availability';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
-import { BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
+import { keptLine, planStatusLine, STILL_WORKS, type Access } from '@/lib/billing/accessView';
 import { Group, Row } from './parts';
 import { PlanCards } from './billing/PlanCards';
 import { CancelButton, CancelPanel } from './billing/CancelPanel';
@@ -24,6 +25,11 @@ import { TalkToPerson } from '@/components/support';
  * plan arrives. Payments not set up: one line, buttons greyed, plan kept.
  * Cancel lives on the plan card itself, as easy to find as Upgrade
  * (billing/CancelPanel.tsx: Netflix/Spotify one-step cancel, Reactivate).
+ *
+ * Trial and read-only (owner, 2026-12-19; Loom's and Descript's billing
+ * pages): the trial shows its days left, its end date and the trial's hours
+ * used; read-only says what still works first, how long files are kept, and
+ * offers Choose a plan, calmly (never red: nothing is lost).
  */
 
 const hours = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, '')} h`);
@@ -47,14 +53,21 @@ function Meter({ label, used, limit, show, hint }: { label: string; used: number
   );
 }
 
-function UsageGroup({ u }: { u: UsageReport }) {
+function usageTitle(u: UsageReport, access?: Access): string {
+  if (access?.state === 'trial') return 'Used in your trial';
+  if (access?.state === 'read-only') return 'Storage';
   const [y, m] = u.period.split('-').map(Number);
   // Months are counted in UTC, so the reset date is shown in UTC too.
   const resets = new Date(Date.UTC(y, m, 1)).toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  return `Usage this month (resets on ${resets})`;
+}
+
+function UsageGroup({ u, access }: { u: UsageReport; access?: Access }) {
+  const hoursShown = access?.state !== 'read-only';
   return (
-    <Group title={`Usage this month (resets on ${resets})`}>
-      <Meter label="AI hours" used={u.ai.usedSeconds} limit={u.ai.limitSeconds} show={hours} hint="Recording time that went through transcripts, moments and clips." />
-      <Meter label="Streaming" used={u.stream.usedSeconds} limit={u.stream.limitSeconds} show={hours} hint="Time streamed live to YouTube, Twitch and other platforms." />
+    <Group title={usageTitle(u, access)}>
+      {hoursShown && <Meter label="Recording hours" used={u.ai.usedSeconds} limit={u.ai.limitSeconds} show={hours} hint="Time Cue records and processes into transcripts, moments and clips." />}
+      {hoursShown && <Meter label="Live hours" used={u.stream.usedSeconds} limit={u.stream.limitSeconds} show={hours} hint="Time streamed live to YouTube, Twitch and other platforms, or to a webinar audience." />}
       <Meter label="Storage" used={u.storage.usedBytes} limit={u.storage.limitBytes} show={gb} hint="Every recording, upload and clip you keep. Items in the Trash count until they are deleted forever (after 30 days, or sooner from the Library Trash)." />
     </Group>
   );
@@ -62,23 +75,54 @@ function UsageGroup({ u }: { u: UsageReport }) {
 
 interface CurrentProps { data: BillingData; busy: string | null; onPortal: () => void; startCancel: boolean; onChanged: (b: BillingSummary) => void }
 
+function planTitle(name: string, access?: Access): string {
+  if (access?.state === 'trial') return 'Free trial';
+  if (access?.state === 'read-only') return 'Read-only';
+  return `${name} plan`;
+}
+
+function priceText(price: number, yearlyMonthly: number | undefined, interval: string | undefined, access?: Access): string {
+  if (access?.state === 'trial') return 'No card needed';
+  if (access?.state === 'read-only') return 'No plan';
+  if (!price) return '';
+  return interval === 'year' && yearlyMonthly ? `$${yearlyMonthly} a month, billed yearly` : `$${price} a month`;
+}
+
+/** Read-only: what still works first, how long files are kept, then the way back (Descript's lapsed-plan page). */
+function ReadOnlyNote({ access }: { access: Access }) {
+  const kept = keptLine(access);
+  return (
+    <div className="px-5 pb-4" data-testid="plan-read-only">
+      <div className="rounded-[14px] bg-[#F6F7F8] p-4 text-[14px]">
+        <p className="font-semibold">Still works without a plan</p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[#4A4E55]">{STILL_WORKS.map((x) => <li key={x}>{x}</li>)}</ul>
+        {kept && <p className="mt-2 text-[#4A4E55]">{kept}</p>}
+        <a href="#plans" className={`mt-3 ${BTN_PRIMARY_SM}`}>Choose a plan</a>
+      </div>
+    </div>
+  );
+}
+
 function CurrentPlan({ data, busy, onPortal, startCancel, onChanged }: CurrentProps) {
   const { billing, plans } = data;
   const [confirming, setConfirming] = useState(false);
   const plan = plans.find((p) => p.id === billing.effectivePlan) ?? data.usage.plan;
   const sub = billing.subscription;
+  const access = billing.access;
   const line = statusLine(billing);
+  const accessLine = access ? planStatusLine(access, new Date()) : null;
   const live = sub?.status === 'active' || sub?.status === 'trialing' || sub?.status === 'past_due';
-  const price = plan.price ? `$${plan.price} a month${sub?.interval === 'year' ? ', billed yearly' : ''}` : 'Free';
+  const price = priceText(plan.price, plan.yearlyMonthly, sub?.interval, access);
   return (
     <Group>
-      <Row title={`${plan.name} plan`} hint={line?.text ?? 'A recording in progress is never stopped by a limit.'}>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="text-[15px] font-semibold">{price}</span>
+      <Row title={planTitle(plan.name, access)} hint={accessLine ?? line?.text ?? 'A recording in progress is never stopped by a limit.'}>
+        <div className="flex flex-wrap items-center justify-end gap-3" data-testid="plan-state" data-state={access?.state ?? 'paid'}>
+          {price && <span className="text-[15px] font-semibold">{price}</span>}
           {billing.configured && live && !sub?.cancelAtPeriodEnd && !confirming && <CancelButton onClick={() => setConfirming(true)} disabled={busy !== null} />}
         </div>
       </Row>
       {line?.urgent && <p role="status" className="px-5 pb-3 text-[14px] font-medium text-[#C42A14]">Payment needed</p>}
+      {access?.state === 'read-only' && <ReadOnlyNote access={access} />}
       <CancelPanel billing={billing} planName={plan.name} startOpen={startCancel} onChanged={onChanged} open={confirming} setOpen={setConfirming} />
       {billing.canManage && (
         <Row title="Billing" hint="Change your card, update billing details or download invoices. Opens Stripe, our payment provider.">
@@ -130,13 +174,14 @@ export function PlanSection() {
   const arrived = billing.subscription?.status === 'active' || billing.subscription?.status === 'trialing';
   return (
     <div className="space-y-8">
-      {!billing.configured && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{comingSoonLine('Paid plans', 'You stay on your current plan.', true)}</p>}
+      {!billing.configured && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{comingSoonLine('Paid plans', billing.access?.state === 'paid' ? 'You stay on your current plan.' : 'Your trial and your files are not affected.', true)}</p>}
       {returned === 'done' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{arrived ? 'Payment received. Your plan is on.' : 'Payment received. Your plan updates here in a moment.'}</p>}
       {returned === 'cancelled' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">Checkout closed. Nothing was charged.</p>}
       {note && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{note}</p>}
       <CurrentPlan data={data} busy={busy} onPortal={() => void portal()} startCancel={params.get('do') === 'cancel'} onChanged={(b) => q.setData({ ...data, billing: b })} />
-      <UsageGroup u={data.usage} />
-      <Group title="Plans">
+      <UsageGroup u={data.usage} access={billing.access} />
+      <div id="plans" className="scroll-mt-24" />
+      <Group title={billing.access?.state === 'paid' ? 'Plans' : 'Choose a plan'}>
         <PlanCards plans={data.plans} billing={billing} busy={busy} onChoose={(p, i) => void choose(p, i)} />
         <p className="px-5 pb-4 text-[13px] text-[#6B6F76]">Prices in US dollars; tax is added at checkout where it applies. Questions about plans? <TalkToPerson />.</p>
       </Group>

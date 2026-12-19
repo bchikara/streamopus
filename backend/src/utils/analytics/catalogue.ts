@@ -22,7 +22,7 @@ export interface EventSpec {
   about: string;
 }
 
-export const PLAN_IDS = ['free', 'creator', 'pro', 'business'] as const;
+export const PLAN_IDS = ['free', 'trial', 'creator', 'pro', 'business'] as const;
 export const INVITE_ROLES = ['guest', 'producer'] as const;
 
 export const EVENTS = {

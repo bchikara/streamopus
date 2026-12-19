@@ -5,8 +5,8 @@ import { signIn } from './support/helpers';
  * Billing (Settings > Plan & billing; backend controllers/billingController.ts).
  *
  * 1. Not set up (the default without Stripe keys): the page says "Paid plans are
- *    coming soon to Cue", shows the current plan, usage and plan
- *    cards with their buttons greyed out, and the API refuses checkout and the
+ *    coming soon to Cue", shows the current plan (the trial for a new account), usage and
+ *    the three paid plan cards (no free card) with their buttons greyed out, and the API refuses checkout and the
  *    portal with 503 and `notSetUp`. Runs against any local stack.
  * 2. Checkout redirect: only when the backend runs with Stripe TEST keys and
  *    prices, and the test is told so with STRIPE_TEST=1. Upgrade opens
@@ -32,14 +32,18 @@ test('billing: not set up keeps everyone on their plan and says so', async ({ pa
 
   await page.goto('/dashboard/settings?s=plan');
   await expect(page.getByRole('heading', { name: 'Plan & billing' })).toBeVisible();
-  await expect(page.getByText('Paid plans are coming soon to Cue. You stay on your current plan.')).toBeVisible();
-  await expect(page.getByRole('meter', { name: 'AI hours' })).toBeVisible();
+  await expect(page.getByText(/^Paid plans are coming soon to Cue\./)).toBeVisible();
+  const state = await page.getByTestId('plan-state').getAttribute('data-state');
+  if (state !== 'read-only') await expect(page.getByRole('meter', { name: 'Recording hours' })).toBeVisible();
+  await expect(page.getByTestId('plan-cards').locator('[data-plan]')).toHaveCount(3);
+  await expect(page.getByTestId('plan-cards').locator('[data-plan="free"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Manage billing' })).toHaveCount(0);
-  for (const name of ['Upgrade', 'Choose', 'Switch']) {
+  for (const name of [/^Upgrade$/, /^Choose /, /^Switch$/]) {
     for (const b of await page.getByRole('button', { name }).all()) await expect(b).toBeDisabled();
   }
   await page.getByRole('radio', { name: /Yearly/ }).click();
-  await expect(page.getByText('Yearly price shown at checkout').first()).toBeVisible();
+  // The yearly price per month comes from plans.ts (yearlyMonthly), next to the monthly price.
+  await expect(page.getByText('/ month, billed yearly').first()).toBeVisible();
 
   const checkout = await api(page, 'POST', '/api/billing/checkout', { plan: 'pro', interval: 'month' });
   expect(checkout.status).toBe(503);
@@ -59,7 +63,7 @@ test('billing: Upgrade opens Stripe Checkout (Stripe test keys only)', async ({ 
 
   await page.goto('/dashboard/settings?s=plan');
   await page.getByRole('radio', { name: 'Monthly' }).click();
-  const button = page.getByRole('button', { name: /^(Upgrade|Choose)$/ }).first();
+  const button = page.getByRole('button', { name: /^(Upgrade|Choose .+)$/ }).first();
   await expect(button).toBeEnabled();
   await Promise.all([page.waitForURL(/checkout\.stripe\.com/, { timeout: 30_000 }), button.click()]);
   expect(new URL(page.url()).hostname).toBe('checkout.stripe.com');

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cardOf, storageText } from '../pricingView.ts';
+import { cardOf, storageText, trialSummary } from '../pricingView.ts';
 import { stripTypeScriptTypes } from 'node:module';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -15,32 +15,56 @@ const { PLANS } = await import(`data:text/javascript,${encodeURIComponent(stripT
 let passed = 0;
 const t = (name, fn) => { try { fn(); passed++; } catch (e) { console.error(`FAIL ${name}`); throw e; } };
 
-t('every plan in plans.ts makes a card with its own numbers', () => {
-  for (const p of Object.values(PLANS)) {
-    const c = cardOf(p, 0, false);
+const PAID = ['creator', 'pro', 'business'];
+const out = { trialDays: 14, yearly: false, signedIn: false };
+
+t('every paid plan in plans.ts makes a card with its own numbers', () => {
+  for (const id of PAID) {
+    const p = PLANS[id];
+    const c = cardOf(p, out);
     assert.equal(c.price, `$${p.price}`);
     const text = c.features.join(' | ');
-    assert.ok(text.includes(`${p.aiHours} AI hour`), `${p.id} AI hours`);
-    assert.ok(text.includes(`${p.streamHours} streaming hour`), `${p.id} streaming`);
+    assert.ok(text.includes(`${p.streamHours} live hour`), `${p.id} live hours`);
+    assert.ok(text.includes(`${p.aiHours} recording hour`), `${p.id} recording hours`);
     assert.ok(text.includes(`${storageText(p.storageGb)} storage`), `${p.id} storage`);
     assert.ok(text.includes(`at ${p.maxFps} fps`), `${p.id} fps`);
+    assert.ok(text.includes('No Made with Cue mark'), `${p.id}: paying removes the mark`);
+    assert.equal(text.includes('Autopilot'), p.autopilot, `${p.id} autopilot`);
+    assert.equal(text.includes('Webinars'), p.webinars, `${p.id} webinars`);
+    assert.equal(text.includes('Large meetings'), p.largeMeetings, `${p.id} large meetings`);
+    assert.ok(!/AI hour|streaming hour/.test(text), 'the old labels are gone');
   }
 });
 
-t('a trial is promised only when the server has one', () => {
-  assert.equal(cardOf(PLANS.pro, 0, false).cta, 'Choose Pro');
-  assert.equal(cardOf(PLANS.pro, 14, false).cta, 'Start 14-day trial');
-  assert.equal(cardOf(PLANS.free, 14, false).cta, 'Start free');
+t('yearly shows the per-month yearly price from plans.ts', () => {
+  for (const id of PAID) {
+    const p = PLANS[id];
+    const c = cardOf(p, { ...out, yearly: true });
+    assert.equal(c.price, `$${p.yearlyMonthly}`);
+    assert.ok(c.note.includes(`$${p.price} billed monthly`));
+  }
 });
 
-t('no invented yearly discount', () => {
-  assert.ok(!/months free/i.test(cardOf(PLANS.creator, 0, true).note));
+t('a signed-out visitor starts the trial; in the app the button chooses the plan', () => {
+  assert.equal(cardOf(PLANS.pro, out).cta, 'Start 14-day free trial');
+  assert.equal(cardOf(PLANS.pro, { ...out, trialDays: 0 }).cta, 'Choose Pro');
+  const inApp = cardOf(PLANS.pro, { ...out, signedIn: true });
+  assert.equal(inApp.cta, 'Choose Pro');
+  assert.equal(inApp.href, '/dashboard/settings?s=plan');
+});
+
+t('the trial sentence comes from the trial plan', () => {
+  const s = trialSummary(PLANS.trial, 14);
+  assert.ok(s.startsWith('14 days of everything, no card needed'));
+  assert.ok(s.includes(`${PLANS.trial.streamHours} live hours`) && s.includes(`${PLANS.trial.aiHours} recording hours`));
+  assert.equal(trialSummary(PLANS.trial, 0), null);
+  assert.equal(trialSummary(null, 14), null);
 });
 
 t('the pricing page has no hard-coded prices and no claims for features that are not built', () => {
   const page = fs.readFileSync(path.join(here, '../../../components/tape/PricingPage.tsx'), 'utf8');
   assert.ok(!/\$\d/.test(page.replace(/\$\{[^}]*\}/g, '')), 'no dollar amounts written into the page');
-  for (const claim of [/real-time translation/i, /watermark/i, /2 months free/i, /30-day refund/i, /14-day/i, /Enterprise/]) assert.ok(!claim.test(page), `claim removed: ${claim}`);
+  for (const claim of [/real-time translation/i, /watermark/i, /2 months free/i, /30-day refund/i, /14-day/i, /\b14 days\b/, /Enterprise/, /free plan/i, /Start free\b(?! trial)/, /on Free\b/, /Free forever/i]) assert.ok(!claim.test(page), `claim removed: ${claim}`);
   const meta = fs.readFileSync(path.join(here, '../../../app/pricing/page.tsx'), 'utf8');
   assert.ok(!/\$\d/.test(meta), 'no prices in the page description');
 });

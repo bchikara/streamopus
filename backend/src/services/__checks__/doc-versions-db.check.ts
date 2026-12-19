@@ -134,6 +134,8 @@ async function main(): Promise<void> {
   const leftHome = await webinarKitHome({ userId: outsider, projectId: show }, String(outsider));
   t('a host no longer in it falls back to their own kits', !leftHome.workspaceId && String(leftHome.userId) === String(outsider));
 
+  // The owner has no plan: a trial that ended (read-only), the lowest limits (no free plan since 2026-12-19).
+  await mongoose.connection.collection('users').updateOne({ _id: owner }, { $set: { trialEndsAt: new Date(0) } }, { upsert: true });
   // Retention: automatic versions past the plan's days go (owner on Free: 7 days); named stay.
   await DocVersion.collection.updateMany({ docId: setup._id, note: { $ne: 'restored' } }, { $set: { createdAt: new Date(Date.now() - 30 * 86_400_000) } });
   await keepDocVersion(setupRef(setup), setupSnapshot(setup), String(owner), { auto: false, name: 'Keep me' });

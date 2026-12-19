@@ -6,6 +6,8 @@ import { PublisherSettings, type IPublisherAccount } from '../../models/Publishe
 import { SocialAccount } from '../../models/SocialAccount';
 import { SocialPost } from '../../models/SocialPost';
 import { workspaceIdOfDoc } from '../activity';
+import { Workspace } from '../../models/Workspace';
+import { autopilotAllowed } from '../billing/entitlements';
 import { accountForPublish } from '../social/accounts';
 import { socialConfig } from '../social/config';
 import { platforms } from '../social/platformRegistry';
@@ -66,6 +68,10 @@ function copyOf(ctx: RunCtx, c: ClipRow): Promise<{ copy: ClipCopy; by: 'ai' | '
 /** Whether autopilot's person may still act for this account (editor, may publish with it). */
 async function autopilotRights(ctx: RunCtx, cfg: IPublisherAccount): Promise<boolean> {
   if (!cfg.setBy) return false;
+  // A plan without autopilot (Creator, or a trial that ended) drafts for a person instead.
+  const ws = await Workspace.findById(ctx.wsId).select('ownerId').lean<{ ownerId?: Id }>();
+  // Fail closed: a workspace without an owner (or gone) never runs autopilot.
+  if (!(await autopilotAllowed(ws?.ownerId ? String(ws.ownerId) : null))) return false;
   return (await mayEdit(ctx.wsId, cfg.setBy)) && Boolean(await accountForPublish(String(cfg.setBy), String(cfg.accountId)));
 }
 

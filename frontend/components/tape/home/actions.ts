@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { defaultSessionFields, useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { logger } from '@/lib/logger';
+import { isPaywallError } from '@/lib/billing/paywall';
 import type { Booking } from './data';
 
 /**
@@ -26,6 +27,8 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
       const s = await createQuickSession();
       router.push(`/studio/${s.id}`);
     } catch (err) {
+      // Read-only after the trial: the upgrade dialog explains (lib/billing/paywall.ts), so no red toast here.
+      if (isPaywallError(err)) { setBusy(null); return; }
       logger.error('Could not start a take', err);
       showToast('error', 'Could not start a take. Check your connection and try again.');
       setBusy(null);
@@ -48,6 +51,7 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
       await navigator.clipboard.writeText(`${window.location.origin}/join/${token}`);
       showToast('success', `Guest link copied ${label}. Paste it anywhere.`);
     } catch (err) {
+      if (isPaywallError(err)) return;
       logger.error('Could not copy invite link', err);
       showToast('error', 'Could not copy the guest link. Try again from the session page.');
     } finally {

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { LlmUsage } from '../../models/LlmUsage';
 import { planFor } from '../usage';
+import { readOnlyMessage } from '../../utils/billing/entitlement';
 import { createLlmClient, type LlmClient } from './client';
 import { fetchTransport } from './transport';
 import { brandVoiceFor } from '../brandKits';
@@ -75,6 +76,7 @@ export async function releaseStalePending(userId: string, now = new Date()): Pro
 export const planCap: CapCheck = async (userId) => {
   if (!env.USAGE_ENFORCE) return null;
   const [plan, spent] = await Promise.all([planFor(userId), aiWritingSpentUsd(userId)]);
+  if (plan.readOnly) return readOnlyMessage('ai', null);
   if (spent < plan.aiWritingUsd) return null;
   return `You have used this month's AI writing on the ${plan.name} plan. It starts again on the 1st.`;
 };

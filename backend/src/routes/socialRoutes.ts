@@ -1,3 +1,5 @@
+import { requireActive, requireFeature } from '../middleware/planGate';
+import { PAYER } from '../services/billing/payers';
 import { Router } from 'express';
 import { env } from '../config/env';
 import { stubAuthorize, stubBroadcasts, stubCaptionList, stubFault } from '../controllers/socialStubController';
@@ -39,7 +41,7 @@ router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, co
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);
 router.get('/accounts/:id/twitch-categories', getTwitchCategories);
-router.post('/live/prepare', heavyWorkLimiter, postLivePrepare);
+router.post('/live/prepare', requireActive('live', PAYER.sessionBody), heavyWorkLimiter, postLivePrepare);
 router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
 router.get('/sources', getSources);
@@ -53,26 +55,26 @@ router.delete('/competitors/:id', deleteCompetitor);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 // Its own, higher limit: scheduling a week of clips in one sitting (middleware/scaleLimits.ts).
-router.post('/posts', fullAccountOnly, postScheduleLimiter, postPosts);
+router.post('/posts', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), postScheduleLimiter, postPosts);
 router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
-router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+router.post('/posts/:id/retry', requireActive('publish', PAYER.postParam), heavyWorkLimiter, postRetry);
 // Drips: a set of clips spread over the posting times, planned first, then scheduled, moved or cancelled as one (social-crosspost-drip).
 router.get('/drips', getDrips);
-router.post('/drips/plan', dripLimiter, postDripPlan);
-router.post('/drips', fullAccountOnly, dripLimiter, postDrip);
+router.post('/drips/plan', requireActive('ai', PAYER.targetWorkspace), dripLimiter, postDripPlan);
+router.post('/drips', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), dripLimiter, postDrip);
 router.patch('/drips/:id', dripLimiter, patchDrip);
 router.delete('/drips/:id', dripLimiter, deleteDrip);
 // The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
 router.get('/publisher', getPublisher);
 router.put('/publisher', putPublisher);
-router.put('/publisher/accounts/:id', putPublisherAccount);
+router.put('/publisher/accounts/:id', requireFeature('autopilot', PAYER.socialAccountParam, (req) => (req.body as { mode?: unknown } | undefined)?.mode === 'auto'), putPublisherAccount);
 router.post('/publisher/pause', postPublisherPause);
-router.post('/publisher/run', fullAccountOnly, heavyWorkLimiter, postPublisherRun);
+router.post('/publisher/run', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), heavyWorkLimiter, postPublisherRun);
 router.get('/publisher/drafts', getPublisherDrafts);
 router.patch('/publisher/drafts/:id', patchPublisherDraft);
-router.post('/publisher/drafts/:id/approve', fullAccountOnly, heavyWorkLimiter, postApproveDraft);
+router.post('/publisher/drafts/:id/approve', fullAccountOnly, requireActive('publish', PAYER.draftParam), heavyWorkLimiter, postApproveDraft);
 router.post('/publisher/drafts/:id/reject', postRejectDraft);
 router.get('/publisher/log', getPublisherLog);
 // Results of published posts (controllers/socialInsightsController.ts).

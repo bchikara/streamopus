@@ -15,6 +15,7 @@ import { track } from '../services/analytics/track';
 import { attributeSignup, signupVia } from '../services/growth/attribution';
 import { comingSoon } from '../utils/comingSoon';
 import { SUSPENDED_SIGNIN } from '../utils/trustRules';
+import { trialEndFrom } from '../utils/billing/entitlement';
 
 interface GithubEmail {
   email: string;
@@ -53,7 +54,7 @@ const madeNow = new WeakSet<IUser>();
 async function createSocialAccount(p: SocialProfile, email: string): Promise<IUser> {
   const user = await User.create({
     name: p.name || (p.provider === 'google' ? 'Google User' : 'GitHub User'), email, picture: p.picture,
-    provider: p.provider, emailVerified: true,
+    provider: p.provider, emailVerified: true, trialEndsAt: trialEndFrom(new Date()),
     identities: [{ provider: p.provider, providerId: p.providerId, email, linkedAt: new Date() }],
     onboarding: { startedAt: new Date() },
   });

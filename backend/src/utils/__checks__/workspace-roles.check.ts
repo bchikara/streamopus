@@ -64,8 +64,8 @@ t('a personal workspace is not transferred', !canTransfer('owner', 'admin', true
 // Seats: teammates besides the owner, waiting invites included.
 t('owner alone uses no seat', seatsUsed(1, 0) === 0);
 t('owner + 1 member + 2 invites = 3 seats', seatsUsed(2, 2) === 3);
-t('free plan: 1 teammate and 1 producer seat', PLANS.free.members === 1 && PLANS.free.producers === 1);
-t('every plan has a seat limit', Object.values(PLANS).every((p) => Number.isInteger(p.members) && p.members >= 1));
+t('read-only: no new teammates, 1 producer seat; the trial 2 teammates', PLANS.free.members === 0 && PLANS.free.producers === 1 && PLANS.trial.members === 2);
+t('every plan that can be used has a seat limit', Object.values(PLANS).every((p) => Number.isInteger(p.members) && (p.readOnly || p.members >= 1)));
 t('seats grow with the plan', PLANS.free.members <= PLANS.creator.members && PLANS.creator.members <= PLANS.pro.members && PLANS.pro.members <= PLANS.business.members);
 const first = seatVerdict({ used: 0, limit: 1, enforced: true }, 'Free');
 t('free: the first teammate fits, and fills the plan', first.ok && first.full);

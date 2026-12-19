@@ -66,6 +66,8 @@ export interface RenderClipParams {
   onProgress?: (fraction: number) => void;
   /** An ASS file (utils/clipCaptions buildAss) burned in after the crop, in the same pass. */
   captionsPath?: string;
+  /** The trial's "Made with Cue" label (utils/clipBadge.ts), an ASS file in the captions' folder, burned last. */
+  badgePath?: string;
   /** Hook, end card, auto-zoom and music (utils/clipExtras.ts); absent: the plain cut, the same graph as before extras existed. */
   extras?: RenderExtras;
   /** The source's colour tags (media/colourTags.ts), kept on the clip; renderClip reads them when not given. */
@@ -272,7 +274,7 @@ export interface RenderPlan {
 
 /** The ASS files to burn (they must share a folder) and the folder ffmpeg runs in. */
 function assFiles(params: RenderClipParams): { files: string[]; cwd?: string } {
-  const files = [params.captionsPath, params.extras?.cardsPath].filter((f): f is string => Boolean(f && fs.existsSync(f)));
+  const files = [params.captionsPath, params.extras?.cardsPath, params.badgePath].filter((f): f is string => Boolean(f && fs.existsSync(f)));
   if (!files.length) return { files };
   const cwd = path.dirname(files[0]);
   if (files.some((f) => path.dirname(f) !== cwd)) throw new Error('Captions and cards must be in one folder');

@@ -81,6 +81,8 @@ export interface IClipRender {
   frameKeys?: number[][];
   /** 'split': two speakers stacked, each from their own camera file (services/clipSplitRender.ts); absent: one picture. */
   layout?: 'split';
+  /** Carries the trial's "Made with Cue" label (utils/clipBadge.ts); absent: no label. */
+  badge?: boolean;
 }
 
 /** Face samples of a stretch of the clip's source, for Auto-frame faces (services/clipAutoFrame/plan.ts). */
@@ -346,6 +348,7 @@ const ClipSchema = new Schema<IClip>(
         autoFrame: { type: Boolean },
         frameKeys: { type: [[Number]], default: undefined },
         layout: { type: String, enum: ['split'] },
+        badge: { type: Boolean },
         captions: { type: String },
         look: { type: String },
         extras: { type: String },

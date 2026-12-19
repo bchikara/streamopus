@@ -21,7 +21,7 @@ import { ACTIVITY_TTL_SECONDS, typeOf, type ActivityAction } from './activityRul
  * Business a year. Every line is stored a year whatever the plan (the
  * activity log's TTL), so upgrading shows the older lines at once.
  */
-export const AUDIT_DAYS: Readonly<Record<PlanId, number>> = { free: 7, creator: 30, pro: 90, business: 365 };
+export const AUDIT_DAYS: Readonly<Record<PlanId, number>> = { free: 7, trial: 14, creator: 30, pro: 90, business: 365 };
 
 /** The oldest moment a workspace on this plan may read. */
 export function auditWindowStart(plan: PlanId, now: Date): Date {

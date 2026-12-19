@@ -67,10 +67,10 @@ export const TERMS: readonly LegalSection[] = [
   {
     id: 'plans', title: 'Plans and payment', body: (
       <>
-        <p>Cue has a free plan and paid plans, described on the <Link href="/pricing">pricing page</Link>. Subscriptions renew automatically until you cancel, and we email you before every renewal (7 days ahead for yearly plans, 3 for monthly) with the amount and date.</p>
+        <p>Every new account starts with a free trial of the whole product, with no card needed; after it, Cue has paid plans, described on the <Link href="/pricing">pricing page</Link>. An account that has not chosen a plan when its trial ends becomes read-only: you can still sign in, watch and download everything, and your files are kept for at least 90 days, but recording, going live, exporting and publishing wait until you choose a plan. Joining someone else's show as a guest never needs an account or a plan. Subscriptions renew automatically until you cancel, and we email you before every renewal (7 days ahead for yearly plans, 3 for monthly) with the amount and date.</p>
         <ul>
           <li>Cancel in one step from Settings, Plan &amp; billing. You keep the plan until the end of the period you paid for and are not charged again.</li>
-          <li>Ending a plan never deletes your work. You can download everything at any time.</li>
+          <li>Ending a plan never deletes your work: the account becomes read-only and you can download everything at any time.</li>
           <li>Refunds follow the <Link href="/refunds">refund policy</Link> (its terms are still to be confirmed).</li>
         </ul>
       </>

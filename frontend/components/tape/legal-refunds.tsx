@@ -25,14 +25,14 @@ export const REFUNDS: readonly LegalSection[] = [
   {
     id: 'cancel', title: 'Cancelling', body: (
       <>
-        <p>Open Settings, Plan &amp; billing, and press Cancel plan. There is one optional question and no chat to get through. Your plan keeps working until the end of the period you already paid for, then your account moves to Free.</p>
+        <p>Open Settings, Plan &amp; billing, and press Cancel plan. There is one optional question and no chat to get through. Your plan keeps working until the end of the period you already paid for, then your account becomes read-only: you can still watch and download everything you made.</p>
         <p>Changed your mind? Press Reactivate before that date and nothing changes.</p>
       </>
     ),
   },
   {
     id: 'reminders', title: 'Before we charge you', body: (
-      <p>We email you before every renewal with the amount, the date and a link to cancel: 7 days ahead for yearly plans and 3 days ahead for monthly plans. If a free trial is offered, we email you 3 days before it turns into a charge.</p>
+      <p>We email you before every renewal with the amount, the date and a link to cancel: 7 days ahead for yearly plans and 3 days ahead for monthly plans. The free trial needs no card, so it never turns into a charge by itself: when it ends without a plan, the account becomes read-only.</p>
     ),
   },
   {
@@ -50,7 +50,7 @@ export const REFUNDS: readonly LegalSection[] = [
   },
   {
     id: 'failed', title: 'Failed payments', body: (
-      <p>If a payment does not go through, we email you and your plan keeps working for a grace period while you update your card. Only after that does the account move to Free, and we email you again when it does. Nothing you made is deleted because a payment failed.</p>
+      <p>If a payment does not go through, we email you and your plan keeps working for a grace period while you update your card. Only after that does the account become read-only (watch and download only), and we email you again when it does. Nothing you made is deleted because a payment failed.</p>
     ),
   },
   {

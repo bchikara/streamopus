@@ -1,11 +1,10 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env';
-import { planOf, type Plan, type PlanId } from '../config/plans';
-import { effectivePlanId, type BillingState } from '../utils/billing/billingRules';
-import { withComp, type Comp } from '../utils/billing/comp';
+import { planOf, TRIAL, type Plan } from '../config/plans';
+import { readOnlyMessage, type GatedAction } from '../utils/billing/entitlement';
+import { accessFor } from './billing/entitlements';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
-import User from '../models/User';
 import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
 import { track } from './analytics/track';
@@ -29,15 +28,13 @@ const asId = (userId: string) => new mongoose.Types.ObjectId(userId);
 
 /**
  * The plan an account's limits follow (a workspace's seats follow its
- * owner's): the stored plan, or with a Stripe subscription on record the
- * effective plan from it (utils/billing/billingRules.ts: active or trialing
- * keep the paid plan, past due keeps it through the grace period, ended is
- * Free). USAGE_ENFORCE still decides whether limits refuse anything.
+ * owner's): a paying account's plan (subscription, staff plan or comp), the
+ * trial, or read-only once the trial or a paid plan has ended
+ * (utils/billing/entitlement.ts). USAGE_ENFORCE still decides whether limits
+ * refuse anything.
  */
 export async function planFor(userId: string): Promise<Plan> {
-  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan billing comp').lean<{ plan?: PlanId; billing?: BillingState; comp?: Comp | null }>() : null;
-  // A plan comped by staff (utils/billing/comp.ts) counts when it is higher.
-  return planOf(withComp(effectivePlanId(u?.plan, u?.billing, env.BILLING_GRACE_DAYS, new Date()), u?.comp));
+  return planOf((await accessFor(userId)).planId);
 }
 
 async function add(userId: string, field: 'aiSeconds' | 'streamSeconds', seconds: number): Promise<void> {
@@ -74,10 +71,22 @@ export interface UsageReport {
   enforced: boolean;
 }
 
+const DAY = 86_400_000;
+
+/** This month's use, or on the trial the whole trial's (its caps count over the trial, which can span two months). */
+async function usedSeconds(userId: string, trialEndsAt: Date | null): Promise<{ aiSeconds: number; streamSeconds: number }> {
+  const from = trialEndsAt ? period(new Date(trialEndsAt.getTime() - TRIAL.days * DAY)) : period();
+  const rows = await Usage.find({ userId: asId(userId), period: { $gte: from, $lte: period() } }).lean<Array<{ aiSeconds?: number; streamSeconds?: number }>>();
+  const total = { aiSeconds: 0, streamSeconds: 0 };
+  for (const r of rows) { total.aiSeconds += r.aiSeconds ?? 0; total.streamSeconds += r.streamSeconds ?? 0; }
+  return total;
+}
+
 export async function usageReport(userId: string): Promise<UsageReport> {
-  const [plan, row, bytes] = await Promise.all([
-    planFor(userId),
-    Usage.findOne({ userId: asId(userId), period: period() }).lean<{ aiSeconds?: number; streamSeconds?: number }>(),
+  const access = await accessFor(userId);
+  const plan = planOf(access.planId);
+  const [row, bytes] = await Promise.all([
+    access.state === 'trial' ? usedSeconds(userId, access.trialEndsAt) : Usage.findOne({ userId: asId(userId), period: period() }).lean<{ aiSeconds?: number; streamSeconds?: number }>(),
     storageBytes(userId),
   ]);
   return {
@@ -91,8 +100,16 @@ export async function usageReport(userId: string): Promise<UsageReport> {
 const mins = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1).replace(/\.0$/, '')} h` : `${Math.max(0, Math.round(s / 60))} min`);
 
 /** A message saying why the work is refused, or null when it may go ahead. */
+/** On a read-only account the refusal says why (the trial or plan ended) instead of a used-up limit. */
+async function readOnlyWords(userId: string, action: GatedAction): Promise<string | null> {
+  const a = await accessFor(userId);
+  return a.state === 'read-only' ? readOnlyMessage(action, a.reason) : null;
+}
+
 export async function refuseAi(userId: string, needSeconds: number): Promise<string | null> {
   if (!env.USAGE_ENFORCE) return null;
+  const locked = await readOnlyWords(userId, 'ai');
+  if (locked) return locked;
   const r = await usageReport(userId);
   const left = r.ai.limitSeconds - r.ai.usedSeconds;
   if (needSeconds <= left) return null;
@@ -101,13 +118,17 @@ export async function refuseAi(userId: string, needSeconds: number): Promise<str
 
 export async function refuseStream(userId: string): Promise<string | null> {
   if (!env.USAGE_ENFORCE) return null;
+  const locked = await readOnlyWords(userId, 'live');
+  if (locked) return locked;
   const r = await usageReport(userId);
   if (r.stream.usedSeconds < r.stream.limitSeconds) return null;
-  return `You have used this month's ${r.plan.streamHours} streaming hours on the ${r.plan.name} plan.`;
+  return r.plan.id === 'trial' ? `You have used the trial's ${r.plan.streamHours} live hours. Choose a plan to go live again.` : `You have used this month's ${r.plan.streamHours} live hours on the ${r.plan.name} plan.`;
 }
 
 export async function refuseStorage(userId: string, addBytes: number): Promise<string | null> {
   if (!env.USAGE_ENFORCE) return null;
+  const locked = await readOnlyWords(userId, 'upload');
+  if (locked) return locked;
   const r = await usageReport(userId);
   if (r.storage.usedBytes + addBytes <= r.storage.limitBytes) return null;
   return `This file would take you past the ${r.plan.storageGb} GB of storage on your ${r.plan.name} plan. Delete old recordings and empty the Trash (it still counts), or move up a plan.`;

@@ -108,7 +108,7 @@ async function seed(): Promise<Ctx> {
   const { AiAvatar } = await import('../../../models/AiAvatar');
   // The one-in-training index must exist before the racing creates below (the server builds it at start).
   await AiAvatar.init();
-  const mk =(name: string, tag: string) => User.create({ name, email: `${tag}.avatar.${process.pid}@example.test`, provider: 'local', emailVerified: true, plan: 'free' });
+  const mk =(name: string, tag: string) => User.create({ name, email: `${tag}.avatar.${process.pid}@example.test`, provider: 'local', emailVerified: true, plan: 'free', trialEndsAt: new Date(0) }); // read-only: no avatar minutes (no free plan since 2026-12-19)
   const [o, g, x] = await Promise.all([mk('Sam Owner', 'owner'), mk('Gus Guest', 'guest'), mk('Oli Other', 'other')]);
   const ws = await personalWorkspace(String(o._id));
   const wsOther = await personalWorkspace(String(x._id));

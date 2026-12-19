@@ -1,42 +1,51 @@
 /**
- * What each plan includes per calendar month. Draft numbers for the owner to
- * set (2026-11-15): they follow the cost estimate (about $1.5-3 of AI per
- * recorded hour, $0.6-1.5 per streamed hour, $15 per TB stored) so a plan's
- * usage stays well under its price. Change them here; nothing else hard-codes
- * them. Billing (Stripe) will set User.plan; until then everyone is on free.
+ * What each plan includes: the single source of truth for prices, hour caps
+ * and features (owner decision 2026-12-19, docs/PRICING.md). Change them
+ * here; the pricing page, Settings > Plan, the upgrade dialogs and every
+ * server gate read these numbers.
+ *
+ * There is no free plan. Every new account starts a 14-day trial of the whole
+ * product (TRIAL below, no card); after it, an account that has not paid is
+ * read-only (the `free` row: sign in, watch, download, nothing that costs
+ * money). Guests who join someone's show or meeting never need a plan.
+ *
+ * Hour caps come from reports/Cue infrastructure cost at scale.md (managed
+ * stack as built, 1,000 users): a live hour costs about $1.00 (video data and
+ * mixing, two thirds of a heavy user's $15), a recorded hour Cue processes
+ * about $0.35 (transcription, clip renders, AI), storage $0.0185 per GB-month.
+ * With every cap used in full, each paid plan keeps about 45% gross margin at
+ * its monthly price (Creator $15.4 of $29, Pro $26.6 of $49, Business $53 of
+ * $99), and about 60% once the report's video cuts land (browser-mixed
+ * restream, self-hosted video router). Typical use is far below the caps.
  */
 
-export type PlanId = 'free' | 'creator' | 'pro' | 'business';
+/** `free` is the read-only state after a trial without paying (no plan is sold under that name); `trial` is the 14-day trial. */
+export type PlanId = 'free' | 'trial' | 'creator' | 'pro' | 'business';
 
 export interface Plan {
   id: PlanId;
   name: string;
-  /** Monthly price in US dollars, shown on the usage page. */
+  /** Price per month in US dollars, billed monthly. */
   price: number;
-  /** Recording hours AI may process (transcripts, moments, clips). */
+  /** Price per month in US dollars when billed yearly (0 on the trial and read-only). */
+  yearlyMonthly: number;
+  /** Recording hours per month: hours Cue records and processes (transcripts, moments, clips). Shown as "recording hours". */
   aiHours: number;
-  /** Hours streamed live to platforms. */
+  /** Live hours per month: hours streamed live to platforms or a webinar audience. Shown as "live hours". */
   streamHours: number;
   /** Everything stored: recordings, uploads, clips. */
   storageGb: number;
   /** AI writing (titles, descriptions) per month, as estimated model cost in US dollars. */
   aiWritingUsd: number;
-  /**
-   * Producer seats per session (draft numbers, 2026-11-25; Free raised to 1 by the owner: Free 1, Creator 1,
-   * Pro 3, Business 10). Refused only when USAGE_ENFORCE is on, like the other limits.
-   */
+  /** Producer seats per session. Refused only when USAGE_ENFORCE is on, like the other limits. */
   producers: number;
   /**
-   * The server's backup copy of each person in a take (services/backupCopy/). Off on Free (2026-11-25):
-   * it runs a LiveKit egress per person for the whole take, the costliest thing a take does on the server.
-   * Like the other limits, refused only when USAGE_ENFORCE is on.
+   * The server's backup copy of each person in a take (services/backupCopy/). It runs a LiveKit egress
+   * per person for the whole take, the costliest thing a take does on the server. Refused only when
+   * USAGE_ENFORCE is on.
    */
   backupCopy: boolean;
-  /**
-   * Teammates a workspace on this plan may hold besides its owner, invites still
-   * waiting included (draft numbers, 2026-11-25: Free 1, Creator 2, Pro 5,
-   * Business 20). Refused only when USAGE_ENFORCE is on, like the other limits.
-   */
+  /** Teammates a workspace may hold besides its owner, invites still waiting included. Refused only when USAGE_ENFORCE is on. */
   members: number;
   /**
    * Largest file imported from a link (Add recordings > From a link), in GB; the
@@ -44,43 +53,65 @@ export interface Plan {
    */
   urlImportGb: number;
   /**
-   * The largest picture and the fastest frame rate each person records at
-   * (draft numbers, 2026-11-25: Free 1080p at 30 fps, Creator 4K at 30, Pro and
-   * Business 4K at 60). 4K and 60 fps are the heavy ones: a 4K 60 fps hour is
-   * about 14 GB before assembly. The browser greys out what the plan does not
-   * include, only when USAGE_ENFORCE is on, like the other limits.
+   * The largest picture and the fastest frame rate each person records at. 4K and 60 fps are the heavy
+   * ones (a 4K 60 fps hour is about 14 GB before assembly). The browser greys out what the plan does not
+   * include, only when USAGE_ENFORCE is on.
    */
   maxQuality: '1080p' | '4k';
   maxFps: 30 | 60;
-  /**
-   * Minutes of AI avatar video per month (services/aiAvatar/; draft numbers,
-   * 2026-12-01, for the owner to set): Free none, Creator 5, Pro 20,
-   * Business 60. A hosted avatar minute costs a few dollars wholesale, so these
-   * stay small. Refused only when USAGE_ENFORCE is on, like the other limits.
-   */
+  /** Minutes of AI avatar video per month (services/aiAvatar/). A hosted avatar minute costs a few dollars wholesale. */
   avatarMinutes: number;
   /**
-   * Version history (collab-versions; draft numbers, 2026-12-10, for the owner
-   * to set): automatic versions of setups, edits, posts and webinar pages are
-   * kept this many days (thinned as they age, utils/versionThin.ts), and each
-   * document keeps at most this many named versions. Restoring never deletes.
-   * Applies always: it bounds what Cue stores (docs/legal/DATA_RETENTION.md).
+   * Version history: automatic versions are kept this many days (utils/versionThin.ts) and each document
+   * keeps at most this many named versions. Applies always: it bounds what Cue stores.
    */
   versionDays: number;
   namedVersions: number;
-  /**
-   * Exports in the editing codecs, ProRes 422 and DNxHR (rec-pro-codecs; draft, 2026-12-11, for the owner to
-   * set): Pro and Business. Each is 20 to 50 times the size of an H.264 file and slower to make and store.
-   * Refused only when USAGE_ENFORCE is on, like the other limits (services/export/proCodecLimits.ts).
-   */
+  /** Exports in ProRes 422 and DNxHR (services/export/proCodecLimits.ts). Refused only when USAGE_ENFORCE is on. */
   proCodecs: boolean;
+  /** Clipper, Publisher and Engager may run on autopilot (Pro and Business; the trial includes it). */
+  autopilot: boolean;
+  /** Webinars with a registration page and a view-only audience (Business; the trial includes it). */
+  webinars: boolean;
+  /** Meetings past SMALL_MEETING_MAX people (Business; the trial includes it). */
+  largeMeetings: boolean;
+  /** White label and a custom domain (config/whiteLabelPlans.ts applies it; this field is what the pricing page shows). */
+  whiteLabel: boolean;
+  /** Exports end with the "Made with Cue" card and public pages carry the badge, whatever the badge setting (trial and read-only). */
+  watermark: boolean;
+  /** Recording, going live, exports, publishing, AI jobs and invites are refused: the read-only state after a trial. */
+  readOnly: boolean;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, backupCopy: false, members: 1, urlImportGb: 2, maxQuality: '1080p', maxFps: 30, avatarMinutes: 0, versionDays: 7, namedVersions: 10, proCodecs: false },
-  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 2, urlImportGb: 10, maxQuality: '4k', maxFps: 30, avatarMinutes: 5, versionDays: 30, namedVersions: 50, proCodecs: false },
-  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 5, urlImportGb: 20, maxQuality: '4k', maxFps: 60, avatarMinutes: 20, versionDays: 90, namedVersions: 100, proCodecs: true },
-  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 20, urlImportGb: 50, maxQuality: '4k', maxFps: 60, avatarMinutes: 60, versionDays: 365, namedVersions: 100, proCodecs: true },
+  free: { id: 'free', name: 'Read-only', price: 0, yearlyMonthly: 0, aiHours: 0, streamHours: 0, storageGb: 20, aiWritingUsd: 0, producers: 1, backupCopy: false, members: 0, urlImportGb: 0, maxQuality: '1080p', maxFps: 30, avatarMinutes: 0, versionDays: 7, namedVersions: 10, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, watermark: true, readOnly: true, whiteLabel: false },
+  trial: { id: 'trial', name: 'Trial', price: 0, yearlyMonthly: 0, aiHours: 5, streamHours: 3, storageGb: 20, aiWritingUsd: 1, producers: 3, backupCopy: true, members: 2, urlImportGb: 5, maxQuality: '4k', maxFps: 30, avatarMinutes: 1, versionDays: 14, namedVersions: 20, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, watermark: true, readOnly: false, whiteLabel: false },
+  creator: { id: 'creator', name: 'Creator', price: 29, yearlyMonthly: 24, aiHours: 10, streamHours: 10, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 1, urlImportGb: 10, maxQuality: '1080p', maxFps: 30, avatarMinutes: 5, versionDays: 30, namedVersions: 50, proCodecs: false, autopilot: false, webinars: false, largeMeetings: false, watermark: false, readOnly: false, whiteLabel: false },
+  pro: { id: 'pro', name: 'Pro', price: 49, yearlyMonthly: 39, aiHours: 20, streamHours: 15, storageGb: 250, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 3, urlImportGb: 20, maxQuality: '4k', maxFps: 60, avatarMinutes: 20, versionDays: 90, namedVersions: 100, proCodecs: true, autopilot: true, webinars: false, largeMeetings: false, watermark: false, readOnly: false, whiteLabel: false },
+  business: { id: 'business', name: 'Business', price: 99, yearlyMonthly: 79, aiHours: 40, streamHours: 30, storageGb: 500, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 10, urlImportGb: 50, maxQuality: '4k', maxFps: 60, avatarMinutes: 60, versionDays: 365, namedVersions: 100, proCodecs: true, autopilot: true, webinars: true, largeMeetings: true, watermark: false, readOnly: false, whiteLabel: true },
 };
 
+/** The plans that can be bought, in order. */
+export const PAID_PLAN_IDS = ['creator', 'pro', 'business'] as const;
+
+/**
+ * The trial and what follows it. The trial's caps (`PLANS.trial`) count over
+ * the whole trial, not per calendar month. After a trial without payment the
+ * account is read-only; its files are kept at least `keepDays`, then (only
+ * when READONLY_CLEANUP is on) moved to the Trash, with an email `warnDays`
+ * before, where the Trash's own 30 days apply (utils/trashRules.ts).
+ */
+export const TRIAL = { days: 14, keepDays: 90, warnDays: 7 } as const;
+
+/** Meetings up to this many people are on every plan; larger ones need `largeMeetings`. */
+export const SMALL_MEETING_MAX = 10;
+
+/**
+ * Migration (2026-12-19, docs/PRICING.md): accounts made before trials
+ * existed have no trial dates. A paying account (live subscription, a plan
+ * set by staff, or a comp) keeps its plan. Any other existing account gets a
+ * full 14-day trial that starts the first time it signs in after this
+ * release (services/lifecycle/activity.ts), so nobody's clock runs out while
+ * they are away; until then it counts as a trial with all 14 days left.
+ */
 export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];

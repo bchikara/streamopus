@@ -6,7 +6,7 @@ import type { Badge } from '@/lib/growth/api';
  * "Made with Cue" (gap-growth-loops; Loom's "Made with Loom", Calendly's and
  * Typeform's free-plan footers): one small pill at the foot of a public page,
  * never over the content, linking to the landing page with the creator's
- * referral code. Free plans always show it; a paid plan can turn it off in
+ * referral code. The trial and read-only accounts always show it; a paid plan can turn it off in
  * Settings > Referrals, and then nothing is drawn. Opens in a new tab so the
  * viewer never loses the show they are watching.
  */

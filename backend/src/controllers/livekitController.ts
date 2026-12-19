@@ -23,6 +23,8 @@ import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
 import { noteStoppedOnPurpose } from '../services/streamHealth/persist';
+import { refuseForSession } from '../services/billing/sessionGate';
+import { sendRefusal } from '../services/billing/entitlements';
 import { ensureViewerRun } from '../services/viewers/collector';
 import { tokenRoom } from '../services/breakouts';
 import { holdOf } from '../services/trust/holds';
@@ -179,7 +181,9 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     if (!verdict.ok || !access) { res.status(verdict.ok ? 403 : verdict.status).json({ error: verdict.ok ? 'Only the host or a producer can start a stream' : verdict.message }); return; }
     if (access.session.kind === 'meeting') { res.status(409).json({ error: 'A meeting is not streamed or recorded' }); return; }
 
-    // Streams are billed to the session's host.
+    // Streams are billed to the session's host; a read-only show (its payer's trial ended) does not go live.
+    const locked = await refuseForSession(access.session, 'live');
+    if (locked) { sendRefusal(res, locked); return; }
     const hostId = String(access.session.userId);
     const refused = await refuseStream(hostId);
     if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { PricingPage } from '@/components/tape/PricingPage';
 
 const TITLE = 'Pricing: Cue';
-const DESCRIPTION = 'Start free, upgrade when you need more AI hours, streaming or storage. Cancel in one step, with a reminder before every renewal.';
+const DESCRIPTION = 'Every account starts with a free trial of the whole product, no card needed. Then choose Creator, Pro or Business. Cancel in one step, with a reminder before every renewal.';
 
 export const metadata: Metadata = {
   title: TITLE,

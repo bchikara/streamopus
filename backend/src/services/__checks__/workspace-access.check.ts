@@ -122,7 +122,8 @@ async function main(): Promise<void> {
   const { Project } = await import('../../models/Project');
   const m: Mods = { access: await import('../workspaceAccess'), members: await import('../workspaceMembers') };
 
-  const mk = (name: string, email: string) => User.create({ name, email, provider: 'local', emailVerified: true });
+  // Creator: one teammate, the seat limit Free had (no free plan since 2026-12-19).
+  const mk = (name: string, email: string) => User.create({ name, email, provider: 'local', emailVerified: true, plan: 'creator' });
   const [anaU, benU, catU] = await Promise.all([mk('Ana Check', 'ana.ws@example.test'), mk('Ben Check', 'ben.ws@example.test'), mk('Cat Check', 'cat.ws@example.test')]);
   const [ana, ben, cat] = [String(anaU._id), String(benU._id), String(catU._id)];
   const ids = [anaU._id, benU._id, catU._id];

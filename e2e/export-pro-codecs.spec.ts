@@ -19,7 +19,7 @@ const NAME = 'E2E pro codecs';
 const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
 const RENDER_MS = 480_000;
 
-const setPlan = (plan: 'free' | 'pro') => mongo(`db.users.updateOne({email:"${E2E.email}"},{$set:{plan:"${plan}"}})`);
+const setPlan = (plan: 'free' | 'creator' | 'pro') => mongo(`db.users.updateOne({email:"${E2E.email}"},{$set:{plan:"${plan}"}})`);
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 const openSheet = async (page: Page) => { await page.getByTestId('export-open').click(); await expect(sheet(page)).toBeVisible(); };
 const closeSheet = async (page: Page) => { await page.keyboard.press('Escape'); await expect(sheet(page)).toHaveCount(0); };
@@ -43,7 +43,8 @@ function probe(file: string) {
 test('ProRes and DNxHR: locked below Pro, a real DNxHR MOV and ProRes separate tracks on Pro', async ({ page }) => {
   test.setTimeout(1_500_000);
   await signIn(page);
-  setPlan('free');
+  // Creator: the paid plan without the editing codecs (no free plan since 2026-12-19; 'free' alone is now a trial, which has them).
+  setPlan('creator');
   const made = await api(page, 'POST', '/api/edits', { recordingId: VIDEO_TAKE, name: NAME });
   expect(made.status).toBe(201);
   const editId = made.body!.edit!.id;

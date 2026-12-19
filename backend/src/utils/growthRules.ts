@@ -103,10 +103,10 @@ export function conversionVerdict(o: { cardKey: string | null; referrerCards: re
 /** A card fingerprint as stored: hashed again, so the stored value is useless outside Cue. */
 export const cardKeyOf = (secret: string, fingerprint: string): string => createHmac('sha256', secret).update(`cue-card-v1:${fingerprint}`).digest('hex').slice(0, 32);
 
-/** Whether the badge shows: always on Free; a paid plan shows it unless the owner turned it off. */
-export const badgeShown = (planId: string, badgeOff: boolean): boolean => planId === 'free' || !badgeOff;
+/** Whether the badge shows: always on the trial and read-only (config/plans.ts watermark); a paid plan shows it unless the owner turned it off. */
+export const badgeShown = (planId: string, badgeOff: boolean): boolean => !mayHideBadge(planId) || !badgeOff;
 /** Whether the owner may turn the badge off: paid plans only. */
-export const mayHideBadge = (planId: string): boolean => planId !== 'free';
+export const mayHideBadge = (planId: string): boolean => planId !== 'free' && planId !== 'trial';
 
 /** The landing page the badge and the referral link point at. */
 export function landingUrl(frontend: string, code: string, via: RefVia): string {
