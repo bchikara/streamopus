@@ -52,34 +52,32 @@ export default function EmojiReactionPicker({
   if (!isOpen) return null;
 
   return (
+    // Above its button on wide screens; on phones a full-width row above the dock, so it never runs off the edge.
     <div
       ref={pickerRef}
-      className="absolute bottom-16 left-1/2 -translate-x-1/2 bg-[#2a2d45]/95 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-3 z-[100] animate-scale-in"
-      style={{
-        animation: 'scaleIn 0.2s ease-out',
-      }}
+      className="absolute bottom-full left-1/2 z-[100] mb-3 -translate-x-1/2 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] max-sm:translate-x-0"
     >
       <style jsx>{`
         @keyframes scaleIn {
           0% {
-            transform: translate(-50%, 10px) scale(0.8);
+            transform: translateY(10px) scale(0.8);
             opacity: 0;
           }
           100% {
-            transform: translate(-50%, 0) scale(1);
+            transform: translateY(0) scale(1);
             opacity: 1;
           }
         }
       `}</style>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 rounded-[18px] border-2 border-black bg-white p-2 shadow-[0_4px_0_0_#000] max-sm:flex-wrap max-sm:justify-center" style={{ animation: 'scaleIn 0.2s ease-out' }}>
         {REACTION_EMOJIS.map((reaction) => (
           <button
             key={reaction.emoji}
             onClick={() => {
               onSelectEmoji(reaction.emoji);
             }}
-            className="w-12 h-12 rounded-xl bg-white/10 hover:bg-white/20 hover:scale-110 flex items-center justify-center text-2xl transition-all duration-200 active:scale-95"
+            className="grid h-11 w-11 place-items-center rounded-full text-[24px] transition-transform duration-150 hover:scale-110 hover:bg-[#F6F7F8] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
             title={reaction.name}
           >
             {reaction.emoji}

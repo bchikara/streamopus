@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
 import { RecordingState } from '@/lib/recording/RecordingStateMachine';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { writeActiveRecordingMarker, clearActiveRecordingMarker, holdRecordingLock } from '@/lib/recording/activeRecordingMarker';
+import { RecordingSafetyOverlays } from '@/components/studio/RecordingSafetyOverlays';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { logger } from '@/lib/logger';
@@ -40,10 +42,9 @@ interface RecordingContextValue {
   recordingMode: RecordingMode;
   recordingTitle: string;
 
-  startRecording: (streams: RecordingStreams) => Promise<{ recordingId: string }>;
+  /** Starts this browser's recorder for a take the server made (lib/recording/requestTake.ts): its id and start. */
+  startRecording: (streams: RecordingStreams, take: { recordingId: string; takeOrigin?: number }) => Promise<{ recordingId: string }>;
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   startSession: (sessionId: string) => void;
 
   updateQualitySettings: (settings: Partial<RecordingQualitySettings>) => void;
@@ -75,6 +76,8 @@ const defaultUploadStats: UploadStats = {
   totalSize: 0,
 };
 
+const QUALITY_KEY = 'cue:recording-quality';
+
 const defaultQuality: RecordingQualitySettings = {
   videoQuality: '1080p',
   streamingQuality: '720p',
@@ -105,11 +108,19 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   const [currentRecording, setCurrentRecording] = useState<Recording | null>(null);
   const [lastCompletedRecording, setLastCompletedRecording] = useState<Recording | null>(null);
   const [qualitySettings, setQualitySettings] = useState<RecordingQualitySettings>(defaultQuality);
+  // The chosen quality is remembered on this computer (it sets the camera's capture size).
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(QUALITY_KEY);
+      if (saved) setQualitySettings((prev) => ({ ...prev, ...(JSON.parse(saved) as Partial<RecordingQualitySettings>) }));
+    } catch { /* default quality */ }
+  }, []);
   const [uploadStats, setUploadStats] = useState<UploadStats>(defaultUploadStats);
   const [recordingMode, setRecordingMode] = useState<RecordingMode>('audio-video');
   const [recordingTitle, setRecordingTitle] = useState('');
 
   const startTimeRef = useRef<number>(0);
+  const releaseLockRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const unsubStats = recordingOrchestrator.onStatsChange(setUploadStats);
@@ -142,7 +153,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     });
   }, []);
 
-  const startRecording = useCallback(async (streams: RecordingStreams) => {
+  const startRecording = useCallback(async (streams: RecordingStreams, take: { recordingId: string; takeOrigin?: number }) => {
     const participantId = user?.id || (user as unknown as { _id?: string })?._id;
     if (!participantId) {
       throw new Error('Cannot start recording: user not loaded');
@@ -154,7 +165,8 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       throw new Error('Cannot start recording: session not initialised');
     }
 
-    const recordingId = `rec-${Date.now()}-${participantId}`;
+    // The server's id, never one made here (security review round 8).
+    const { recordingId } = take;
     startTimeRef.current = Date.now();
 
     const rec: Recording = {
@@ -180,7 +192,23 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       participantId,
       streams,
       qualitySettings,
+      title: recordingTitle || undefined,
+      ...(take.takeOrigin !== undefined ? { takeOrigin: take.takeOrigin } : {}),
     });
+
+    // Persist the crash marker: if this page dies before a clean stop, the
+    // next load finds it and surfaces the interrupted-recording banner.
+    writeActiveRecordingMarker({
+      recordingId,
+      sessionId: currentSession.sessionId,
+      projectId: projectIdForSession,
+      participantId,
+      startTime: startTimeRef.current,
+      title: recordingTitle || undefined,
+    });
+    // Tells other tabs this take is live, not interrupted (released after the uploads settle).
+    releaseLockRef.current?.();
+    releaseLockRef.current = holdRecordingLock();
 
     setIsRecording(true);
     setRecordingState(RecordingState.RECORDING);
@@ -193,7 +221,23 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     setRecordingState(RecordingState.STOPPING);
     // Don't tear down until every blob has reached R2 — closing the tab earlier
     // orphans R2 multipart parts and loses the recording.
-    await recordingOrchestrator.waitForUploads();
+    const failedUploads = await recordingOrchestrator.waitForUploads();
+    // Only clear the crash marker when every blob actually LANDED. waitForUploads
+    // resolves on settled (uploaded or failed), so clearing unconditionally — the
+    // previous behaviour — wiped the one durable record that footage never
+    // reached R2, on exactly the runs where that record matters most.
+    // A truncated take is also not a clean save — footage never made it into any
+    // blob — so the marker stays for that too.
+    const truncatedTracks = recordingOrchestrator.getStats().truncated ?? 0;
+    releaseLockRef.current?.();
+    releaseLockRef.current = null;
+    if (failedUploads === 0 && truncatedTracks === 0) {
+      clearActiveRecordingMarker();
+    } else {
+      logger.error('[RecordingContext] recording incomplete; keeping crash marker', {
+        failedUploads, truncatedTracks,
+      });
+    }
     setRecordingState(RecordingState.STOPPED);
     if (currentRecording) {
       const completed = { ...currentRecording, status: 'stopped' as const, endTime: Date.now() };
@@ -202,16 +246,27 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     }
   }, [currentRecording]);
 
-  const pauseRecording = useCallback(() => {
-    setRecordingState(RecordingState.PAUSED);
-  }, []);
-
-  const resumeRecording = useCallback(() => {
-    setRecordingState(RecordingState.RECORDING);
-  }, []);
+  /*
+   * pauseRecording / resumeRecording were removed deliberately (2026-07-28).
+   *
+   * They only called setRecordingState — flipping the label to PAUSED while the
+   * MediaRecorder kept rolling. Nothing consumed them, so it was never
+   * user-visible, but it was a loaded gun: the next person to add a pause button
+   * would have shipped a UI that says PAUSED while still recording.
+   *
+   * `LocalRecorder.pause()/resume()` are real and the state machine declares the
+   * transitions. Wiring them properly needs the multi-segment recording model
+   * (LAUNCH_READINESS 4.2 / docs/STUDIO_FUNCTIONAL_GAPS.md S-1) so the paused
+   * gap can be represented in the output, plus a `pause-recording` socket event
+   * so a pause propagates to guests. Until then, absent beats lying.
+   */
 
   const updateQualitySettings = useCallback((settings: Partial<RecordingQualitySettings>) => {
-    setQualitySettings(prev => ({ ...prev, ...settings }));
+    setQualitySettings(prev => {
+      const next = { ...prev, ...settings };
+      try { localStorage.setItem(QUALITY_KEY, JSON.stringify({ videoQuality: next.videoQuality, audioQuality: next.audioQuality, frameRate: next.frameRate })); } catch { /* not remembered */ }
+      return next;
+    });
   }, []);
 
   const setUploadTiming = useCallback((_timing: 'during' | 'after') => {}, []);
@@ -270,8 +325,6 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     recordingTitle,
     startRecording,
     stopRecording,
-    pauseRecording,
-    resumeRecording,
     startSession,
     updateQualitySettings,
     setUploadTiming,
@@ -291,6 +344,10 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   return (
     <RecordingContext.Provider value={value}>
       {children}
+      {/* App-wide safety UI: interrupted-recording banner + upload assurance
+          pill. Lives here so it follows the user across routes while the
+          singleton orchestrator finishes uploads. */}
+      <RecordingSafetyOverlays />
     </RecordingContext.Provider>
   );
 }

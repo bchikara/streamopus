@@ -1,12 +1,24 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+export interface ITrackProxy {
+  status: 'none' | 'making' | 'ready' | 'error';
+  /** Why a copy is (or is not) made, in plain words for logs and support. */
+  reason?: string;
+  /** Storage key, under uploads/proxies/ so the recording's purge removes it. */
+  key?: string;
+  progress?: number;
+  sizeBytes?: number;
+  error?: string;
+}
+
 export interface ITrack extends Document {
   recordingId: mongoose.Types.ObjectId;
   participantId: mongoose.Types.ObjectId;
 
   // Source identification
   sourceId: string; // 'camera-1', 'screen-1', 'mic-1', etc.
-  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser';
+  /** 'music': sound played through Cue (soundboard, clips into the show), recorded on its own (utils/musicFilter.ts). */
+  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser' | 'program' | 'music';
   sourceName: string; // Display name: "John's Camera", "Screen Share", etc.
 
   // Track type
@@ -37,6 +49,19 @@ export interface ITrack extends Document {
   channels?: number; // 1 (mono), 2 (stereo), etc.
   audioCodec?: string;
 
+  // Read from the file itself after upload (services/media/probe.ts). `width`/`height` above are as SHOWN:
+  // already turned by `rotation`, the degrees clockwise the stored picture must be turned to stand upright.
+  rotation?: number;
+  hasAudio?: boolean;
+  hasVideo?: boolean;
+  /** ffprobe's container name, e.g. 'mov,mp4,m4a,3gp,3g2,mj2', 'matroska,webm', 'avi'. */
+  container?: string;
+  /** The longest gap between keyframes in the first minute, seconds (seek cost in the browser). */
+  keyframeGapSec?: number;
+  probedAt?: Date;
+  /** A light H.264/AAC copy for playing in the browser (editor, Library). Export always reads the original. */
+  proxy?: ITrackProxy;
+
   // Processing
   status: 'processing' | 'ready' | 'error';
   processingError?: string;
@@ -56,6 +81,8 @@ export interface ITrack extends Document {
 
   // UI state
   hidden: boolean; // Hide from UI (e.g., video track used only for playback)
+  /** Stretches of this computer-sound track silenced in its file (services/musicFilter.ts muteComputerSound). */
+  soundMutes?: Array<{ startSec: number; endSec: number }>;
   displayOrder?: number; // Order in timeline/editor
 
   // Translation/dubbing (for translated audio tracks)
@@ -95,7 +122,7 @@ const TrackSchema = new Schema<ITrack>(
     },
     sourceType: {
       type: String,
-      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser'],
+      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser', 'program', 'music'],
       required: true,
     },
     sourceName: {
@@ -169,6 +196,19 @@ const TrackSchema = new Schema<ITrack>(
     audioCodec: {
       type: String,
     },
+    rotation: { type: Number },
+    hasAudio: { type: Boolean },
+    hasVideo: { type: Boolean },
+    container: { type: String },
+    keyframeGapSec: { type: Number },
+    probedAt: { type: Date },
+    proxy: {
+      type: new Schema({
+        status: { type: String, enum: ['none', 'making', 'ready', 'error'], required: true },
+        reason: String, key: String, progress: Number, sizeBytes: Number, error: String,
+      }, { _id: false }),
+      default: undefined,
+    },
     status: {
       type: String,
       enum: ['processing', 'ready', 'error'],
@@ -209,6 +249,7 @@ const TrackSchema = new Schema<ITrack>(
       type: Boolean,
       default: false,
     },
+    soundMutes: { type: [{ _id: false, startSec: Number, endSec: Number }], default: undefined },
     displayOrder: {
       type: Number,
     },

@@ -1,0 +1,59 @@
+name: e2e stack
+description: >
+  Everything a browser-test or API-check job needs after node-deps: the media
+  tools, mongosh, Playwright browsers (cached), the web app's production build
+  from the frontend job, then scripts/ci/e2e-stack.sh up (MinIO, LiveKit,
+  MediaMTX, the API in EMAIL_MODE=outbox, the web app, the seeded e2e account).
+  Mongo and Redis come from the job's service containers.
+inputs:
+  browsers:
+    description: Extra Playwright browsers to install beside Chrome and the export renderer (e.g. "webkit firefox").
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/media-tools
+    - name: mongosh (the tests reset their session with it)
+      shell: bash
+      run: |
+        curl -fsSL https://downloads.mongodb.com/compass/mongosh-2.3.8-linux-x64.tgz | tar xz -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/mongosh-2.3.8-linux-x64/bin" >> "$GITHUB_PATH"
+    - name: Playwright browser cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ inputs.browsers != '' && 'more' || 'chrome' }}
+    - name: Browsers (Chrome for the tests, headless shell for export overlays)
+      shell: bash
+      env:
+        EXTRA_BROWSERS: ${{ inputs.browsers }}
+      run: |
+        npx playwright install --with-deps chrome
+        npx playwright install --only-shell chromium
+        # Word splitting is wanted: "webkit firefox" is two browsers.
+        # shellcheck disable=SC2086
+        if [ -n "$EXTRA_BROWSERS" ]; then npx playwright install --with-deps $EXTRA_BROWSERS; fi
+    # Firefox keeps an AudioContext suspended on a machine with no sound output at all (the
+    # runner has none; every real computer has one), so its Lossless recorder never got a
+    # sample. A PulseAudio null sink is that output. Chrome needs none (fake devices).
+    - name: Sound output for Firefox (PulseAudio null sink)
+      if: contains(inputs.browsers, 'firefox')
+      shell: bash
+      run: |
+        sudo apt-get install -y -qq --no-install-recommends pulseaudio
+        pulseaudio --start --exit-idle-time=-1
+        pactl load-module module-null-sink sink_name=cue_null
+        pactl set-default-sink cue_null
+        pactl info | grep -E 'Default (Sink|Sample)'
+    - name: Web app production build (from the frontend job)
+      uses: actions/download-artifact@v4
+      with:
+        name: next-build
+        path: ${{ runner.temp }}
+    - name: Unpack the build
+      shell: bash
+      run: tar -xf "$RUNNER_TEMP/next-build.tar" -C frontend
+    - name: Start the stack
+      shell: bash
+      run: bash scripts/ci/e2e-stack.sh up

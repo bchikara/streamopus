@@ -65,7 +65,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
-  const [viewMode, setViewMode] = useState<ProjectViewMode>('grid');
+  // List is the default: a studio library is homogeneous content, which NN/g
+  // shows is more scannable as a vertical list than a card grid. Grid is opt-in.
+  const [viewMode, setViewMode] = useState<ProjectViewMode>('list');
   const [sortBy, setSortBy] = useState<ProjectSortBy>('lastCreated');
   const [activeTab, setActiveTab] = useState<ProjectTab>('recordings');
 

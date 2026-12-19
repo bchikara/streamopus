@@ -1,86 +1,70 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
-import {
-  X, Trash2, Radio, Wifi, WifiOff, Loader2, AlertCircle,
-} from 'lucide-react';
-
-// ─── Platform config ──────────────────────────────────────────────────────────
-
-type Platform = 'youtube' | 'twitch' | 'facebook' | 'instagram' | 'tiktok' | 'custom';
-
-const PLATFORMS: Record<Platform, { label: string; rtmpUrl: string; color: string; icon: React.FC<{ className?: string }> }> = {
-  youtube: {
-    label: 'YouTube Live',
-    rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2',
-    color: '#FF0000',
-    icon: ({ className }) => (
-      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-      </svg>
-    ),
-  },
-  twitch: {
-    label: 'Twitch',
-    rtmpUrl: 'rtmp://live.twitch.tv/app',
-    color: '#9146FF',
-    icon: ({ className }) => (
-      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714z"/>
-      </svg>
-    ),
-  },
-  facebook: {
-    label: 'Facebook Live',
-    rtmpUrl: 'rtmps://live-api-s.facebook.com:443/rtmp',
-    color: '#1877F2',
-    icon: ({ className }) => (
-      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-      </svg>
-    ),
-  },
-  instagram: {
-    label: 'Instagram Live',
-    rtmpUrl: 'rtmps://live-upload.instagram.com:443/rtmp',
-    color: '#E1306C',
-    icon: ({ className }) => (
-      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z"/>
-      </svg>
-    ),
-  },
-  tiktok: {
-    label: 'TikTok Live',
-    rtmpUrl: 'rtmp://push.tiktokv.com/stream',
-    color: '#010101',
-    icon: ({ className }) => (
-      <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/>
-      </svg>
-    ),
-  },
-  custom: {
-    label: 'Custom RTMP',
-    rtmpUrl: '',
-    color: '#6B7280',
-    icon: ({ className }) => <Radio className={className} />,
-  },
-};
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Modal } from '@/components/cue/Modal';
+import { PLATFORMS, type Platform } from './liveStreamPlatforms';
+import { logger } from '@/lib/logger';
+import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
+import { SetupPicker, type PickedSetup, type SetupDestinationFull } from './SetupPicker';
+import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
+import { TestStream } from './TestStream';
+import { apiOrigin } from '@/lib/api-config';
+import { endedStreams, liveFromServer, runningStreams, type ServerRow, type ServerStream } from '@/lib/studio/liveState';
+import { useServerLive } from './useServerLive';
+import { endSignedIn, LiveDetails, prepareSignedIn, type SignedInRef } from './signedInLive';
+import { AddDestination, emptyDraft, registerDestination, type NewDest } from './AddDestination';
+import type { TargetRef } from '@/lib/studio/liveTargets';
+import { guidePath, streamGuideId } from '@/lib/help/connectGuideTypes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type StreamStatus = 'idle' | 'connecting' | 'live' | 'error';
 
+/** Which canvas a destination gets: TikTok and Instagram are vertical by default (docs/setups/02, PRISM/Streamlabs dual output). */
+type Format = 'landscape' | 'portrait' | 'square';
+const FORMAT_LABEL: Record<Format, string> = { landscape: '16:9', portrait: '9:16', square: '1:1' };
+const NEXT_FORMAT: Record<Format, Format> = { landscape: 'portrait', portrait: 'square', square: 'landscape' };
+const defaultFormat = (p: string): Format => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
+
+/**
+ * One row. The page never holds an ingest address or a stream key: `ref`
+ * names the destination and the server resolves it (lib/studio/liveTargets.ts).
+ */
 interface Destination {
   id: string;
   platform: Platform;
+  format: Format;
   label: string;
-  rtmpUrl: string;
-  streamKey: string;
+  /** How the server knows this destination; none yet: a seeded row waiting for a key, or a signed-in one not yet prepared. */
+  ref?: TargetRef;
   status: StreamStatus;
   enabled: boolean;
   error?: string;
+  /** Read back from a stream already running (refresh, producer): not named by this dialog, so it can only be stopped. */
+  fromServer?: boolean;
+  /** Goes live by signing in: the server sets it up on the platform at go-live and hands back a handle (signedInLive.tsx). */
+  signedIn?: SignedInRef;
+  /** Where viewers watch it (signed-in), a help page for its error, a note that the title did not take. */
+  watchUrl?: string;
+  help?: string;
+  note?: string;
+  /** The setup destination's stream delay, seconds (0: none). */
+  delaySec?: number;
+}
+
+/** Signed-in destinations not yet set up on the platform for this run. */
+const toPrepare = (list: Destination[]): Destination[] => list.filter((d) => d.signedIn && !d.ref);
+
+const PRESETS: Record<string, string> = Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, v.rtmpUrl]));
+
+function serverDestination(row: ServerRow, i: number): Destination {
+  const platform: Platform = row.platform in PLATFORMS ? (row.platform as Platform) : 'custom';
+  return {
+    id: `server-${row.egressId}-${i}`, platform, format: row.format,
+    label: platform === 'custom' ? row.host || 'Custom RTMP' : PLATFORMS[platform].label,
+    status: row.status, enabled: true, fromServer: true,
+  };
 }
 
 interface LiveStreamPanelProps {
@@ -88,13 +72,19 @@ interface LiveStreamPanelProps {
   onClose: () => void;
   sessionId?: string;
   roomName?: string;
+  /** The setup the show is using (its scenes are live): picked automatically. */
+  preferSetupId?: string;
+  /** What the studio knows right now, for the checks before going live. */
+  preflight?: PreflightInput;
+  /** A setup with scenes was picked: the studio makes it the session's, so its scenes reach the stage and the stream. */
+  onSetup?: (setupId: string) => void;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/** The configured API address (the page's host on port 8000 only worked in development). */
 function apiBase(): string {
-  if (typeof window === 'undefined') return 'http://localhost:8000';
-  return `${window.location.protocol}//${window.location.hostname}:8000`;
+  return apiOrigin();
 }
 
 function authHeaders(): HeadersInit {
@@ -120,39 +110,142 @@ async function apiFetch(path: string, init?: RequestInit) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }: LiveStreamPanelProps) {
+export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, preferSetupId, preflight, onSetup }: LiveStreamPanelProps) {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const [newDest, setNewDest] = useState({
-    platform: 'youtube' as Platform,
-    label: '',
-    rtmpUrl: '',
-    streamKey: '',
-  });
+  const [newDest, setNewDest] = useState<NewDest>(emptyDraft());
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   // egressId is stored per-session (one composite egress covers all destinations)
-  const egressIdRef = useRef<string | null>(null);
+  /** One running egress per canvas: a vertical destination gets its own 1080x1920 stream. */
+  const egressIdRef = useRef<Partial<Record<Format, string>>>({});
 
   const effectiveRoom = roomName || sessionId || 'default-room';
 
+  // The running stream comes from the server, not this dialog's memory (lib/studio/liveState.ts).
+  const seenRef = useRef<Set<string>>(new Set());
+  const handleServerStreams = useCallback((streams: ServerStream[]) => {
+    const running = runningStreams(streams);
+    running.forEach((s) => seenRef.current.add(s.egressId));
+    const local = Object.values(egressIdRef.current).filter((x): x is string => Boolean(x));
+    if (!local.length) {
+      const live = liveFromServer(streams, PRESETS);
+      if (!live.streaming) return;
+      egressIdRef.current = live.egressIds;
+      setIsStreaming(true);
+      setDestinations(live.rows.map(serverDestination));
+      return;
+    }
+    const ended = endedStreams(local, seenRef.current, running.map((s) => s.egressId));
+    if (!ended.length) return;
+    const formats = (Object.keys(egressIdRef.current) as Format[]).filter((f) => ended.includes(egressIdRef.current[f] ?? ''));
+    formats.forEach((f) => { delete egressIdRef.current[f]; });
+    setDestinations((prev) => prev.filter((d) => !(d.fromServer && formats.includes(d.format))).map((d) => (formats.includes(d.format) ? { ...d, status: 'idle' as StreamStatus } : d)));
+    if (!Object.keys(egressIdRef.current).length) {
+      setIsStreaming(false);
+      setGlobalError('The stream has ended.');
+    }
+  }, []);
+  useServerLive({ isOpen, room: effectiveRoom, onStreams: handleServerStreams });
+
+  // Seed the panel with the platforms the host already chose at schedule time.
+  // Session.streamDestinations is a list of platform names (no stream keys are
+  // stored), so we pre-create a row per platform without a reference: the host
+  // only adds the key rather than re-selecting platforms from scratch (MC-2).
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen || !sessionId || seededRef.current) return;
+    seededRef.current = true;
+    apiFetch(`/api/sessions/${sessionId}`)
+      .then((data) => {
+        if (typeof data?.session?.name === 'string') setTitle((t) => t || data.session.name);
+        const saved: unknown = data?.session?.streamDestinations;
+        if (!Array.isArray(saved) || saved.length === 0) return;
+        const validPlatforms = saved.filter(
+          (p): p is Platform => typeof p === 'string' && p in PLATFORMS,
+        );
+        if (validPlatforms.length === 0) return;
+        setDestinations((prev) => {
+          const existing = new Set(prev.map((d) => d.platform));
+          const seeded = validPlatforms
+            .filter((p) => !existing.has(p))
+            .map((platform) => {
+              const preset = PLATFORMS[platform];
+              return {
+                id: `seed-${platform}`,
+                platform,
+                format: defaultFormat(platform),
+                label: preset.label,
+                status: 'idle' as StreamStatus,
+                enabled: false,
+              };
+            });
+          return [...prev, ...seeded];
+        });
+      })
+      .catch(() => {
+        // Non-fatal: the host can still add destinations manually.
+      });
+  }, [isOpen, sessionId]);
+
+  // A saved setup replaces the list: its destinations arrive named by reference, never with their keys.
+  const OTHER_NAMES: Record<string, string> = { linkedin: 'LinkedIn', kick: 'Kick', custom: 'Custom RTMP' };
+  const [setupName, setSetupName] = useState<string | null>(null);
+  // The setup's 720p/1080p choice: the landscape stream is encoded at it (backend utils/egressEncoding.ts).
+  const [quality, setQuality] = useState<'720p' | '1080p' | undefined>(undefined);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const applySetup = (picked: PickedSetup, list: SetupDestinationFull[], setupQuality?: '720p' | '1080p') => {
+    const { name } = picked;
+    // One pick sets the stream's scenes and its destinations (studio roles audit #1).
+    if (picked.scenes > 0) onSetup?.(picked.id);
+    setSetupName(name);
+    setQuality(setupQuality);
+    setDestinations(list.map((d, i) => {
+      const platform: Platform = d.platform in PLATFORMS ? (d.platform as Platform) : 'custom';
+      const account = d.signedIn?.account;
+      return {
+        id: `setup-${i}-${Date.now()}`,
+        platform,
+        format: d.format ?? defaultFormat(d.platform),
+        signedIn: d.signedIn,
+        label: d.label || (account ? `${PLATFORMS[platform].label} · ${account.name}` : platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
+        ...(d.signedIn ? {} : { ref: d.ref }),
+        status: 'idle' as StreamStatus,
+        delaySec: d.delaySec ?? 0,
+        // Not set up on this server: shown off with the reason, so Go live does not fail on it.
+        enabled: !d.signedIn?.notSetUp,
+      };
+    }));
+    setGlobalError(null);
+    logger.info('Live panel filled from setup', { name, destinations: list.length });
+  };
+
   // ─── Add destination ───────────────────────────────────────────────────────
-  const handleAdd = () => {
-    if (!newDest.streamKey.trim() && newDest.platform !== 'custom') return;
+  // The typed key goes to the server once; the row keeps only the handle it answers with.
+  const handleAdd = async () => {
+    if (!newDest.key.trim() && newDest.platform !== 'custom') return;
+    setAdding(true);
+    setAddError(null);
+    const r = await registerDestination(effectiveRoom, newDest);
+    setAdding(false);
+    if (!r.ok) { setAddError(r.message); return; }
     const preset = PLATFORMS[newDest.platform];
     const dest: Destination = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       platform: newDest.platform,
-      label: newDest.label || preset.label,
-      rtmpUrl: newDest.rtmpUrl || preset.rtmpUrl,
-      streamKey: newDest.streamKey,
+      format: defaultFormat(newDest.platform),
+      label: newDest.label || (newDest.platform === 'custom' && r.destination.host ? r.destination.host : preset.label),
+      ref: { handle: r.destination.handle },
       status: 'idle',
       enabled: true,
     };
     setDestinations(prev => [...prev, dest]);
-    setNewDest({ platform: 'youtube', label: '', rtmpUrl: '', streamKey: '' });
+    setNewDest(emptyDraft());
     setShowAddForm(false);
   };
 
@@ -160,74 +253,136 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     setDestinations(prev => prev.map(d => d.id === id ? { ...d, status, error } : d));
   }, []);
 
+  /** Signed-in destinations are set up on the platform by the server (a handle comes back); those that cannot go live say why and drop out. */
+  const prepareEnabled = async (enabled: Destination[]): Promise<Destination[]> => {
+    const pending = toPrepare(enabled);
+    if (!pending.length) return enabled;
+    const r = await prepareSignedIn(effectiveRoom, pending.map((d) => d.signedIn as SignedInRef), title, description);
+    if (!r.ok) {
+      pending.forEach((d) => setDestStatus(d.id, 'error', r.message));
+      return enabled.filter((d) => !pending.includes(d));
+    }
+    const byId = new Map(r.results.map((x) => [x.destinationId, x]));
+    const ready: Destination[] = [];
+    for (const d of enabled) {
+      const res = d.signedIn && !d.ref ? byId.get(d.signedIn.destinationId) : undefined;
+      if (!res) { ready.push(d); continue; }
+      const next: Destination = res.ok
+        ? { ...d, ref: { handle: res.handle }, watchUrl: res.watchUrl, note: res.note, help: undefined }
+        // The server names the platform's own help page; Cue's guide for the platform covers the same fix in Cue's words.
+        : { ...d, status: 'error', error: res.message, help: res.help ? guidePath(streamGuideId(d.platform)) : res.reconnect ? '/dashboard/settings?s=live' : undefined };
+      setDestinations((prev) => prev.map((x) => (x.id === d.id ? next : x)));
+      if (res.ok) ready.push(next);
+    }
+    return ready;
+  };
+
   // ─── Go Live ───────────────────────────────────────────────────────────────
   const handleGoLive = async () => {
-    const enabled = destinations.filter(d => d.enabled);
-    if (!enabled.length) {
+    const chosen = destinations.filter(d => d.enabled);
+    if (!chosen.length) {
       setGlobalError('Enable at least one destination before going live.');
       return;
     }
     setGlobalError(null);
     setIsStreaming(true);
-    enabled.forEach(d => setDestStatus(d.id, 'connecting'));
+    chosen.forEach(d => setDestStatus(d.id, 'connecting'));
+    const enabled = await prepareEnabled(chosen);
+    if (!enabled.length) { setIsStreaming(false); setGlobalError('None of the destinations could go live. Each one says why.'); return; }
 
-    try {
-      const data = await apiFetch('/api/livekit/egress/start', {
-        method: 'POST',
-        body: JSON.stringify({
-          roomName: effectiveRoom,
-          destinations: enabled.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })),
-        }),
-      });
-      egressIdRef.current = data.egressId;
-      enabled.forEach(d => setDestStatus(d.id, 'live'));
-    } catch (err) {
-      enabled.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
-      setGlobalError((err as Error).message);
+    const formats = Array.from(new Set(enabled.map(d => d.format)));
+    const results = await Promise.all(formats.map(async (format) => {
+      const group = enabled.filter(d => d.format === format);
+      try {
+        const data = await apiFetch('/api/livekit/egress/start', {
+          method: 'POST',
+          body: JSON.stringify({ roomName: effectiveRoom, format, quality, targets: group.map(d => d.ref) }),
+        });
+        egressIdRef.current[format] = data.egressId;
+        group.forEach(d => setDestStatus(d.id, 'live'));
+        return true;
+      } catch (err) {
+        group.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
+        setGlobalError((err as Error).message);
+        return false;
+      }
+    }));
+    if (!results.some(Boolean)) {
       setIsStreaming(false);
-    }
+      if (chosen.some((d) => d.signedIn)) void endSignedIn(effectiveRoom);
+    } else window.dispatchEvent(new Event(STREAM_STARTED_EVENT));
   };
 
   // ─── Stop Live ─────────────────────────────────────────────────────────────
   const handleStopLive = async () => {
-    if (!egressIdRef.current) return;
+    const ids = Object.values(egressIdRef.current).filter((x): x is string => Boolean(x));
+    if (!ids.length) return;
     try {
-      await apiFetch('/api/livekit/egress/stop', {
-        method: 'POST',
-        body: JSON.stringify({ egressId: egressIdRef.current }),
-      });
+      // The studio's live chip must not read this as the stream dropping (hooks/useLiveStatus.ts).
+      window.dispatchEvent(new Event(STREAM_STOPPED_EVENT));
+      await Promise.all(ids.map((egressId) => apiFetch('/api/livekit/egress/stop', { method: 'POST', body: JSON.stringify({ egressId }) })));
     } catch (err) {
       setGlobalError((err as Error).message);
     } finally {
-      egressIdRef.current = null;
+      egressIdRef.current = {};
       setIsStreaming(false);
-      setDestinations(prev => prev.map(d => ({ ...d, status: 'idle', error: undefined })));
+      // A signed-in destination gets a new broadcast next time, so its handle is dropped.
+      setDestinations(prev => prev.filter(d => !d.fromServer).map(d => ({ ...d, status: 'idle', error: undefined, help: undefined, note: undefined, ...(d.signedIn ? { ref: undefined, watchUrl: undefined } : {}) })));
     }
   };
 
   // ─── Toggle single destination (while live — add/remove from egress) ───────
   const handleToggle = async (id: string) => {
     const dest = destinations.find(d => d.id === id);
-    if (!dest) return;
+    if (!dest || dest.fromServer) return;
+
+    if (dest.signedIn?.notSetUp) {
+      setGlobalError(dest.signedIn.notSetUp);
+      return;
+    }
+    if (isStreaming && dest.signedIn && !dest.ref) {
+      setGlobalError(`${dest.label} joins when you go live. End the stream and go live again to add it.`);
+      return;
+    }
+    // Can't enable a destination that has no stream key yet (e.g. a seeded row).
+    if (!dest.enabled && !dest.signedIn && !dest.ref) {
+      setGlobalError(`Add a stream key for ${dest.label} before enabling it.`);
+      return;
+    }
 
     if (!isStreaming) {
+      setGlobalError(null);
       setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: !d.enabled } : d));
       return;
     }
 
-    // While live: add or remove from running egress
-    if (!egressIdRef.current) return;
-    const fullUrl = dest.streamKey
-      ? `${dest.rtmpUrl.replace(/\/$/, '')}/${dest.streamKey}`
-      : dest.rtmpUrl;
-
+    // While live: add or remove from the egress of this destination's canvas
+    const egressId = egressIdRef.current[dest.format];
+    if (!egressId) {
+      if (dest.enabled) return;
+      // First destination of this canvas while live: start its stream.
+      setDestStatus(id, 'connecting');
+      try {
+        const data = await apiFetch('/api/livekit/egress/start', {
+          method: 'POST',
+          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, quality, targets: [dest.ref] }),
+        });
+        egressIdRef.current[dest.format] = data.egressId;
+        setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
+        window.dispatchEvent(new Event(STREAM_STARTED_EVENT));
+      } catch (err) {
+        setDestStatus(id, 'error', (err as Error).message);
+      }
+      return;
+    }
+    // Named by reference: the server finds the address it pushes to.
     try {
       if (dest.enabled) {
         // Disable — remove from egress
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId: egressIdRef.current, removeUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, remove: [dest.ref] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: false, status: 'idle' } : d));
       } else {
@@ -235,7 +390,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId: egressIdRef.current, addUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, add: [dest.ref] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
       }
@@ -249,231 +404,119 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName }
     setDestinations(prev => prev.filter(d => d.id !== id));
   };
 
-  if (!isOpen) return null;
-
   const liveCount = destinations.filter(d => d.status === 'live').length;
+  const signedInNames = Array.from(new Set(destinations.filter((d) => d.enabled && d.signedIn).map((d) => PLATFORMS[d.platform].label.replace(/ Live$/, '')))).join(' and ');
   const enabledCount = destinations.filter(d => d.enabled).length;
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-40" onClick={onClose} />
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      title={isStreaming ? 'You are live' : 'Go live'}
+      description={isStreaming ? `Streaming to ${liveCount} ${liveCount === 1 ? 'destination' : 'destinations'}. Recording carries on as normal.` : 'Pick where the show goes. Only people on stage are in the stream.'}
+      maxWidth="max-w-lg"
+    >
+      <div className="max-h-[62vh] space-y-5 overflow-y-auto pr-1">
+        {globalError && <p role="alert" className="rounded-[12px] border-[1.5px] border-[#FF3B1F] px-3 py-2 text-[13px] text-[#C42A14]">{globalError}</p>}
 
-      <div className="fixed right-0 top-0 bottom-0 w-full max-w-md bg-[#0f1117]/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl z-50 flex flex-col">
+        {!isStreaming && preflight && <GoLiveChecks {...preflight} />}
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className={`w-2.5 h-2.5 rounded-full ${isStreaming ? 'bg-red-500 animate-pulse' : 'bg-gray-500'}`} />
-            <h2 className="text-lg font-bold text-white">Live Stream</h2>
-            {isStreaming && (
-              <span className="px-2 py-0.5 bg-red-500/20 border border-red-500/40 rounded text-red-400 text-xs font-semibold">
-                LIVE · {liveCount} dest
-              </span>
-            )}
-          </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <SetupPicker disabled={isStreaming} onApply={applySetup} preferId={preferSetupId} active={setupName} />
 
-        {/* Scrollable content */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        {!isStreaming && signedInNames && <LiveDetails title={title} description={description} onTitle={setTitle} onDescription={setDescription} platforms={signedInNames} />}
 
-          {/* Global error */}
-          {globalError && (
-            <div className="flex items-start gap-3 p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">
-              <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-              <span>{globalError}</span>
-            </div>
-          )}
-
-          {/* Platform quick-add buttons */}
-          {!showAddForm && (
-            <div>
-              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-3">Add destination</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(Object.entries(PLATFORMS) as [Platform, typeof PLATFORMS[Platform]][]).map(([key, p]) => {
-                  const Icon = p.icon;
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => {
-                        setNewDest({ platform: key, label: p.label, rtmpUrl: p.rtmpUrl, streamKey: '' });
-                        setShowAddForm(true);
-                      }}
-                      disabled={isStreaming}
-                      className="flex flex-col items-center gap-2 p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <Icon className="w-6 h-6 text-white" />
-                      <span className="text-white text-xs font-medium truncate w-full text-center">{p.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Add form */}
-          {showAddForm && (
-            <div className="bg-white/5 border border-white/10 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-white font-semibold text-sm">{PLATFORMS[newDest.platform].label}</span>
-                <button onClick={() => setShowAddForm(false)} className="text-gray-400 hover:text-white p-1">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Custom label */}
-              <input
-                type="text"
-                placeholder={`Name (e.g. ${PLATFORMS[newDest.platform].label})`}
-                value={newDest.label}
-                onChange={e => setNewDest(p => ({ ...p, label: e.target.value }))}
-                className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50"
-              />
-
-              {/* Custom RTMP URL (only shown for custom) */}
-              {newDest.platform === 'custom' && (
-                <input
-                  type="text"
-                  placeholder="RTMP URL (e.g. rtmp://a.rtmp.youtube.com/live2)"
-                  value={newDest.rtmpUrl}
-                  onChange={e => setNewDest(p => ({ ...p, rtmpUrl: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
-                />
-              )}
-
-              {/* Stream key */}
-              <div>
-                <input
-                  type="password"
-                  placeholder="Stream key"
-                  value={newDest.streamKey}
-                  onChange={e => setNewDest(p => ({ ...p, streamKey: e.target.value }))}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 outline-none focus:border-[#FF6600]/50 font-mono"
-                />
-                <p className="text-gray-500 text-xs mt-1">
-                  {newDest.platform === 'youtube' && 'Get your stream key from YouTube Studio → Go Live → Stream'}
-                  {newDest.platform === 'twitch' && 'Get your stream key from Twitch → Dashboard → Settings → Stream'}
-                  {newDest.platform === 'facebook' && 'Get your stream key from Facebook → Live Producer'}
-                  {newDest.platform === 'instagram' && 'Get your stream key from Instagram → Go Live → stream key'}
-                  {newDest.platform === 'tiktok' && 'Get your stream key from TikTok LIVE Studio'}
-                  {newDest.platform === 'custom' && 'Full RTMP URL and stream key from your platform'}
-                </p>
-              </div>
-
-              <button
-                onClick={handleAdd}
-                disabled={!newDest.streamKey.trim() && newDest.platform !== 'custom'}
-                className="w-full py-2 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm"
-              >
-                Add destination
-              </button>
-            </div>
-          )}
-
-          {/* Destination list */}
+        <section className="space-y-2">
+          <p className="text-[14px] font-semibold">Destinations</p>
+          {destinations.length === 0 && !showAddForm && <p className="text-[13px] text-[#4A4E55]">{setupName ? 'This setup has no destinations yet.' : 'Pick a setup above, or add a destination for this show.'}</p>}
           {destinations.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">Destinations</p>
-              {destinations.map(dest => {
-                const platform = PLATFORMS[dest.platform];
-                const Icon = platform.icon;
-                return (
-                  <div
-                    key={dest.id}
-                    className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all ${
-                      dest.status === 'live'
-                        ? 'bg-red-500/10 border-red-500/30'
-                        : dest.status === 'error'
-                        ? 'bg-red-900/20 border-red-700/30'
-                        : 'bg-white/5 border-white/10'
-                    }`}
-                  >
-                    {/* Platform icon */}
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: platform.color + '33', border: `1px solid ${platform.color}55` }}>
-                      <Icon className="w-5 h-5 text-white" />
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="text-white text-sm font-medium truncate">{dest.label}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        {dest.status === 'idle' && <span className="text-gray-500 text-xs">Ready</span>}
-                        {dest.status === 'connecting' && (
-                          <span className="text-yellow-400 text-xs flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Connecting…</span>
-                        )}
-                        {dest.status === 'live' && (
-                          <span className="text-red-400 text-xs flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse inline-block" />LIVE</span>
-                        )}
-                        {dest.status === 'error' && (
-                          <span className="text-red-400 text-xs truncate">{dest.error || 'Error'}</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Toggle */}
-                    <button
-                      onClick={() => handleToggle(dest.id)}
-                      disabled={dest.status === 'connecting'}
-                      className={`relative w-11 h-6 rounded-full transition-colors flex-shrink-0 disabled:opacity-50 ${
-                        dest.enabled ? 'bg-[#FF6600]' : 'bg-gray-600'
-                      }`}
-                    >
-                      <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${dest.enabled ? 'right-0.5' : 'left-0.5'}`} />
-                    </button>
-
-                    {/* Remove */}
-                    <button
-                      onClick={() => handleRemove(dest.id)}
-                      disabled={isStreaming}
-                      className="text-gray-500 hover:text-red-400 transition-colors p-1 disabled:opacity-30 disabled:cursor-not-allowed"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            <ul className="divide-y divide-black/10 overflow-hidden rounded-[16px] border-[1.5px] border-black">
+              {destinations.map((dest) => (
+                <DestinationRow key={dest.id} dest={dest} isStreaming={isStreaming}
+                  onToggle={() => void handleToggle(dest.id)} onRemove={() => handleRemove(dest.id)}
+                  onFormat={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: NEXT_FORMAT[d.format] } : d))}
+                  onAddKey={() => { setNewDest(emptyDraft(dest.platform, dest.label)); setAddError(null); setShowAddForm(true); handleRemove(dest.id); }} />
+              ))}
+            </ul>
           )}
-
-          {/* Empty state */}
-          {destinations.length === 0 && !showAddForm && (
-            <div className="text-center py-12">
-              <Wifi className="w-10 h-10 text-gray-600 mx-auto mb-3" />
-              <p className="text-gray-400 text-sm font-medium">No destinations yet</p>
-              <p className="text-gray-600 text-xs mt-1">Pick a platform above to add a stream destination</p>
-            </div>
+          {showAddForm ? (
+            <AddDestination value={newDest} onChange={setNewDest} onAdd={() => void handleAdd()} busy={adding} error={addError} onCancel={() => { setShowAddForm(false); setNewDest(emptyDraft()); }} />
+          ) : !isStreaming && (
+            <button type="button" onClick={() => { setNewDest(emptyDraft()); setAddError(null); setShowAddForm(true); }}
+              className="flex w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-dashed border-black/40 py-2.5 text-[14px] font-medium hover:border-black hover:bg-[#F6F7F8]">
+              <Plus className="h-4 w-4" /> Add a destination
+            </button>
           )}
-        </div>
+        </section>
+      </div>
 
-        {/* Footer — Go Live button */}
-        {destinations.length > 0 && (
-          <div className="px-6 py-4 border-t border-white/10 flex-shrink-0 space-y-2">
-            {isStreaming ? (
-              <button
-                onClick={handleStopLive}
-                className="w-full py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                <WifiOff className="w-5 h-5" />
-                Stop Streaming
-              </button>
-            ) : (
-              <button
-                onClick={handleGoLive}
-                disabled={enabledCount === 0}
-                className="w-full py-3 bg-[#FF6600] hover:bg-[#FF6600]/80 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                <Wifi className="w-5 h-5" />
-                Go Live {enabledCount > 0 ? `· ${enabledCount} destination${enabledCount > 1 ? 's' : ''}` : ''}
-              </button>
-            )}
-            <p className="text-center text-gray-600 text-xs">
-              Powered by LiveKit Egress · Low-latency composite stream
-            </p>
-          </div>
+      <div className="mt-5 space-y-3">
+        {!isStreaming && <TestStream roomName={effectiveRoom} disabled={false} />}
+        {isStreaming ? (
+          <button type="button" onClick={handleStopLive} className="w-full rounded-full border-2 border-black bg-[#FF3B1F] py-3 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000]">
+            End stream
+          </button>
+        ) : (
+          <button type="button" onClick={handleGoLive} disabled={enabledCount === 0} className="w-full rounded-full border-2 border-black bg-[#C7F000] py-3 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:opacity-40 disabled:shadow-none">
+            {enabledCount === 0 ? 'Go live' : `Go live · ${enabledCount} ${enabledCount === 1 ? 'destination' : 'destinations'}`}
+          </button>
         )}
       </div>
-    </>
+    </Modal>
+  );
+}
+
+function Switch({ on, onClick, disabled, label }: { on: boolean; onClick: () => void; disabled?: boolean; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onClick} disabled={disabled}
+      className={`relative h-6 w-10 shrink-0 rounded-full border-[1.5px] border-black transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black ${on ? 'bg-[#C7F000]' : 'bg-white'}`}>
+      <span className={`absolute top-[3px] h-[15px] w-[15px] rounded-full bg-black transition-[left] ${on ? 'left-[19px]' : 'left-[3px]'}`} />
+    </button>
+  );
+}
+
+/** A row's one status line; a signed-in destination's error links to the fix (the platform's How to connect guide, or Settings to reconnect). */
+function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
+  if (dest.status === 'connecting') return <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> {dest.signedIn && !dest.ref ? 'Setting up on the platform' : 'Connecting'}</span>;
+  if (dest.status === 'live') {
+    return <span><span className="font-semibold text-[#C42A14]">Live</span>{dest.watchUrl && <> · <a href={dest.watchUrl} target="_blank" rel="noreferrer" className="underline">Watch</a></>}{dest.note && <span className="block whitespace-normal">{dest.note}</span>}</span>;
+  }
+  if (dest.status === 'error') {
+    const help = dest.help ? <> <a href={dest.help} target="_blank" rel="noreferrer" className="font-medium text-black underline">{dest.help.startsWith('/dashboard/') ? 'Reconnect' : 'How to turn it on'}</a></> : null;
+    return <span className="whitespace-normal text-[#C42A14]">{dest.error || 'Could not connect'}{help}</span>;
+  }
+  if (dest.signedIn) {
+    if (dest.signedIn.notSetUp) return <span className="whitespace-normal">{dest.signedIn.notSetUp}</span>;
+    const acc = dest.signedIn.account;
+    if (!acc) return 'This account was disconnected. Pick another in Setups.';
+    if (acc.status === 'reconnect' || !acc.canLive) return <span>Needs reconnecting <a href="/dashboard/settings?s=live" target="_blank" rel="noreferrer" className="font-medium text-black underline">Reconnect</a></span>;
+    return dest.enabled ? `Signed in as ${acc.name}` : 'Off';
+  }
+  return needsKey ? 'Needs a stream key' : dest.enabled ? 'Ready' : 'Off';
+}
+
+/** "Delayed by 30 s" (backend utils/streamDelay.ts delayLabel). */
+const delayText = (sec: number): string => (sec >= 60 && sec % 60 === 0 ? `Delayed by ${sec / 60} min` : `Delayed by ${sec} s`);
+
+function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAddKey }: { dest: Destination; isStreaming: boolean; onToggle: () => void; onRemove: () => void; onFormat: () => void; onAddKey: () => void }) {
+  const Icon = PLATFORMS[dest.platform].icon;
+  const needsKey = !dest.fromServer && !dest.signedIn && !dest.ref;
+  const status = rowStatus(dest, needsKey);
+  return (
+    <li className="flex items-center gap-3 px-3 py-2.5">
+      <Icon className="h-5 w-5 shrink-0 text-black" />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-[14px] font-medium">
+          <span className="truncate">{dest.label}</span>
+          <button type="button" disabled={isStreaming} onClick={onFormat} title="Which picture this destination gets. Click to change."
+            className="rounded-full border border-black/25 px-1.5 text-[11px] font-semibold text-[#4A4E55] hover:border-black hover:text-black disabled:opacity-60">{FORMAT_LABEL[dest.format]}</button>
+          {dest.delaySec ? <span data-testid="delay-chip" title="Viewers on this destination see the show this much later (set in the setup)." className="shrink-0 rounded-full bg-[#F6F7F8] px-1.5 text-[11px] font-semibold text-black ring-1 ring-[#E3E5E8]">{delayText(dest.delaySec)}</span> : null}
+        </p>
+        <p className={`${dest.status === 'error' || dest.note || dest.signedIn?.notSetUp ? '' : 'truncate'} text-[12px] text-[#4A4E55]`}>{status}</p>
+      </div>
+      {needsKey
+        ? <button type="button" onClick={onAddKey} disabled={isStreaming} className="rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40">Add key</button>
+        : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer || Boolean(dest.signedIn?.notSetUp)} label={`Stream to ${dest.label}`} />}
+      {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className="grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black"><Trash2 className="h-4 w-4" /></button>}
+    </li>
   );
 }

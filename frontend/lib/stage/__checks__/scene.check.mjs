@@ -1,0 +1,41 @@
+// Run: node --experimental-strip-types lib/stage/__checks__/scene.check.mjs
+// scene.ts imports './alerts' without an extension (Next resolves it); add .ts here.
+import { registerHooks } from 'node:module';
+registerHooks({ resolve(spec, ctx, next) { try { return next(spec, ctx); } catch (e) { if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx); throw e; } } });
+const { placePeople, cropBox, newLayer } = await import('../scene.ts');
+let fail = 0;
+const t = (n, ok, x = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (x ? '  ' + x : '')); };
+const H = { key: 'h', name: 'Host', host: true }, A = { key: 'a', name: 'Ann' }, B = { key: 'b', name: 'Bo', speaking: true }, C = { key: 'c', name: 'Cy' };
+const people = [H, A, B, C];
+const cam = { ...newLayer('person'), id: 'cam', props: { bind: 'host' } };
+const g1 = { ...newLayer('person'), id: 'g1', props: { bind: 'guest-1' } };
+const grid = { ...newLayer('grid'), id: 'grid' };
+const m = placePeople({ id: 's', name: 's', layers: [newLayer('color'), cam, g1, grid] }, people);
+t('host layer gets the host', m.get('cam')[0].key === 'h');
+t('guest-1 is the first non-host', m.get('g1')[0].key === 'a');
+t('grid gets everyone not placed', m.get('grid').map((p) => p.key).join() === 'b,c', m.get('grid').map((p) => p.key).join());
+const sp = { ...newLayer('person'), id: 'sp', props: { bind: 'speaker' } };
+const m2 = placePeople({ id: 's', name: 's', layers: [sp, grid] }, people);
+t('speaker layer shows the active speaker', m2.get('sp')[0].key === 'b');
+t('speaker layer does not remove them from the grid', m2.get('grid').length === 4);
+const m3 = placePeople({ id: 's', name: 's', layers: [{ ...g1, props: { bind: 'guest-9' } }] }, people);
+t('missing guest leaves the layer empty', m3.get('g1').length === 0);
+const hidden = placePeople({ id: 's', name: 's', layers: [{ ...cam, visible: false }, grid] }, people);
+t('hidden person layer does not take anyone', hidden.get('grid').length === 4);
+// Phone cameras on stage (lib/phoneCamera): placed only by name or the grid, never as a guest, host or speaker.
+const HP = { key: 'phone:h', name: 'Host' }, AP = { key: 'phone:a', name: 'Ann' };
+const withPhones = [H, HP, A, AP, B];
+const hp = { ...newLayer('person'), id: 'hp', props: { bind: 'host-phone' } };
+const g2 = { ...newLayer('person'), id: 'g2', props: { bind: 'guest-2' } };
+const ap = { ...newLayer('person'), id: 'ap', props: { bind: 'user:phone:a' } };
+const m4 = placePeople({ id: 's', name: 's', layers: [cam, hp, g1, g2, grid] }, withPhones);
+t('host-phone shows the host phone', m4.get('hp')[0].key === 'phone:h');
+t('guest-N skips phone cameras', m4.get('g1')[0].key === 'a' && m4.get('g2')[0].key === 'b');
+t('an unplaced phone sits in the grid', m4.get('grid').map((p) => p.key).join() === 'phone:a', m4.get('grid').map((p) => p.key).join());
+t('a phone is bound by user:phone:<id>', placePeople({ id: 's', name: 's', layers: [ap] }, withPhones).get('ap')[0].key === 'phone:a');
+t('host-phone with no phone is empty', placePeople({ id: 's', name: 's', layers: [hp] }, people).get('hp').length === 0);
+t('speaker is never a phone', placePeople({ id: 's', name: 's', layers: [sp] }, [HP, H]).get('sp')[0].key === 'h');
+const c = cropBox({ t: 0, r: 25, b: 0, l: 25 });
+t('crop 25% each side doubles width and shifts left by half', c.width === '200%' && c.left === '-50%', JSON.stringify(c));
+t('no crop is identity', JSON.stringify(cropBox({ t: 0, r: 0, b: 0, l: 0 })) === JSON.stringify({ left: '0%', top: '0%', width: '100%', height: '100%' }));
+process.exit(fail ? 1 : 0);

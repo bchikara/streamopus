@@ -2,15 +2,26 @@ import { Request, Response } from 'express';
 import { storageService } from './storageService';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
-import { S3Client, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { CleanSound } from '../models/CleanSound';
+import { isCurrent } from './cleanSound/chain';
+import { storedSteady } from './footage/store';
+import type { FootageKind } from '../models/FootageJob';
+import { GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Readable } from 'stream';
+import fs from 'fs';
+import path from 'path';
 import { logger } from '../utils/logger';
+import { isPathInside } from '../utils/pathInside';
 import type {
   FileInfo,
   RangeHeader,
   StreamOptions,
   RecordingVideoStreamOptions,
 } from '../types/services';
+import { canOnDoc } from './workspaceAccess';
+import { BUCKET_NAME, cancels, s3Client, sendStream } from './streamSend';
+
+export { sendStream, cancelStream } from './streamSend';
 
 export type { RangeHeader, StreamOptions, RecordingVideoStreamOptions } from '../types/services';
 
@@ -25,31 +36,26 @@ interface AccessTrack {
   format?: string;
   type?: string;
   recordingId?: unknown;
+  proxy?: { status?: string; key?: string };
 }
 interface AccessRecording {
   tracks?: AccessTrack[];
-  projectId?: { userId?: { toString(): string } } | null;
+  projectId?: { userId?: { toString(): string }; workspaceId?: unknown } | null;
   videoUrl?: string;
 }
 
-// Initialize S3 client for R2
-const s3Client = new S3Client({
-  region: 'us-east-1',
-  endpoint: process.env.R2_ENDPOINT,
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID || '',
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || '',
-  },
-  forcePathStyle: true,
-});
-
-const BUCKET_NAME = process.env.R2_BUCKET_NAME || 'opus';
 
 /**
  * Streaming Service - Handles chunked file streaming with range requests
  * Isolated for easy extraction to microservice if needed
  */
-export class StreamService {
+export const EXTENSIONS: Record<string, string> = {
+  'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/flac': 'flac',
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
+};
+const extensionFor = (mimeType: string): string => EXTENSIONS[mimeType.split(';')[0]] ?? 'bin';
+
+class StreamService {
   private readonly DEFAULT_CHUNK_SIZE = 1024 * 1024; // 1MB chunks
 
   /**
@@ -127,9 +133,9 @@ export class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
       const project = recording.projectId;
-      if (!project || project.userId?.toString() !== userId) {
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -184,13 +190,29 @@ export class StreamService {
       Range: start !== undefined && end !== undefined ? `bytes=${start}-${end}` : undefined,
     });
 
-    const response = await s3Client.send(command);
+    const cancel = new AbortController();
+    const response = await s3Client.send(command, { abortSignal: cancel.signal });
 
     if (!response.Body) {
       throw new Error('No response body from R2');
     }
 
-    return response.Body as Readable;
+    const body = response.Body as Readable;
+    cancels.set(body, cancel);
+    return body;
+  }
+
+  /** One stored file by key, with range support, for callers that already checked access (a clip playing into a live show). */
+  async sendStoredFile(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
+    await this.sendKey(res, key, range, mimeType);
+  }
+
+  /** Sends one stored file, with range support (the clean copies, services/cleanSound/). */
+  private async sendKey(res: Response, key: string, range: string | undefined, mimeType: string): Promise<void> {
+    const info = await this.getR2FileInfo(key);
+    if (!info.exists) { res.status(404).json({ error: 'File not found' }); return; }
+    if (range) await this.handleR2RangeRequest(res, key, range, info, mimeType);
+    else await this.handleR2FullFileRequest(res, key, info, mimeType);
   }
 
   /**
@@ -201,30 +223,101 @@ export class StreamService {
     const { userId, trackId, range } = options;
 
     // 1. Validate access
-    const { authorized, track, s3Key } = await this.validateAccess(userId, trackId);
+    const access = await this.validateAccess(userId, trackId);
+    const { authorized, track } = access;
+    // ?v=preview: the browser copy of an added file when it has one (services/media/prepare.ts); otherwise the original.
+    const preview = req.query.v === 'preview' && track?.proxy?.status === 'ready' && track.proxy.key ? track.proxy : null;
+    const s3Key = preview?.key ?? access.s3Key;
 
     if (!authorized || !s3Key || !track) {
       res.status(403).json({ error: 'Access denied' });
       return;
     }
 
-    // 2. Get file info from R2
-    const fileInfo: FileInfo = await this.getR2FileInfo(s3Key);
-
-    if (!fileInfo.exists) {
-      res.status(404).json({ error: 'File not found in R2' });
+    // ?v=clean-light|clean-strong|clean-a<amount>|clean-s<amount> (studio sound): the cleaned voice (services/cleanSound/), never the original in its place.
+    const cleanWanted = /^clean-(light|strong|[as]\d{2,3})$/.exec(String(req.query.v ?? ''));
+    if (cleanWanted) {
+      const row = await CleanSound.findOne({ trackId, strength: cleanWanted[1] }).select('status engine sourceKey key previewKey').lean<{ status: string; engine: string; sourceKey: string; key?: string; previewKey?: string }>();
+      if (!row?.previewKey || !isCurrent(row, String(access.s3Key))) { res.status(404).json({ error: 'No clean copy yet' }); return; }
+      await this.sendKey(res, row.previewKey, range, 'audio/mp4');
       return;
     }
 
-    // Use track's format to determine MIME type
-    const mimeType = this.getMimeTypeFromTrack(track);
+    // ?v=steady-light|steady-strong: the steadied picture (services/footage/), never the original in its place.
+    const steadyWanted = /^steady-(light|strong)$/.exec(String(req.query.v ?? ''));
+    if (steadyWanted) {
+      const key = await storedSteady(trackId, String(access.s3Key), steadyWanted[0] as FootageKind);
+      if (!key) { res.status(404).json({ error: 'No steady copy yet' }); return; }
+      await this.sendKey(res, key, range, 'video/mp4');
+      return;
+    }
 
-    // 3. Handle range requests (chunked streaming)
-    if (range) {
-      await this.handleR2RangeRequest(res, s3Key, range, fileInfo, mimeType);
+    const mimeType = preview ? (track.type === 'audio' ? 'audio/mp4' : 'video/mp4') : this.getMimeTypeFromTrack(track);
+    // ?download=<name>: saved under a readable name with the right extension (the page is on another origin, so <a download> alone is ignored).
+    const downloadAs = typeof req.query.download === 'string' ? req.query.download.replace(/[^\w .()-]/g, '').trim().slice(0, 120) : '';
+    if (downloadAs) res.setHeader('Content-Disposition', `attachment; filename="${downloadAs}.${extensionFor(mimeType)}"`);
+
+    // 2. Get file info from R2
+    const fileInfo: FileInfo = await this.getR2FileInfo(s3Key);
+
+    if (fileInfo.exists) {
+      // 3a. Stream from R2 (chunked recordings, extracted audio, multipart uploads)
+      if (range) {
+        await this.handleR2RangeRequest(res, s3Key, range, fileInfo, mimeType);
+      } else {
+        await this.handleR2FullFileRequest(res, s3Key, fileInfo, mimeType);
+      }
+      return;
+    }
+
+    // 3b. Local-disk fallback — REST uploads (and FFmpeg-extracted audio) land
+    // under uploads/ on disk and are not necessarily mirrored to R2.
+    const localPath = this.resolveLocalPath(s3Key);
+    if (localPath) {
+      this.streamLocalFile(res, localPath, range, mimeType);
+      return;
+    }
+
+    logger.warn('Track file not found in R2 or on disk', { s3Key });
+    res.status(404).json({ error: 'File not found' });
+  }
+
+  /** Resolve an s3Key to an existing local file under uploads/, or null. */
+  resolveLocalPath(s3Key: string): string | null {
+    const uploadsRoot = path.join(process.cwd(), 'uploads');
+    const candidates = [
+      path.join(process.cwd(), s3Key),                                  // s3Key already includes uploads/
+      path.join(uploadsRoot, s3Key),                                    // uploads/ + s3Key
+      path.join(uploadsRoot, s3Key.replace(/^uploads\//, '')),          // strip duplicate uploads/
+    ];
+    for (const p of candidates) {
+      // Guard against path traversal: must stay within uploads/
+      const resolved = path.resolve(p);
+      if (isPathInside(uploadsRoot, resolved) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+        return resolved;
+      }
+    }
+    return null;
+  }
+
+  /** Stream a local file with HTTP range support (mirrors the R2 range path). */
+  private streamLocalFile(res: Response, filePath: string, rangeHeader: string | undefined, mimeType: string): void {
+    const size = fs.statSync(filePath).size;
+    if (rangeHeader) {
+      const range = this.parseRange(rangeHeader, size);
+      if (!range) { res.status(416).send('Range Not Satisfiable'); return; }
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Content-Length', range.end - range.start + 1);
+      res.setHeader('Content-Type', mimeType);
+      sendStream(fs.createReadStream(filePath, { start: range.start, end: range.end }), res);
     } else {
-      // Full file request (fallback for older browsers)
-      await this.handleR2FullFileRequest(res, s3Key, fileInfo, mimeType);
+      res.status(200);
+      res.setHeader('Content-Length', size);
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      sendStream(fs.createReadStream(filePath), res);
     }
   }
 
@@ -234,6 +327,8 @@ export class StreamService {
   private getMimeTypeFromTrack(track: { format?: string; type?: string }): string {
     const format = track.format?.toLowerCase();
     const type = track.type;
+    // Studio takes store the real type (audio/webm, audio/mp4, audio/wav): serve it as it is.
+    if (format && /^(audio|video|image)\/[\w.+-]+$/.test(format)) return format;
 
     const mimeTypes: Record<string, string> = {
       // Audio
@@ -278,21 +373,14 @@ export class StreamService {
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Length', chunkSize);
     res.setHeader('Content-Type', mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache for 1 hour
+    res.setHeader('Cache-Control', 'private, max-age=3600'); // Cache for 1 hour
     // Note: CORS headers set by global middleware - don't override here
 
     try {
       // Stream the chunk from R2
       const stream = await this.createR2ReadStream(s3Key, start, end);
 
-      stream.on('error', (error) => {
-        logger.error('R2 stream error:', error as Error);
-        if (!res.headersSent) {
-          res.status(500).json({ error: 'Error streaming from R2' });
-        }
-      });
-
-      stream.pipe(res);
+      sendStream(stream, res);
     } catch (error) {
       logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
@@ -326,19 +414,12 @@ export class StreamService {
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Length', chunkSize);
     res.setHeader('Content-Type', fileInfo.mimeType);
-    res.setHeader('Cache-Control', 'public, max-age=3600'); // Cache for 1 hour
+    res.setHeader('Cache-Control', 'private, max-age=3600'); // Cache for 1 hour
 
     // Stream the chunk
     const stream = storageService.createReadStream(filePath, start, end);
 
-    stream.on('error', (error) => {
-      logger.error('Stream error:', error as Error);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Error streaming file' });
-      }
-    });
-
-    stream.pipe(res);
+    sendStream(stream, res);
   }
 
   /**
@@ -354,20 +435,13 @@ export class StreamService {
     res.setHeader('Content-Length', fileInfo.size);
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Accept-Ranges', 'bytes'); // Tell browser range requests are supported
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     // Note: CORS headers set by global middleware - don't override here
 
     try {
       const stream = await this.createR2ReadStream(s3Key);
 
-      stream.on('error', (error) => {
-        logger.error('R2 stream error:', error as Error);
-        if (!res.headersSent) {
-          res.status(500).json({ error: 'Error streaming from R2' });
-        }
-      });
-
-      stream.pipe(res);
+      sendStream(stream, res);
     } catch (error) {
       logger.error('Error creating R2 stream:', error as Error);
       if (!res.headersSent) {
@@ -388,18 +462,11 @@ export class StreamService {
     res.setHeader('Content-Length', fileInfo.size);
     res.setHeader('Content-Type', fileInfo.mimeType);
     res.setHeader('Accept-Ranges', 'bytes'); // Tell browser range requests are supported
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
 
     const stream = storageService.createReadStream(filePath);
 
-    stream.on('error', (error) => {
-      logger.error('Stream error:', error as Error);
-      if (!res.headersSent) {
-        res.status(500).json({ error: 'Error streaming file' });
-      }
-    });
-
-    stream.pipe(res);
+    sendStream(stream, res);
   }
 
   /**
@@ -417,9 +484,9 @@ export class StreamService {
         return { authorized: false };
       }
 
-      // Check if user owns the project
-      const project = recording.projectId as unknown as { userId?: { toString(): string } } | null;
-      if (!project || project.userId?.toString() !== userId) {
+      // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
+      const project = recording.projectId as unknown as { userId?: { toString(): string }; workspaceId?: unknown } | null;
+      if (!project || !(await canOnDoc(userId, project, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -485,6 +552,29 @@ export class StreamService {
     }
 
     return this.getR2FileInfo(s3Key);
+  }
+
+  /**
+   * Stream a recording's poster-frame thumbnail (JPG) from R2 (bucket is not
+   * public). Returns false if the recording has no thumbnail so the caller can
+   * 404 and the frontend falls back to a generated cover.
+   */
+  async streamThumbnail(where: { _id: string } | { posterKey: string }, res: Response, cache = 'public, max-age=86400'): Promise<boolean> {
+    const recording = await Recording.findOne(where).select('thumbnail').lean();
+    const key = (recording as { thumbnail?: string } | null)?.thumbnail;
+    if (!key) return false;
+
+    // R2 first, then local-disk fallback (mirrors streamFile).
+    const info = await this.getR2FileInfo(key);
+    if (info.exists) {
+      const stream = await this.createR2ReadStream(key);
+      res.status(200);
+      res.setHeader('Content-Type', 'image/jpeg');
+      res.setHeader('Cache-Control', cache);
+      sendStream(stream, res);
+      return true;
+    }
+    return false;
   }
 }
 

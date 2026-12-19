@@ -1,113 +1,46 @@
-import axios from 'axios';
 import fs from 'fs';
+import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { aiRegistry, transcriber } from './aiProviders';
+import { canonicalLanguage } from '../utils/languages/catalog';
+import { providerCode } from '../utils/languages/providerLanguages';
 
 import type { TranscriptWord, Transcript } from '../types/services';
 
 export type { TranscriptWord, Transcript } from '../types/services';
 
-const TRANSCRIPTION_API_URL = process.env.TRANSCRIPTION_API_URL || 'http://localhost:5002';
-
 export class TranscriptionService {
   /**
-   * Transcribe an audio file using Whisper
-   * @param audioPath - Absolute path to the audio file
-   * @param language - Optional language code (e.g., 'en'). Auto-detect if not provided.
-   * @param recordingId - Optional recording ID for progress tracking
-   * @returns Transcript object with word-level timestamps
+   * Transcribe one audio file with the configured provider (services/aiProviders/:
+   * local Whisper, Deepgram, AssemblyAI or OpenAI). Throws NotSetUpError when none is set up.
+   * @param language - Optional ISO 639-1 code. Auto-detect if not provided.
+   * @param recordingId - Lets the local service send progress for a whole-file request.
    */
-  static async transcribeAudio(
-    audioPath: string,
-    language?: string,
-    recordingId?: string
-  ): Promise<Transcript> {
+  static async transcribeAudio(audioPath: string, language?: string, recordingId?: string): Promise<Transcript> {
+    if (!fs.existsSync(audioPath)) throw new Error(`Audio file not found: ${audioPath}`);
+    const provider = transcriber();
+    logger.debug('Transcribing', { provider: provider.id, language: language || 'auto-detect', recordingId });
     try {
-      // Verify file exists
-      if (!fs.existsSync(audioPath)) {
-        throw new Error(`Audio file not found: ${audioPath}`);
-      }
-
-      logger.debug('Sending transcription request to Whisper service', { audioPath, language: language || 'auto-detect', recordingId });
-
-      // Call Whisper transcription service
-      const response = await axios.post(
-        `${TRANSCRIPTION_API_URL}/transcribe`,
-        {
-          audio_path: audioPath,
-          language: language || null,
-          recording_id: recordingId || null, // Pass recording_id for progress tracking
-        },
-        {
-          timeout: 600000, // 10 minute timeout for long audio files
-        }
-      );
-
-      if (!response.data.success) {
-        throw new Error(response.data.error || 'Transcription failed');
-      }
-
-      const transcript = response.data.transcript;
-
-      logger.debug('Transcription completed successfully!');
-      logger.debug('Language: ${transcript.language}');
-      logger.debug('Words: ${transcript.words.length}');
-      logger.debug('Duration: ${transcript.duration}s');
-      logger.debug('Text preview: ${transcript.fullText.substring(0, 100)}...');
-
+      const asked = language ? providerCode('transcribe', provider.id, language) : undefined;
+      const heard = await provider.transcribe({ file: audioPath, language: asked, recordingId, ...(env.TRANSCRIBE_TIMEOUT_MS > 0 ? { timeoutMs: env.TRANSCRIBE_TIMEOUT_MS } : {}) });
+      // Stored in Cue's spelling (Whisper says 'jw' for Javanese); an asked language stays as asked.
+      const transcript = { ...heard, language: language ?? canonicalLanguage(heard.language) ?? heard.language };
+      logger.debug('Transcription completed', { provider: provider.id, language: transcript.language, words: transcript.words.length, duration: transcript.duration });
       return transcript;
     } catch (error) {
-      logger.error('Transcription error', { error: (error as Error).message });
-
-      const code = (error as { code?: string }).code;
-
-      // Check if Whisper service is running
-      if (code === 'ECONNREFUSED') {
-        throw new Error(
-          `Cannot connect to transcription service at ${TRANSCRIPTION_API_URL}. ` +
-          `Make sure the service is running on port 5002.`
-        );
-      }
-
-      // Timeout error
-      if (code === 'ETIMEDOUT' || code === 'ECONNABORTED') {
-        throw new Error(
-          `Transcription timeout. The audio file may be too long. ` +
-          `Consider splitting it into smaller segments.`
-        );
-      }
-
+      logger.error('Transcription error', { provider: provider.id, error: (error as Error).message });
       throw error;
     }
   }
 
-  /**
-   * Check if transcription service is healthy
-   * @returns true if service is running and healthy
-   */
-  static async checkHealth(): Promise<boolean> {
-    try {
-      const response = await axios.get(`${TRANSCRIPTION_API_URL}/health`, {
-        timeout: 5000,
-      });
-      return response.data.status === 'healthy';
-    } catch (error) {
-      logger.error('Transcription service health check failed:', error as Error);
-      return false;
-    }
+  /** How long files are sent: in ~5 minute pieces, or whole (hosted providers that keep speakers across the take). */
+  static mode(): 'pieces' | 'whole' {
+    return aiRegistry().transcriber?.mode ?? 'pieces';
   }
 
-  /**
-   * Get list of available Whisper models
-   * @returns List of available models with details
-   */
-  static async getAvailableModels(): Promise<unknown> {
-    try {
-      const response = await axios.get(`${TRANSCRIPTION_API_URL}/models`);
-      return response.data;
-    } catch (error) {
-      logger.error('Failed to get available models:', error as Error);
-      return null;
-    }
+  /** Largest file the provider takes in one request (Infinity when it has no limit). */
+  static maxUploadBytes(): number {
+    return aiRegistry().transcriber?.maxUploadBytes ?? Number.POSITIVE_INFINITY;
   }
 
   /**

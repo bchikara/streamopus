@@ -1,22 +1,21 @@
-import axios from 'axios';
+import { fetchPreviewHtml } from './linkPreviewFetch';
 import * as cheerio from 'cheerio';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 import type { LinkPreviewData } from '../types/services';
 
 export type { LinkPreviewData } from '../types/services';
 
 // Create Redis client using same config as Bull queues
-const redis = new Redis({
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379'),
+const redis = new Redis(redisOptions({
   retryStrategy(times) {
     const delay = Math.min(times * 50, 2000);
     return delay;
   },
   maxRetriesPerRequest: 3,
   lazyConnect: true, // Don't connect until first use
-});
+}));
 
 // Fallback in-memory cache if Redis fails
 const memoryCache = new Map<string, { data: LinkPreviewData | null; timestamp: number }>();
@@ -113,18 +112,12 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | n
       return null;
     }
 
-    // Fetch the page with a timeout
-    const response = await axios.get(url, {
-      timeout: 10000,
-      maxRedirects: 5,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; OpusBot/1.0; +https://opus.com)',
-        'Accept': 'text/html,application/xhtml+xml',
-      },
-      validateStatus: (status) => status < 400,
-    });
-
-    const html = response.data;
+    // Public pages only, size and time capped (linkPreviewFetch.ts: SSRF guard).
+    const html = await fetchPreviewHtml(url);
+    if (html === null) {
+      cachePreview(url, null);
+      return null;
+    }
     const $ = cheerio.load(html);
 
     // Extract metadata with priority: Open Graph > Twitter Card > Standard meta tags

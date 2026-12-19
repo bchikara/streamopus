@@ -3,10 +3,24 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
 import { api, authApi } from '@/lib/api';
 import type { AuthTokenPayload } from '@/lib/api';
-import { client } from '@/lib/apollo/apollo-client';
 import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
+import { forgetPageCookie, rememberToken } from '@/lib/auth/rememberToken';
+import { noteCookieSession, startSessionKeeper } from '@/lib/auth/session';
+import { twoStepPath } from '@/lib/auth/twoStepApi';
+
+/**
+ * Two-step sign-in: the server answered "a code is needed" (backend
+ * services/twoStep/gate.ts). Nothing is signed in yet; the code page finishes
+ * it and goes on to the page the person was heading to.
+ */
+function toCodePage(response: unknown): boolean {
+  if (!(response && typeof response === 'object' && (response as { twoStep?: unknown }).twoStep === true)) return false;
+  const back = new URLSearchParams(window.location.search).get('redirect');
+  window.location.assign(twoStepPath(back));
+  return true;
+}
 
 // Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -15,11 +29,9 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, dispatch] = useReducer(authReducer, initialAuthState);
 
-  // Initialize auth on mount - now handled by UserProfileContext
-  useEffect(() => {
-    // User authentication is now handled by UserProfileContext using GraphQL
-    // This is kept for backward compatibility but does nothing
-  }, []);
+  // Keep the sign-in alive: renew the 15-minute token and retry after a 401 (lib/auth/session).
+  // Also drops the readable accessToken cookie older versions wrote (lib/auth/rememberToken).
+  useEffect(() => { forgetPageCookie(); return startSessionKeeper(); }, []);
 
   // Refresh user data - now handled by UserProfileContext with GraphQL
   const refreshUser = useCallback(async () => {
@@ -29,16 +41,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Login
-  const login = useCallback(async (email: string, password: string): Promise<AuthResponse> => {
+  const login = useCallback(async (email: string, password: string, rememberMe = true): Promise<AuthResponse> => {
     try {
       dispatch(setLoading(true));
-      const response = await authApi.signin({ email, password });
+      const response = await authApi.signin({ email, password, rememberMe });
+      if (toCodePage(response)) { dispatch(setLoading(false)); return { success: false, twoStep: true }; }
 
       if (response.success && response.data) {
         const { accessToken, user } = response.data;
         if (accessToken) {
-          localStorage.setItem('token', accessToken);
-          window.dispatchEvent(new Event('auth-token-changed'));
+          rememberToken(accessToken);
         }
         dispatch(setUser(user));
         dispatch(setLoading(false));
@@ -46,7 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         const errorMsg = response.message || 'Login failed';
         dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
+        return { success: false, message: errorMsg, unverified: response.emailVerified === false, code: (response as { code?: string }).code };
       }
     } catch (error) {
       const errorMsg = (error as Error).message || 'Login failed';
@@ -79,32 +91,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Google Login
-  const googleLogin = useCallback(async (credential: string): Promise<AuthResponse> => {
+  // Google / GitHub: the server answers an access token like a password sign-in.
+  const socialLogin = useCallback(async (path: string, body: Record<string, string>, label: string): Promise<AuthResponse> => {
     try {
       dispatch(setLoading(true));
-      const response = await api.post<AuthTokenPayload>('/api/oauth/google', { credential });
-
+      const response = await api.post<AuthTokenPayload>(path, body);
+      if (toCodePage(response)) { dispatch(setLoading(false)); return { success: false, twoStep: true }; }
       if (response.success && response.data) {
         const { accessToken, user: oauthUser } = response.data;
-        if (accessToken) {
-          localStorage.setItem('token', accessToken);
-          window.dispatchEvent(new Event('auth-token-changed'));
-        }
+        if (accessToken) rememberToken(accessToken);
         dispatch(setUser(oauthUser));
         dispatch(setLoading(false));
         return { success: true };
-      } else {
-        const errorMsg = response.message || 'Google login failed';
-        dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
       }
+      const errorMsg = response.message || `${label} sign-in failed`;
+      dispatch(setError(errorMsg));
+      return { success: false, message: errorMsg, code: response.code };
     } catch (error) {
-      const errorMsg = (error as Error).message || 'Google login failed';
+      const errorMsg = (error as Error).message || `${label} sign-in failed`;
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
   }, []);
+
+  const googleLogin = useCallback((credential: string) => socialLogin('/api/oauth/google', { credential }, 'Google'), [socialLogin]);
+  const githubLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/github', { code, state }, 'GitHub'), [socialLogin]);
+  const googleCodeLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/google/code', { code, state }, 'Google'), [socialLogin]);
+  // Workspace single sign-on: the provider's return page posts its code and state (backend services/sso/signIn.ts).
+  const ssoLogin = useCallback((code: string, state: string) => socialLogin('/api/auth/sso/callback', { code, state }, 'Single sign-on'), [socialLogin]);
 
   // Forgot Password
   const forgotPassword = useCallback(async (email: string): Promise<AuthResponse> => {
@@ -145,7 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         const errorMsg = response.message || 'Failed to reset password';
         dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
+        return { success: false, message: errorMsg, code: response.code };
       }
     } catch (error) {
       const errorMsg = (error as Error).message || 'Failed to reset password';
@@ -156,51 +170,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Logout
   const logout = useCallback(async () => {
-    const deleteCookie = (name: string) => {
-      const paths = ['/', '/api', '/graphql', '/dashboard'];
-      const hostname = window.location.hostname;
-      const domains = [hostname, `.${hostname}`, 'localhost', '.localhost', '127.0.0.1', ''];
-
-      paths.forEach(path => {
-        domains.forEach(domain => {
-          if (domain) {
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}; domain=${domain}`;
-            document.cookie = `${name}=; max-age=0; path=${path}; domain=${domain}`;
-          }
-          document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}`;
-          document.cookie = `${name}=; max-age=0; path=${path}`;
-        });
-        domains.forEach(domain => {
-          if (domain) {
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; domain=${domain}`;
-            document.cookie = `${name}=; max-age=0; domain=${domain}`;
-          }
-        });
-      });
-
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC`;
-      document.cookie = `${name}=; max-age=0`;
-    };
-
-    deleteCookie('accessToken');
-    deleteCookie('refreshToken');
-    deleteCookie('token');
-
+    // The sign-in cookies are HTTP-only and the API clears them (with COOKIE_DOMAIN, on the shared
+    // domain too); the page only drops its own copies: the token and any readable cookie from before.
+    forgetPageCookie();
     localStorage.removeItem('token');
     localStorage.clear();
-    window.dispatchEvent(new Event('auth-token-changed'));
 
     try {
       await authApi.logout();
     } catch {
       // server logout failure is non-fatal — local state is already cleared
     }
-
-    try {
-      await client.clearStore();
-    } catch {
-      // non-fatal
-    }
+    // After the server cleared its HTTP-only cookies, so the profile re-check (which also
+    // counts a cookie-only sign-in) finds this browser signed out.
+    noteCookieSession(null);
+    window.dispatchEvent(new Event('auth-token-changed'));
 
     dispatch(logoutAction());
   }, []);
@@ -224,6 +208,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signup,
     logout,
     googleLogin,
+    githubLogin,
+    googleCodeLogin,
+    ssoLogin,
     forgotPassword,
     resetPassword,
     refreshUser,

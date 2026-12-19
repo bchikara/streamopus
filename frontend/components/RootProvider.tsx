@@ -11,8 +11,10 @@ import { SocketProvider } from '@/contexts/SocketContext';
 import { MediaSettingsProvider } from '@/contexts/MediaSettingsContext';
 import { ChatProvider } from '@/contexts/ChatContext';
 import { RecordingProvider } from '@/contexts/RecordingContext';
-import { ApolloClientProvider } from '@/lib/apollo/apollo-provider';
 import ClientHydrator from './ClientHydrator';
+import { MotionPreference } from './MotionPreference';
+import { ConnectionBanner } from './tape/states/ConnectionBanner';
+import { TakeFinishing } from './tape/uploadTray/TakeFinishing';
 
 interface RootProviderProps {
   children: ReactNode;
@@ -22,7 +24,6 @@ interface RootProviderProps {
  * Root Provider component that wraps all app providers
  *
  * Combines:
- * - Apollo Client Provider (for GraphQL)
  * - LanguageProvider (for internationalization)
  * - ToastProvider (for notifications)
  * - AuthProvider (for authentication state)
@@ -33,11 +34,11 @@ interface RootProviderProps {
  * - MediaSettingsProvider (for media device and background settings)
  * - RecordingProvider (for recording state and upload queue)
  * - ClientHydrator (for preventing hydration mismatches)
+ * - TakeFinishing: take uploads this device still holds finish on every route (lib/recording/backgroundResume.ts)
  */
 export default function RootProvider({ children }: RootProviderProps) {
   return (
     <ClientHydrator showLoader={false}>
-      <ApolloClientProvider>
         <LanguageProvider>
           <ToastProvider>
             <AuthProvider>
@@ -48,7 +49,7 @@ export default function RootProvider({ children }: RootProviderProps) {
                       <MediaSettingsProvider>
                         <RecordingProvider>
                           <ChatProvider>
-                            {children}
+                            <MotionPreference>{children}<ConnectionBanner /><TakeFinishing /></MotionPreference>
                           </ChatProvider>
                         </RecordingProvider>
                       </MediaSettingsProvider>
@@ -59,7 +60,6 @@ export default function RootProvider({ children }: RootProviderProps) {
             </AuthProvider>
           </ToastProvider>
         </LanguageProvider>
-      </ApolloClientProvider>
     </ClientHydrator>
   );
 }

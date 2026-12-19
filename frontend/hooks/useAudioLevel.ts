@@ -1,123 +1,28 @@
-import { useEffect, useState, useRef } from 'react';
+'use client';
+
+import { useEffect, useState } from 'react';
+import { watchLevel } from '@/lib/audio/levelMeter';
 
 /**
- * Hook to monitor audio levels from a MediaStream
- * Returns a value between 0-100 representing the audio level
+ * Live loudness (0..1) of a stream's audio, for meters on the mic button and on
+ * each person's tile. Podcasters ask to "watch levels for you and your guests"
+ * and OBS's most-voted ideas are meters (docs/redesign/STUDIO_RESEARCH.md).
+ * Read from the page's shared meter (lib/audio/levelMeter.ts, ~15 readings a
+ * second); keyed on the audio track, so a new MediaStream wrapper around the
+ * same track does not rebuild anything.
  */
-export function useAudioLevel(stream: MediaStream | null, enabled: boolean = true): number {
+export function useAudioLevel(stream: MediaStream | null | undefined, enabled = true): number {
   const [level, setLevel] = useState(0);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const animationFrameRef = useRef<number | null>(null);
-  const resumeAttemptedRef = useRef(false);
-
+  const track = enabled ? stream?.getAudioTracks().find((t) => t.readyState === 'live') ?? null : null;
   useEffect(() => {
-    if (!stream || !enabled) {
-      setLevel(0);
-      return;
-    }
-
-    const audioTracks = stream.getAudioTracks();
-    if (audioTracks.length === 0) {
-      setLevel(0);
-      return;
-    }
-
-    // Log audio source details (helpful for HDMI/external sources)
-
-    // Create audio context and analyser
-    // Works with ANY audio source: microphone, HDMI, USB audio, screen share audio, etc.
-    const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    const audioContext = new AudioContextClass();
-    const analyser = audioContext.createAnalyser();
-    const source = audioContext.createMediaStreamSource(stream);
-
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.3; // More responsive
-    source.connect(analyser);
-
-    audioContextRef.current = audioContext;
-    analyserRef.current = analyser;
-
-    // Function to resume audio context
-    const resumeContext = async () => {
-      if (audioContext.state === 'suspended' && !resumeAttemptedRef.current) {
-        resumeAttemptedRef.current = true;
-        try {
-          await audioContext.resume();
-        } catch {
-          // Retry on next user interaction
-          resumeAttemptedRef.current = false;
-        }
-      }
-    };
-
-    // Resume immediately if possible
-    resumeContext();
-
-    // Also try to resume on any user interaction
-    const handleUserInteraction = () => {
-      resumeContext();
-      // Remove listeners after first successful resume
-      if (audioContext.state === 'running') {
-        document.removeEventListener('click', handleUserInteraction);
-        document.removeEventListener('keydown', handleUserInteraction);
-      }
-    };
-
-    document.addEventListener('click', handleUserInteraction, { once: true });
-    document.addEventListener('keydown', handleUserInteraction, { once: true });
-
-    const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-    const updateLevel = () => {
-      if (!analyserRef.current || !audioContextRef.current) return;
-
-      // Use time domain data for more accurate real-time levels
-      analyserRef.current.getByteTimeDomainData(dataArray);
-
-      // Calculate RMS (Root Mean Square) for accurate volume
-      let sumSquares = 0;
-      for (let i = 0; i < dataArray.length; i++) {
-        const normalized = (dataArray[i] - 128) / 128; // Convert to -1 to 1
-        sumSquares += normalized * normalized;
-      }
-      const rms = Math.sqrt(sumSquares / dataArray.length);
-
-      // Convert to decibel scale (0-100 range)
-      // dB = 20 * log10(rms)
-      const db = rms > 0 ? 20 * Math.log10(rms) : -Infinity;
-
-      // Map dB to 0-100 scale (-60 dB to 0 dB)
-      const minDb = -60;
-      const maxDb = 0;
-      let normalizedLevel = ((db - minDb) / (maxDb - minDb)) * 100;
-
-      // Clamp to 0-100
-      normalizedLevel = Math.max(0, Math.min(100, normalizedLevel));
-
-      setLevel(normalizedLevel);
-
-      animationFrameRef.current = requestAnimationFrame(updateLevel);
-    };
-
-    // Start monitoring immediately
-    updateLevel();
-
-    return () => {
-      // Cleanup event listeners
-      document.removeEventListener('click', handleUserInteraction);
-      document.removeEventListener('keydown', handleUserInteraction);
-
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-      if (audioContextRef.current) {
-        audioContextRef.current.close();
-      }
-      resumeAttemptedRef.current = false;
-    };
-  }, [stream, enabled]);
-
+    if (!track) { setLevel(0); return; }
+    let smooth = 0;
+    const stop = watchLevel(track, (rms) => {
+      smooth = smooth * 0.5 + Math.min(1, rms * 3.2) * 0.5;
+      // 5% steps: an unchanged value skips the re-render.
+      setLevel(smooth < 0.04 ? 0 : Math.round(smooth * 20) / 20);
+    });
+    return () => { stop(); setLevel(0); };
+  }, [track]);
   return level;
 }

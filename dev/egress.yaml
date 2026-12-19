@@ -1,0 +1,17 @@
+# Local LiveKit Egress for testing live output (Setups S0). See docs/local-dev.md.
+# LiveKit runs natively with --redis-host 127.0.0.1:6379 and --node-ip <your LAN IP>;
+# EGRESS_WS_URL overrides ws_url with that LAN IP at run time.
+log_level: info
+api_key: devkey
+api_secret: secret
+ws_url: ws://host.docker.internal:7880
+insecure: true
+redis:
+  address: host.docker.internal:6379
+# Local only: Colima gives Docker 2 CPUs and egress normally wants 4 for a room composite.
+# Lower the cost estimate so 720p tests run on a laptop. Never use this in production.
+cpu_cost:
+  room_composite_cpu_cost: 1.5
+# Local only: the dev frontend serves HTTPS with a self-signed certificate.
+chrome_flags:
+  ignore-certificate-errors: true

@@ -1,57 +1,21 @@
-import { AnimatedBackground } from '@/components/landing/AnimatedBackground';
-import { Navigation } from '@/components/landing/Navigation';
-import { Hero } from '@/components/landing/Hero';
-import { Stats } from '@/components/landing/Stats';
-import { Features } from '@/components/landing/Features';
-import { UseCases } from '@/components/landing/UseCases';
-import { Comparison } from '@/components/landing/Comparison';
-import { Pricing } from '@/components/landing/Pricing';
-import { Testimonials } from '@/components/landing/Testimonials';
-import { FAQ } from '@/components/landing/FAQ';
-import { FinalCTA } from '@/components/landing/FinalCTA';
-import { Footer } from '@/components/landing/Footer';
+import type { Metadata } from 'next';
+import { TapeLanding } from '@/components/tape/TapeLanding';
+
+// Cue landing, direction "The Tape" (2026-11-10; refreshed 2026-12-10 with the
+// written promises and the growth section, prod-landing-retheme).
+
+const TITLE = 'Cue: record one conversation, leave with a week of posts';
+const DESCRIPTION =
+  'Cue is a recording studio that does the cutting too. Record guests in full quality with crash-safe local recording, go live, and get captioned clips and drafted posts back for your OK. Cancel in one step.';
+
+export const metadata: Metadata = {
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
+  alternates: { canonical: '/' },
+  openGraph: { title: TITLE, description: DESCRIPTION, type: 'website', siteName: 'Cue', url: '/' },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION },
+};
 
 export default function Home() {
-  return (
-    <div className="min-h-screen relative overflow-hidden">
-      {/* Animated Background - Client Component */}
-      <AnimatedBackground />
-
-      {/* Content */}
-      <div className="relative z-10">
-        {/* Navigation - Client Component */}
-        <Navigation />
-
-        {/* Hero Section - Server Component */}
-        <Hero />
-
-        {/* Stats Section - Server Component */}
-        <Stats />
-
-        {/* Features Section - Server Component */}
-        <Features />
-
-        {/* Use Cases Section - Server Component */}
-        <UseCases />
-
-        {/* Comparison Section - Server Component */}
-        <Comparison />
-
-        {/* Pricing Section - Server Component */}
-        <Pricing />
-
-        {/* Testimonials Section - Server Component */}
-        <Testimonials />
-
-        {/* FAQ Section - Server Component */}
-        <FAQ />
-
-        {/* Final CTA Section - Server Component */}
-        <FinalCTA />
-
-        {/* Footer - Server Component */}
-        <Footer />
-      </div>
-    </div>
-  );
+  return <TapeLanding />;
 }

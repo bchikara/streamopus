@@ -1,5 +1,6 @@
 'use client';
 
+import { readStudioSound } from '@/lib/prefs/studioSound';
 import { logger } from '@/lib/logger';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -57,6 +58,7 @@ export function useMediaDevices() {
   });
 
   const streamRef = useRef<MediaStream | null>(null);
+  const requestGenRef = useRef(0);
 
   // Load saved preferences from localStorage
   const loadPreferences = useCallback(() => {
@@ -171,10 +173,16 @@ export function useMediaDevices() {
   // Request media stream with selected devices
   const requestMediaStream = useCallback(
     async (videoEnabled: boolean = true, audioEnabled: boolean = true) => {
+      // Overlapping requests (first load, device lists arriving, a device
+      // change) used to each open a stream; only the last one was ever stopped,
+      // so older cameras and mics kept running and the page slowed down the
+      // longer it stayed open. Only the newest request may keep its stream.
+      const generation = ++requestGenRef.current;
       try {
         // Stop existing stream if any
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
         }
 
         // Video constraints following WebRTC best practices
@@ -192,14 +200,16 @@ export function useMediaDevices() {
           audio: audioEnabled
             ? {
                 deviceId: state.selectedMicrophone ? { exact: state.selectedMicrophone } : undefined,
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
+                ...readStudioSound(),
               }
             : false,
         };
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (generation !== requestGenRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return streamRef.current;
+        }
         streamRef.current = stream;
 
         // After getting stream, enumerate devices again to get labels

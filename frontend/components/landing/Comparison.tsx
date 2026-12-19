@@ -25,7 +25,7 @@ export function Comparison() {
               <span className="text-sm font-semibold text-opus-purple-400">⚡ THE DIFFERENCE IS CLEAR</span>
             </div>
             <h2 className="text-6xl md:text-7xl font-bold mb-6">
-              Opus vs <span className="text-gray-500">Traditional Platforms</span>
+              Cue vs <span className="text-gray-500">Traditional Platforms</span>
             </h2>
             <p className="text-2xl text-gray-300">See why creators are making the switch</p>
           </div>
@@ -40,7 +40,7 @@ export function Comparison() {
                     <th className="p-6 text-left text-gray-400 font-medium">Feature</th>
                     <th className="p-6 text-center">
                       <div className="inline-flex items-center gap-2 bg-gradient-to-r from-opus-purple-600 to-opus-gold-500 px-4 py-2 rounded-full">
-                        <span className="font-bold">Opus</span>
+                        <span className="font-bold">Cue</span>
                       </div>
                     </th>
                     <th className="p-6 text-center text-gray-500 font-medium">Other Platforms</th>

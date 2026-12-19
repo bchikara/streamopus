@@ -1,7 +1,9 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useModalOpen } from '@/lib/a11y/useModalOpen';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -28,125 +30,100 @@ export const useToast = () => {
   return context;
 };
 
+/** Two at most: a pile of toasts reads as noise (owner, 2026-11-14). */
+const MAX_VISIBLE = 2;
+
+const MARK: Record<ToastType, { bg: string; Icon: typeof Check; label: string }> = {
+  success: { bg: 'bg-[#C7F000] text-black', Icon: Check, label: 'Done' },
+  error: { bg: 'bg-[#FF3B1F] text-white', Icon: X, label: 'Problem' },
+  warning: { bg: 'bg-[#FFB020] text-black', Icon: AlertTriangle, label: 'Heads up' },
+  info: { bg: 'bg-black text-white', Icon: Info, label: 'Note' },
+};
+
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   const removeToast = useCallback((id: string) => {
+    const t = timers.current.get(id); if (t) clearTimeout(t); timers.current.delete(id);
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const showToast = useCallback((type: ToastType, message: string, duration: number = 5000) => {
+  const arm = useCallback((id: string, duration: number) => {
+    const old = timers.current.get(id); if (old) clearTimeout(old);
+    if (duration > 0) timers.current.set(id, setTimeout(() => removeToast(id), duration));
+  }, [removeToast]);
+
+  const showToast = useCallback((type: ToastType, message: string, duration?: number) => {
+    const ms = duration ?? (type === 'error' ? 6000 : 4000);
     const id = Math.random().toString(36).substring(2, 9);
-    const newToast: Toast = { id, type, message, duration };
-
-    setToasts((prev) => [...prev, newToast]);
-
-    // Auto-dismiss after duration
-    if (duration > 0) {
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((toast) => toast.id !== id));
-      }, duration);
-    }
-  }, []);
-
-  const getToastStyles = (type: ToastType) => {
-    const baseStyles = 'relative overflow-hidden backdrop-blur-2xl border-2 shadow-2xl';
-
-    switch (type) {
-      case 'success':
-        return `${baseStyles} bg-green-500/20 border-green-400/40 text-green-300 shadow-green-500/30`;
-      case 'error':
-        return `${baseStyles} bg-red-500/20 border-red-400/40 text-red-300 shadow-red-500/30`;
-      case 'warning':
-        return `${baseStyles} bg-amber-500/20 border-amber-400/40 text-amber-300 shadow-amber-500/30`;
-      case 'info':
-        return `${baseStyles} bg-blue-500/20 border-blue-400/40 text-blue-300 shadow-blue-500/30`;
-      default:
-        return baseStyles;
-    }
-  };
-
-  const getIcon = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return (
-          <svg className="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        );
-      case 'error':
-        return (
-          <svg className="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        );
-      case 'warning':
-        return (
-          <svg className="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-          </svg>
-        );
-      case 'info':
-        return (
-          <svg className="w-6 h-6 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-        );
-    }
-  };
+    setToasts((prev) => {
+      // The same message again (a button pressed twice) restarts its timer instead of stacking.
+      const same = prev.find((t) => t.type === type && t.message === message);
+      if (same) { arm(same.id, ms); return prev; }
+      arm(id, ms);
+      const next = [...prev, { id, type, message, duration: ms }];
+      next.slice(0, Math.max(0, next.length - MAX_VISIBLE)).forEach((t) => { const tm = timers.current.get(t.id); if (tm) clearTimeout(tm); timers.current.delete(t.id); });
+      return next.slice(-MAX_VISIBLE);
+    });
+  }, [arm]);
 
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
 
-      {/* Toast Container - Bottom Right */}
-      <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 9999 }} className="flex flex-col gap-3 pointer-events-none">
-        <AnimatePresence mode="popLayout">
-          {toasts.map((toast) => (
-            <motion.div
-              key={toast.id}
-              initial={{ opacity: 0, x: 100, scale: 0.8 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 100, scale: 0.8 }}
-              transition={{
-                type: 'spring',
-                stiffness: 300,
-                damping: 25,
-              }}
-              className="pointer-events-auto"
-            >
-              <div
-                className={`${getToastStyles(toast.type)} rounded-2xl p-4 min-w-[320px] max-w-[420px] flex items-start gap-3`}
-              >
-                {/* Icon */}
-                <div className="mt-0.5">
-                  {getIcon(toast.type)}
-                </div>
-
-                {/* Message */}
-                <div className="flex-1 text-sm font-medium leading-relaxed">
-                  {toast.message}
-                </div>
-
-                {/* Close Button */}
-                <button
-                  onClick={() => removeToast(toast.id)}
-                  className="flex-shrink-0 ml-2 hover:bg-white/10 rounded-lg p-1 transition-colors"
-                  aria-label="Close notification"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-
-                {/* Glassmorphism overlay effect */}
-                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-white/10 via-white/5 to-transparent pointer-events-none" />
-                <div className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10 pointer-events-none" />
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+      <ToastStack toasts={toasts} onClose={removeToast} />
     </ToastContext.Provider>
   );
 };
+
+/**
+ * Bottom centre (the bottom-right corner belongs to the upload pills), above
+ * the phone tab bar, and above the dock in the studio. Toasts sit above dialogs on the layer ladder so an
+ * action in a dialog can still confirm; while a dialog or sheet is open they
+ * move to the top edge, so they never sit over its buttons on a phone (the
+ * dialog's footer is at the bottom of the screen there).
+ */
+function ToastStack({ toasts, onClose }: { toasts: Toast[]; onClose: (id: string) => void }) {
+  const modal = useModalOpen(toasts.length > 0);
+  return (
+    <div
+      role="region"
+      aria-live="polite"
+      aria-label="Notifications"
+      style={{ zIndex: 'var(--z-toast)' }}
+      className={`pointer-events-none fixed left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 ${modal ? 'top-[calc(env(safe-area-inset-top)+12px)]' : 'bottom-[calc(1.25rem+var(--app-tabs,0px)+var(--upload-tray,0px))] [.tape-studio_&]:bottom-[calc(112px+env(safe-area-inset-bottom))]'}`}
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        {toasts.map((toast) => {
+          const { bg, Icon, label } = MARK[toast.type];
+          return (
+            <motion.div
+              key={toast.id}
+              layout
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+              className="pointer-events-auto"
+              role={toast.type === 'error' ? 'alert' : 'status'}
+            >
+              <div className="flex w-max max-w-[min(440px,calc(100vw-32px))] items-center gap-2.5 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-1.5 pr-2 font-tape text-black shadow-[0_3px_0_0_#000]">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
+                <span className="min-w-0 text-[14px] font-medium leading-snug">{toast.message}</span>
+                <button
+                  type="button"
+                  onClick={() => onClose(toast.id)}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+                  aria-label="Close notification"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}

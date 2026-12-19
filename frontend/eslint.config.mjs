@@ -37,4 +37,9 @@ export default tseslint.config(
     },
     settings: { react: { version: 'detect' } },
   },
+  {
+    // Node command-line helpers (CommonJS), not app code.
+    files: ['scripts/**/*.js'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );

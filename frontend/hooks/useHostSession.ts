@@ -1,40 +1,82 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useRecording } from '@/contexts/RecordingContext';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useDistributedRecording } from '@/hooks/useDistributedRecording';
+import { useConsentGate } from '@/hooks/useConsentGate';
+import { useReleaseWarning } from '@/hooks/useReleaseWarning';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
+import { recordingModeStore } from '@/lib/studio/recordingModeStore';
+import { isRoleReload } from '@/lib/studio/roleReload';
+import { pickTakeStreams } from '@/lib/recording/takeStreams';
+import { skippedOf } from '@/lib/recording/recordSelection';
+import { stageStore } from '@/lib/studio/stageStore';
+import { musicStream } from '@/lib/audio/musicBus';
+import { leaveWarning } from '@/lib/recording/uploadProgress';
+import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
+import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
-import { uploadQueueManager } from '@/lib/upload/UploadQueueManager';
+import { takeClockNow } from '@/lib/studio/takeControlStore';
+import { useTakeControls } from '@/hooks/useTakeControls';
 
-import type { JoinRequestPayload, ParticipantTimeoutPayload } from '@/types/studio-events';
+import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { requestTake, type StartTakeAck } from '@/lib/recording/requestTake';
+import { takeOriginFrom } from '@/lib/recording/takeOrigin';
+import type { ParticipantTimeoutPayload } from '@/types/studio-events';
 
-export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
+/**
+ * A join that fails goes back to the green room at the same address, where a
+ * camera or mic problem is explained with a one-click fix. It used to go to
+ * /studio/setup/<id>, a page that no longer exists (a 404), e.g. when Safari
+ * asked for the camera again after a refresh and the answer took over 30 s.
+ */
+function backToGreenRoom(sessionId: string): void {
+  try { sessionStorage.removeItem(`cue:entered:${sessionId}`); } catch { /* per tab only */ }
+  window.location.assign(`/studio/${sessionId}`);
+}
+
+/**
+ * meeting: a meeting room, where a producer is a co-host who joins with the mic and camera they
+ * chose in the green room like everyone else (in a show a producer publishes no camera).
+ */
+export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer', opts: { meeting?: boolean } = {}) {
+  const showProducer = role === 'producer' && opts.meeting !== true;
   const router = useRouter();
   const { user, loading: userLoading } = useUserProfile();
   const { socket, isConnected } = useSocket();
   const { showToast } = useToast();
+  const { settings: mediaSettings } = useMediaSettings();
+  const mediaSettingsRef = useRef(mediaSettings);
+  mediaSettingsRef.current = mediaSettings;
 
   const {
-    participants, localStream, localMicStream, localScreenStream,
+    participants, localStream, localRecordStream, localMicStream, localScreenStream, localExtraScreens,
     isCameraOn, isMicOn, hasRaisedHand, isScreenSharing,
     joinSession, leaveSession, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
     startScreenShare, stopScreenShare, isAutoRejoining, isReconnecting, reconnectAttempt,
     maxRetries, connectionState, connectionQuality, connectionMetrics,
+    isRecording: roomIsRecording, isLocalRecording,
   } = useResilientStudio();
 
   const {
-    isRecording, startRecording, stopRecording, recordingState, currentRecording,
+    isRecording: localIsRecording, startRecording, stopRecording, recordingState, currentRecording,
     qualitySettings, getRecordingDuration, startSession: startRecordingSession,
   } = useRecording();
 
-  const [recordingDuration, setRecordingDuration] = useState(0);
+  // The host's own recorder drives RecordingContext; a guest's recorder is
+  // started by the room's recording-started event and reported on the studio
+  // context. Either one means this person is being recorded.
+  const isRecording = localIsRecording || roomIsRecording;
+  // The host's own track: started by their Record press or by the room's take (a producer's Record).
+  const selfRecording = localIsRecording || isLocalRecording;
+  useHostTrackWarning(role, roomIsRecording, selfRecording, showToast);
   const [isJoined, setIsJoined] = useState(false);
   const [error] = useState<string | null>(null);
   const hasJoinedRef = useRef(false);
@@ -42,16 +84,8 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const leaveStudioRef = useRef(leaveSession);
 
   const [isRecordingTransitioning, setIsRecordingTransitioning] = useState(false);
-  const [completedRecordingData, setCompletedRecordingData] = useState<{
-    recordingId: string;
-    startTime: number;
-    endTime: number;
-  } | null>(null);
 
-  const [joinRequests, setJoinRequests] = useState<JoinRequestPayload[]>([]);
 
-  const [showRecordingSettings, setShowRecordingSettings] = useState(false);
-  const [showRecordingAnalytics, setShowRecordingAnalytics] = useState(false);
   const [showErrorRecovery, setShowErrorRecovery] = useState(false);
   const [currentError, setCurrentError] = useState<RecordingError | null>(null);
   const [errorRetryAction, setErrorRetryAction] = useState<(() => void) | null>(null);
@@ -61,18 +95,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   useEffect(() => {
     leaveStudioRef.current = leaveSession;
   }, [leaveSession]);
-
-  useEffect(() => {
-    if (recordingState === 'recording') {
-      setRecordingDuration(getRecordingDuration());
-      const interval = setInterval(() => setRecordingDuration(getRecordingDuration()), 1000);
-      return () => clearInterval(interval);
-    } else if (recordingState === 'paused') {
-      setRecordingDuration(getRecordingDuration());
-    } else {
-      setRecordingDuration(0);
-    }
-  }, [recordingState, getRecordingDuration]);
 
   useEffect(() => {
     if (
@@ -97,7 +119,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
           ]);
 
         await withTimeout(
-          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role),
+          // Camera and mic as the person left them in the green room (it used to always open both).
+          // Producers publish no camera, and their mic only as a muted push-to-talk track (components/studio/producer/useTalkback.ts).
+          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, showProducer ? { isCameraOn: false, isMicOn: false } : { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
           30000,
           'joinSession'
         );
@@ -116,14 +140,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       } catch (err) {
         logger.error('[Host] Failed to join studio:', err as Error);
         isJoiningRef.current = false;
-        showToast('error', 'Failed to join studio. Redirecting to setup...');
+        showToast('error', 'Could not join the studio. Check your camera and mic, then try again.');
         connectionStateManager.leave().catch(e => logger.error('Leave error', e));
-        setTimeout(() => router.push(`/studio/setup/${sessionId}`), 1500);
+        setTimeout(() => backToGreenRoom(sessionId), 1500);
       }
     };
 
     autoJoin();
-  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, startRecordingSession, sessionId, role, router, showToast]);
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, startRecordingSession, sessionId, role, showProducer, router, showToast]);
 
   // Detect stuck join state (stale ConnectionStateManager) and redirect to setup
   useEffect(() => {
@@ -135,28 +159,12 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         (connectionStateManager.isJoining() || connectionStateManager.isInSession(sessionId))
       ) {
         connectionStateManager.leave().catch(e => logger.error('Leave error', e));
-        router.push(`/studio/setup/${sessionId}`);
+        backToGreenRoom(sessionId);
       }
     }, 10000);
 
     return () => clearTimeout(timeout);
   }, [sessionId, isJoined, user, userLoading, isConnected, isAutoRejoining, router]);
-
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleJoinRequest = (data: JoinRequestPayload) =>
-      setJoinRequests(prev => [...prev, data]);
-    const handleJoinRequestRemoved = (data: { socketId: string }) =>
-      setJoinRequests(prev => prev.filter(r => r.socketId !== data.socketId));
-
-    socket.on('join-request', handleJoinRequest);
-    socket.on('join-request-removed', handleJoinRequestRemoved);
-    return () => {
-      socket.off('join-request', handleJoinRequest);
-      socket.off('join-request-removed', handleJoinRequestRemoved);
-    };
-  }, [socket]);
 
   useEffect(() => {
     if (!socket || !user) return;
@@ -180,35 +188,17 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   }, [socket, user, router, showToast]);
 
   useEffect(() => {
-    const unsubscribe = uploadQueueManager.onRecordingComplete((completedRecordingId: string) => {
-      if (completedRecordingData?.recordingId === completedRecordingId) {
-        showToast('success', 'All uploads complete! View your recording analytics.');
-        setShowRecordingAnalytics(true);
-      }
-    });
-    return () => unsubscribe();
-  }, [completedRecordingData, showToast]);
-
-  useEffect(() => {
+    // A guest leaving never ends the session: they are only asked while their own take is recording or uploading.
+    // Same words as the status line (lib/recording/uploadProgress.ts leaveWarning): uploading means keep the tab open.
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (participants.size > 0) {
-        e.preventDefault();
-        e.returnValue = 'If you leave, the session will end for all participants. Are you sure?';
-      }
+      const message = leaveWarning({ role, recording: isRecording, upload: uploadProgressStore.get(), othersHere: participants.size > 0 });
+      if (!message || isRoleReload()) return;
+      e.preventDefault();
+      e.returnValue = message;
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [participants.size]);
-
-  const handleApproveJoinRequest = (socketId: string) => {
-    socket?.emit('approve-join-request', { sessionId, socketId });
-    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
-  };
-
-  const handleRejectJoinRequest = (socketId: string) => {
-    socket?.emit('reject-join-request', { sessionId, socketId });
-    setJoinRequests(prev => prev.filter(r => r.socketId !== socketId));
-  };
+  }, [participants.size, role, isRecording]);
 
   const handleEndSession = () => {
     socket?.emit('end-session', sessionId);
@@ -226,66 +216,139 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     logger.error(`[${context}]`, enhancedError);
   };
 
-  const handleStartRecording = async () => {
+  const localRecordingRef = useRef(localIsRecording);
+  localRecordingRef.current = localIsRecording;
+  const stopRecordingRef = useRef(stopRecording);
+  stopRecordingRef.current = stopRecording;
+  const hostStoppingRef = useRef(false);
+  // Everyone on stage agrees to be recorded before a take starts (hooks/useConsentGate.ts).
+  const takeMustWait = useConsentGate({
+    socket, participants, notify: (m) => showToast('info', m, 5000),
+  });
+
+  // A booked guest on stage has not signed the release: warn, never block (hooks/useReleaseWarning.ts).
+  useReleaseWarning(socket, (m) => showToast('warning', m, 8000));
+
+  // The room's current recording id, so a producer can stop what the host started,
+  // and when it began, so a producer's timer shows the room's time.
+  const roomRecordingIdRef = useRef<string | null>(null);
+  const [roomStartedAt, setRoomStartedAt] = useState<number | null>(null);
+  // The recording clock in ms, read by the clock text itself (useTickingValue) so the studio is not re-rendered
+  // every tick: the room's take clock first (pauses left out), else this tab's own recorder (getRecordingDuration
+  // is in seconds), else the room's start time. Guests and a host whose take a producer started use the last one.
+  const clockRef = useRef<() => number>(() => 0);
+  clockRef.current = () => {
+    const take = takeClockNow();
+    if (take !== null) return take;
+    if (recordingState === 'recording' || recordingState === 'paused') return getRecordingDuration() * 1000;
+    if (roomStartedAt !== null && !(role === 'host' && localIsRecording)) return Math.max(0, Date.now() - roomStartedAt);
+    return 0;
+  };
+  const readRecordingMs = useCallback(() => clockRef.current(), []);
+  useEffect(() => {
+    if (!socket) return;
+    const onStarted = (d: { recordingId?: string; recordingStartTime?: number }) => {
+      roomRecordingIdRef.current = d.recordingId ?? null;
+      setRoomStartedAt(d.recordingStartTime ?? Date.now());
+    };
+    const onSync = (d: { recordingInProgress?: boolean; recordingId?: string | null; recordingStartTime?: number | null }) => {
+      if (!d.recordingInProgress) return;
+      roomRecordingIdRef.current = d.recordingId ?? null;
+      setRoomStartedAt(d.recordingStartTime ?? Date.now());
+    };
+    const onStopped = () => {
+      roomRecordingIdRef.current = null;
+      setRoomStartedAt(null);
+      // A producer stopped the take the host started: wind the host's recorder down the same way as the host's own Stop.
+      if (role === 'host' && localRecordingRef.current && !hostStoppingRef.current) stopRecordingRef.current().catch((err: unknown) => logger.error('[Host] stop after the room stopped failed', err as Error));
+    };
+    socket.on('recording-started', onStarted);
+    socket.on('recording-state-sync', onSync);
+    socket.on('recording-stopped', onStopped);
+    return () => { socket.off('recording-started', onStarted); socket.off('recording-state-sync', onSync); socket.off('recording-stopped', onStopped); };
+  }, [socket, role]);
+
+  // The server makes the take and its id (lib/recording/requestTake.ts). A refusal it explains arrives as
+  // recording-blocked (said by useConsentGate); only a start that got no answer is said here.
+  const askForTake = async (): Promise<StartTakeAck> => {
+    const ack = await requestTake(socket, { sessionId, recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality } });
+    if (ack.noAnswer) showToast('error', 'The take did not start. Check your connection and try again.');
+    return ack;
+  };
+
+  // Producers run the recording but are never recorded themselves (off camera).
+  const producerRecording = (start: boolean) => {
+    if (start) {
+      void askForTake();
+    } else if (roomRecordingIdRef.current) {
+      socket?.emit('stop-recording', { sessionId, recordingId: roomRecordingIdRef.current });
+    }
+  };
+
+  // Starts the take now; Record runs it after the countdown (hooks/useTakeControls.ts).
+  const startTakeNow = async () => {
+    if (takeMustWait()) return;
+    if (role === 'producer') { producerRecording(true); return; }
     setIsRecordingTransitioning(true);
     try {
-      const streams: Record<string, MediaStream> = {};
-
-      if (isCameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
-        // localStream from LiveKit already includes mic, so this is camera+audio.
-        streams.camera = localStream;
-      } else if (isMicOn && localMicStream && localMicStream.getAudioTracks().some((t) => t.enabled)) {
-        streams.audio = localMicStream;
-      }
+      // Audio only: the mic alone, whatever the camera is doing (lib/recording/takeStreams.ts).
+      // A shared screen is its own track, as for guests and for the host's take started by a producer (useGuestRecordingTrigger).
+      const audioOnly = recordingModeStore.get().audioOnly;
+      const skip = skippedOf(stageStore.get().state?.recordSkip, resolveUserId(user));
+      const streams = pickTakeStreams({ isCameraOn, isMicOn, localStream: localRecordStream ?? localStream, localMicStream, localScreenStream, localExtraScreens, music: musicStream() }, { audioOnly, withScreen: true, skip });
 
       if (Object.keys(streams).length === 0) {
-        throw new Error('Cannot start recording: Please enable camera or microphone first');
+        throw new Error(audioOnly ? 'Cannot start recording: Please connect a microphone first' : 'Cannot start recording: Please enable camera or microphone first');
       }
 
-      // startRecording returns the recordingId so we emit the same one to other participants.
-      const result = await startRecording(streams);
-      const recordingId = result?.recordingId || `rec-${Date.now()}`;
-
-      socket?.emit('start-recording', {
-        sessionId,
-        recordingId,
-        recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
-      });
+      // The server makes the take (its id, what is recorded, the take bound to this session); this recorder then
+      // starts under the server's id, placed on the take's start like every other one (lib/recording/takeOrigin.ts).
+      const ack = await askForTake();
+      if (!ack.ok || !ack.recordingId) return;
+      await startRecording(streams, { recordingId: ack.recordingId, takeOrigin: takeOriginFrom({ recordingStartTime: ack.recordingStartTime, participantJoinTime: ack.serverNow }) });
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to start recording:', error);
-      showEnhancedError(error, 'Start Recording', () => handleStartRecording());
+      showEnhancedError(error, 'Start Recording', () => void startTakeNow());
     } finally {
       setIsRecordingTransitioning(false);
     }
   };
 
+  const takeControls = useTakeControls({
+    socket, sessionId, startNow: startTakeNow, mustWait: takeMustWait,
+    takeId: () => roomRecordingIdRef.current ?? recordingOrchestrator.getRecordingTakeId(),
+  });
+  const handleStartRecording = takeControls.begin;
+
   const handleStopRecording = async () => {
+    if (role === 'producer') { producerRecording(false); return; }
     setIsRecordingTransitioning(true);
+    hostStoppingRef.current = true;
     try {
-      const recordingId = currentRecording?.id;
-      const recordingStartTime = currentRecording?.startTime || Date.now();
+      // The room's take first: a producer may have started it (this tab's own recording id is then an older take),
+      // and after a page refresh this tab never started it itself.
+      const recordingId = roomRecordingIdRef.current ?? recordingOrchestrator.getCurrentRecordingId() ?? currentRecording?.id ?? undefined;
 
+      // Tell the room first: everyone (and the server's finished-show recording) stops at the moment
+      // the host clicked, not after the host's own recorder has wound down.
+      if (recordingId) socket?.emit('stop-recording', { sessionId, recordingId });
       await stopRecording();
-
-      if (recordingId) {
-        setCompletedRecordingData({ recordingId, startTime: recordingStartTime, endTime: Date.now() });
-        socket?.emit('stop-recording', { sessionId, recordingId });
-      }
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to stop recording:', error);
       showEnhancedError(error, 'Stop Recording', () => handleStopRecording());
     } finally {
       setIsRecordingTransitioning(false);
+      hostStoppingRef.current = false;
     }
   };
 
   return {
-    user, userLoading, isJoined, error, joinRequests,
-    isRecording, recordingDuration, isRecordingTransitioning, currentRecording,
-    qualitySettings, recordingState, recordingSettings, updateRecordingSettings, completedRecordingData,
-    handleStartRecording, handleStopRecording, handleApproveJoinRequest, handleRejectJoinRequest, handleEndSession,
+    user, userLoading, isJoined, error,
+    isRecording, selfRecording, readRecordingMs, isRecordingTransitioning, currentRecording,
+    qualitySettings, recordingState, recordingSettings, updateRecordingSettings,
+    handleStartRecording, handleStopRecording, handleEndSession, takeControls,
     participants, localStream, localMicStream, localScreenStream,
     isCameraOn, isMicOn, hasRaisedHand,
     contextIsScreenSharing: isScreenSharing, toggleCamera, toggleMic, toggleRaiseHand, sendReaction,
@@ -293,10 +356,22 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     isAutoRejoining, isReconnecting, reconnectAttempt, maxRetries,
     connectionState, connectionQuality, connectionMetrics,
     socket, showToast,
-    showRecordingSettings, setShowRecordingSettings,
-    showRecordingAnalytics, setShowRecordingAnalytics,
     showErrorRecovery, setShowErrorRecovery,
     currentError, setCurrentError, errorRetryAction, setErrorRetryAction,
     leaveSession,
   };
+}
+
+const HOST_TRACK_GRACE_MS = 6000;
+
+/** Says so when the room records the take but the host's own recorder did not start (no silent missing track). */
+function useHostTrackWarning(role: 'host' | 'guest' | 'producer', roomRecording: boolean, selfRecording: boolean, notify: (type: 'warning', message: string) => void): void {
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+  const missing = hostTrackMissing({ role, roomRecording, selfRecording });
+  useEffect(() => {
+    if (!missing) return;
+    const id = setTimeout(() => notifyRef.current('warning', 'The take is recording, but your own recorder did not start. Check your camera and mic.'), HOST_TRACK_GRACE_MS);
+    return () => clearTimeout(id);
+  }, [missing]);
 }

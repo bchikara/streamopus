@@ -1,0 +1,161 @@
+import mongoose from 'mongoose';
+import { env } from '../config/env';
+import { planOf, type Plan, type PlanId } from '../config/plans';
+import { effectivePlanId, type BillingState } from '../utils/billing/billingRules';
+import { withComp, type Comp } from '../utils/billing/comp';
+import { Project, Recording } from '../models/Project';
+import { Track } from '../models/Track';
+import User from '../models/User';
+import { StreamRun, Usage } from '../models/Usage';
+import { logger } from '../utils/logger';
+import { track } from './analytics/track';
+import { noteActivation } from './onboarding/activation';
+import { egressClient } from './livekitServer';
+import { runTick } from './monitoring/jobs';
+
+/**
+ * Metered use per account and month: AI processing (recorded seconds that
+ * went through transcription), live streaming (seconds of egress) and
+ * storage (bytes of stored tracks, worked out from the files; takes in the
+ * Trash still count until they are deleted forever, as in Google Drive). Usage is
+ * always counted; the limits only refuse work when USAGE_ENFORCE is on
+ * (production). A recording in progress is never stopped: storage only
+ * blocks new uploads, streaming only blocks starting a stream.
+ */
+
+export const period = (d = new Date()): string => d.toISOString().slice(0, 7);
+
+const asId = (userId: string) => new mongoose.Types.ObjectId(userId);
+
+/**
+ * The plan an account's limits follow (a workspace's seats follow its
+ * owner's): the stored plan, or with a Stripe subscription on record the
+ * effective plan from it (utils/billing/billingRules.ts: active or trialing
+ * keep the paid plan, past due keeps it through the grace period, ended is
+ * Free). USAGE_ENFORCE still decides whether limits refuse anything.
+ */
+export async function planFor(userId: string): Promise<Plan> {
+  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan billing comp').lean<{ plan?: PlanId; billing?: BillingState; comp?: Comp | null }>() : null;
+  // A plan comped by staff (utils/billing/comp.ts) counts when it is higher.
+  return planOf(withComp(effectivePlanId(u?.plan, u?.billing, env.BILLING_GRACE_DAYS, new Date()), u?.comp));
+}
+
+async function add(userId: string, field: 'aiSeconds' | 'streamSeconds', seconds: number): Promise<void> {
+  if (!mongoose.Types.ObjectId.isValid(userId) || !(seconds > 0)) return;
+  await Usage.updateOne({ userId: asId(userId), period: period() }, { $inc: { [field]: Math.round(seconds) } }, { upsert: true });
+}
+
+export const addAiSeconds = (userId: string, seconds: number) => add(userId, 'aiSeconds', seconds);
+export const addStreamSeconds = (userId: string, seconds: number) => add(userId, 'streamSeconds', seconds);
+
+const storageCache = new Map<string, { bytes: number; at: number }>();
+
+/** Bytes of every stored track in the account's shows (cached for 5 minutes). */
+export async function storageBytes(userId: string): Promise<number> {
+  const hit = storageCache.get(userId);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.bytes;
+  const projects = await Project.find({ userId: asId(userId) }).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
+  const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) } }).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
+  const [row] = await Track.aggregate<{ bytes: number }>([
+    { $match: { recordingId: { $in: recs.map((r) => r._id) } } },
+    { $group: { _id: null, bytes: { $sum: { $ifNull: ['$size', 0] } } } },
+  ]);
+  const bytes = row?.bytes ?? 0;
+  storageCache.set(userId, { bytes, at: Date.now() });
+  return bytes;
+}
+
+export interface UsageReport {
+  plan: Plan;
+  period: string;
+  ai: { usedSeconds: number; limitSeconds: number };
+  stream: { usedSeconds: number; limitSeconds: number };
+  storage: { usedBytes: number; limitBytes: number };
+  enforced: boolean;
+}
+
+export async function usageReport(userId: string): Promise<UsageReport> {
+  const [plan, row, bytes] = await Promise.all([
+    planFor(userId),
+    Usage.findOne({ userId: asId(userId), period: period() }).lean<{ aiSeconds?: number; streamSeconds?: number }>(),
+    storageBytes(userId),
+  ]);
+  return {
+    plan, period: period(), enforced: env.USAGE_ENFORCE,
+    ai: { usedSeconds: row?.aiSeconds ?? 0, limitSeconds: plan.aiHours * 3600 },
+    stream: { usedSeconds: row?.streamSeconds ?? 0, limitSeconds: plan.streamHours * 3600 },
+    storage: { usedBytes: bytes, limitBytes: plan.storageGb * 1e9 },
+  };
+}
+
+const mins = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1).replace(/\.0$/, '')} h` : `${Math.max(0, Math.round(s / 60))} min`);
+
+/** A message saying why the work is refused, or null when it may go ahead. */
+export async function refuseAi(userId: string, needSeconds: number): Promise<string | null> {
+  if (!env.USAGE_ENFORCE) return null;
+  const r = await usageReport(userId);
+  const left = r.ai.limitSeconds - r.ai.usedSeconds;
+  if (needSeconds <= left) return null;
+  return `This needs about ${mins(needSeconds)} of AI time and your ${r.plan.name} plan has ${mins(left)} left this month.`;
+}
+
+export async function refuseStream(userId: string): Promise<string | null> {
+  if (!env.USAGE_ENFORCE) return null;
+  const r = await usageReport(userId);
+  if (r.stream.usedSeconds < r.stream.limitSeconds) return null;
+  return `You have used this month's ${r.plan.streamHours} streaming hours on the ${r.plan.name} plan.`;
+}
+
+export async function refuseStorage(userId: string, addBytes: number): Promise<string | null> {
+  if (!env.USAGE_ENFORCE) return null;
+  const r = await usageReport(userId);
+  if (r.storage.usedBytes + addBytes <= r.storage.limitBytes) return null;
+  return `This file would take you past the ${r.plan.storageGb} GB of storage on your ${r.plan.name} plan. Delete old recordings and empty the Trash (it still counts), or move up a plan.`;
+}
+
+/** A stream started: bill its time to the session's host once it ends. */
+export async function openStreamRun(egressId: string, sessionId: string, hostId: string): Promise<void> {
+  await StreamRun.updateOne({ egressId }, { $setOnInsert: { egressId, sessionId, userId: asId(hostId), startedAt: new Date(), lastSeenAt: new Date() } }, { upsert: true });
+  noteActivation(hostId, 'firstLiveAt');
+  track(hostId, 'went_live', {}, { dedupeKey: egressId });
+}
+
+/**
+ * Close streams LiveKit reports as ended (stopped, failed, dropped) and add
+ * their time. An egress LiveKit no longer knows is closed at the last time it
+ * was seen running, so time is never over-counted.
+ */
+export async function settleStreams(): Promise<string[]> {
+  const open = await StreamRun.find({ endedAt: { $exists: false } }).limit(200);
+  const ended = new Set<string>();
+  if (!open.length) return [];
+  const client = await egressClient();
+  for (const run of open) {
+    try {
+      const [info] = await client.listEgress({ egressId: run.egressId }).catch(() => []);
+      const now = new Date();
+      const done = !info || Number(info.status) >= 3;
+      if (!done) { run.lastSeenAt = now; await run.save(); continue; }
+      const endNs = info?.endedAt ? Number(info.endedAt) : 0;
+      const end = endNs > 0 ? new Date(endNs / 1e6) : (info ? now : run.lastSeenAt ?? run.startedAt);
+      // Claimed with a conditional write: two processes settling at once add the time once.
+      const claimed = await StreamRun.updateOne({ _id: run._id, endedAt: { $exists: false } }, { $set: { endedAt: end } });
+      if (!claimed.modifiedCount) continue;
+      await addStreamSeconds(String(run.userId), (end.getTime() - run.startedAt.getTime()) / 1000);
+      ended.add(String(run.sessionId));
+    } catch (e) {
+      logger.warn('Stream usage settle failed', { egressId: run.egressId, error: (e as Error).message });
+    }
+  }
+  return [...ended];
+}
+
+/** `onEnded` hears the sessions whose stream ended on its own (failed, dropped), so the room can be told. */
+export function startStreamUsage(onEnded?: (sessionIds: string[]) => void): void {
+  const tick = () => void runTick('stream-usage', async () => {
+    const ids = await settleStreams();
+    if (ids.length) onEnded?.(ids);
+  });
+  setInterval(tick, 2 * 60_000);
+  tick();
+}

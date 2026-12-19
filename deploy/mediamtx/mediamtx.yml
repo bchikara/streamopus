@@ -1,0 +1,68 @@
+# Production MediaMTX (compose.selfhost.yml): private test streams and the webinar audience feed.
+# The repository's ../../mediamtx.yml is for local development only (anyone may publish there).
+#
+# Security review 2026-12-02:
+# - Only the publish account may push. Its password is never in this file: set it with
+#   MTX_AUTHINTERNALUSERS_0_PASS (compose: MEDIA_PUBLISH_PASS), the same value as the backend's
+#   MEDIA_PUBLISH_PASS, which adds ?user=&pass= to every push (backend/src/utils/mediaPublish.ts).
+#   Watchers know a feed's path key (it is in the HLS address), never this password.
+# - The publish account is accepted only from private addresses (the egress host).
+# - Everyone may read, but only HLS is reachable from outside: RTSP, WebRTC and SRT are off, and the
+#   RTMP port is published on loopback only (compose) or firewalled to the egress host.
+# - overridePublisher: no, so a second publisher can never take over a running feed.
+# - Only the path shapes Cue uses exist: live/<test key>, audience/<webinar key> and delay/d-<relay id>.
+# - Delay paths carry the show before its delay: only the publish account (the relay) reads them.
+# scripts/deploy/__checks__/mediamtx-config.check.mjs keeps these rules in place.
+
+logLevel: info
+logDestinations: [stdout]
+
+api: no
+metrics: no
+pprof: no
+playback: no
+
+rtsp: no
+webrtc: no
+srt: no
+
+rtmp: yes
+rtmpAddress: :1935
+
+hls: yes
+hlsAddress: :8888
+hlsVariant: lowLatency
+# The watch page and the test player on the web app load the playlist: set MTX_HLSALLOWORIGINS to
+# https://<APP_DOMAIN> (compose does).
+hlsAllowOrigins: ['https://app.example.com']
+
+authMethod: internal
+authInternalUsers:
+  # 0: the publish account (egress). Password from MTX_AUTHINTERNALUSERS_0_PASS. Without it this
+  # hash of random bytes nobody kept stands, so no password works and nothing can be published.
+  - user: cue-publisher
+    pass: "sha256:rQHsCiYdkE06DcXVAcr83bHnfyRxBoIT6TF5yj/lT1k="
+    ips: ['127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+    permissions:
+      - action: publish
+      # The stream delay relay (backend services/streamDelay) reads the undelayed feed back with this account.
+      - action: read
+        path: '~^delay/'
+  # 1: everyone else: watch only, and never a delay path (that is the show before its delay: spoilers).
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: read
+        path: '~^(live|audience)/'
+
+pathDefaults:
+  source: publisher
+  overridePublisher: no
+
+# \z ends the match (MediaMTX expands $NAME in this file, so no $ anchors).
+paths:
+  '~^live/test-[0-9a-f]{24}\z': {}
+  '~^audience/[A-Za-z0-9_-]{16,64}\z': {}
+  # Stream delay: egress pushes a delayed destination here, the relay reads it back (STREAM_DELAY_INGEST_URL).
+  '~^delay/d-[A-Za-z0-9_-]{24}\z': {}

@@ -1,10 +1,10 @@
 import { v4 as uuidv4 } from 'uuid';
-import path from 'path';
 import { Recording, IRecording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { TranslationService } from './translationService';
 import { generateAIVoice } from './aiVoiceService';
 import { addTranscriptionJob } from '../queues/transcriptionQueue';
+import { sourceOfUrl } from './transcriptionAudio';
 import { logger } from '../utils/logger';
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -31,7 +31,7 @@ export class AudioTranslationService {
 
       recording.transcriptStatus = 'processing';
       await recording.save();
-      await addTranscriptionJob(recordingId, path.join(process.cwd(), audioTrack.url));
+      await addTranscriptionJob(recordingId, sourceOfUrl(audioTrack.url));
 
       const deadline = Date.now() + TRANSCRIPT_MAX_WAIT_MS;
       while (Date.now() < deadline) {
@@ -85,6 +85,7 @@ export class AudioTranslationService {
       voiceId,
       projectId: String(recording.projectId),
       speed: 1.0,
+      language: targetLanguage,
     });
 
     if (!audioResult.success || !audioResult.audioUrl) {

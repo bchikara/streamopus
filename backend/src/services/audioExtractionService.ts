@@ -1,7 +1,9 @@
 import ffmpeg from 'fluent-ffmpeg';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { logger } from '../utils/logger';
+import { whitelistOption } from '../utils/ffmpegInput';
 
 export class AudioExtractionService {
   /**
@@ -26,8 +28,9 @@ export class AudioExtractionService {
 
         // Generate output filename based on recording name
         // Remove extension from recording name if it has one
-        const baseFileName = recordingName.replace(/\.[^/.]+$/, '');
-        const audioFileName = `${baseFileName}.mp3`;
+        // Never from the recording's name (user text): "../" would write
+        // elsewhere, and two uploads named alike would share one file.
+        const audioFileName = `audio_${randomUUID()}.mp3`;
         const outputPath = path.join(audioDir, audioFileName);
 
         logger.debug('Extracting audio from video...');
@@ -36,6 +39,7 @@ export class AudioExtractionService {
 
         // Extract audio with same quality as video
         ffmpeg(videoPath)
+          .inputOptions(whitelistOption(videoPath))
           .noVideo() // Remove video stream
           .audioCodec('libmp3lame') // Use MP3 codec
           .audioBitrate('320k') // High quality audio (320kbps)
@@ -79,16 +83,78 @@ export class AudioExtractionService {
    * @returns Promise<number> - Duration in seconds
    */
   static async getAudioDuration(audioPath: string): Promise<number> {
-    return new Promise((resolve, reject) => {
-      ffmpeg.ffprobe(audioPath, (err, metadata) => {
+    return this.getMediaDuration(audioPath);
+  }
+
+  /**
+   * Generate a poster-frame thumbnail (JPG) from a video. Seeks ~1s in (0 for
+   * very short clips), scales to 640px wide. Returns the local JPG path, or null
+   * on failure — thumbnail generation is best-effort and must never fail the job.
+   */
+  static async generatePosterFrame(videoPath: string): Promise<string | null> {
+    // Try ~1s in (better frame than black intro); if that yields nothing
+    // (clip shorter than 1s, or seek past end), retry from the very first frame.
+    const at1s = await this.grabFrame(videoPath, '00:00:01');
+    if (at1s) return at1s;
+    return this.grabFrame(videoPath, '00:00:00');
+  }
+
+  private static async grabFrame(videoPath: string, seek: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      try {
+        const thumbDir = path.join(process.cwd(), 'uploads', 'thumbnails');
+        if (!fs.existsSync(thumbDir)) fs.mkdirSync(thumbDir, { recursive: true });
+        const outPath = path.join(thumbDir, `thumb_${path.basename(videoPath, path.extname(videoPath))}_${Date.now()}.jpg`);
+
+        ffmpeg(videoPath)
+          .inputOptions(whitelistOption(videoPath))
+          .on('end', () => {
+            if (fs.existsSync(outPath) && fs.statSync(outPath).size > 0) resolve(outPath);
+            else resolve(null);
+          })
+          .on('error', () => resolve(null))
+          .outputOptions(['-ss', seek, '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '3'])
+          .save(outPath);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  /**
+   * Whether a media file contains at least one audio stream. Muted/silent
+   * videos (screen recordings, exports) have none — extracting audio from them
+   * makes FFmpeg error, so we probe first and skip extraction when false.
+   */
+  static async hasAudioStream(mediaPath: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      ffmpeg.ffprobe(mediaPath, whitelistOption(mediaPath), (err, metadata) => {
         if (err) {
-          logger.error('Failed to get audio duration:', err as Error);
-          reject(err);
+          logger.warn('Failed to probe for audio stream', { mediaPath, error: (err as Error).message });
+          resolve(false);
           return;
         }
+        const hasAudio = (metadata?.streams || []).some((s) => s.codec_type === 'audio');
+        resolve(hasAudio);
+      });
+    });
+  }
 
-        const duration = metadata.format.duration || 0;
-        resolve(duration);
+  /**
+   * Get a media file's container duration in seconds (video OR audio).
+   * Uses format.duration, which is present for silent videos too — unlike the
+   * extracted audio file, whose duration is 0 when the source has no audio.
+   * Returns 0 (never rejects) so a probe failure can't zero out a real duration.
+   */
+  static async getMediaDuration(mediaPath: string): Promise<number> {
+    return new Promise((resolve) => {
+      ffmpeg.ffprobe(mediaPath, whitelistOption(mediaPath), (err, metadata) => {
+        if (err) {
+          logger.warn('Failed to probe media duration', { mediaPath, error: (err as Error).message });
+          resolve(0);
+          return;
+        }
+        resolve(metadata?.format?.duration || 0);
       });
     });
   }

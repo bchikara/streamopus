@@ -3,9 +3,9 @@ import { transcriptionQueue } from '../queues/transcriptionQueue';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { audioExtractionQueue } from '../queues/audioExtractionQueue';
 import { waveformQueue } from '../queues/waveformQueue';
-import { getIO } from './socketService';
 import { logger } from '../utils/logger';
 import type { TranscriptionJob, AudioTranslationJob, WaveformJob } from '../types/jobs';
+import { emitToRecordingOwner } from './ownerEmit';
 
 export class QueueManagementService {
   static async getTranscriptionQueuePosition(recordingId: string): Promise<number | null> {
@@ -66,7 +66,7 @@ export class QueueManagementService {
       }
 
       if (cancelledCount > 0) {
-        getIO().emit('transcription-cancelled', {
+        emitToRecordingOwner('transcription-cancelled', {
           recordingId,
           message: hadActiveJob
             ? 'Transcription stopped - Recording was deleted'
@@ -131,7 +131,7 @@ export class QueueManagementService {
         }
         cancelledCount++;
 
-        getIO().emit('waveform-cancelled', {
+        emitToRecordingOwner('waveform-cancelled', {
           recordingId,
           trackId: job.data.trackId,
           message: hadActiveJob
@@ -175,7 +175,7 @@ export class QueueManagementService {
       }
 
       if (cancelledCount > 0) {
-        getIO().emit('translation-cancelled', {
+        emitToRecordingOwner('translation-cancelled', {
           recordingId,
           message: hadActiveJob
             ? 'Translation stopped - Recording was deleted'
@@ -200,7 +200,7 @@ export class QueueManagementService {
         if (job.data.trackId !== trackId) continue;
 
         await job.remove();
-        getIO().emit('translation-cancelled', { recordingId, trackId, message: 'Translation cancelled' });
+        emitToRecordingOwner('translation-cancelled', { recordingId, trackId, message: 'Translation cancelled' });
         return;
       }
     } catch (error) {
@@ -249,7 +249,6 @@ export class QueueManagementService {
 
   static async broadcastQueuePositions(): Promise<void> {
     try {
-      const io = getIO();
 
       const [transcriptionJobs, translationJobs, waveformJobs] = await Promise.all([
         transcriptionQueue.getWaiting(),
@@ -259,7 +258,7 @@ export class QueueManagementService {
 
       transcriptionJobs.forEach((job: Job<TranscriptionJob>, index: number) => {
         const position = index + 1;
-        io.emit('queue-position-update', {
+        emitToRecordingOwner('queue-position-update', {
           recordingId: job.data.recordingId,
           position,
           queueType: 'transcription',
@@ -269,7 +268,7 @@ export class QueueManagementService {
 
       translationJobs.forEach((job: Job<AudioTranslationJob>, index: number) => {
         const position = index + 1;
-        io.emit('queue-position-update', {
+        emitToRecordingOwner('queue-position-update', {
           recordingId: job.data.recordingId,
           trackId: job.data.trackId,
           position,
@@ -280,7 +279,7 @@ export class QueueManagementService {
 
       waveformJobs.forEach((job: Job<WaveformJob>, index: number) => {
         const position = index + 1;
-        io.emit('queue-position-update', {
+        emitToRecordingOwner('queue-position-update', {
           recordingId: job.data.recordingId,
           trackId: job.data.trackId,
           position,

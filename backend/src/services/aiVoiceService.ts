@@ -172,16 +172,26 @@ export const VOICE_OPTIONS: VoiceOption[] = [
 
 
 /**
+ * Stock voices of the local XTTS service, in many languages. Listed only when
+ * the service reports them (TTS_XTTS=1 there; services/voiceLanguages.ts).
+ * They are XTTS's own studio speakers, never anyone's cloned voice.
+ */
+export const XTTS_VOICE_OPTIONS: VoiceOption[] = [
+  { id: 'ana', name: 'Ana', gender: 'female', provider: 'free', voiceId: 'ana', description: 'Warm female voice, many languages' },
+  { id: 'damien', name: 'Damien', gender: 'male', provider: 'free', voiceId: 'damien', description: 'Calm male voice, many languages' },
+];
+
+/**
  * Generate AI voice from text using your free TTS service
  */
 export async function generateAIVoice(
   input: GenerateVoiceInput
 ): Promise<GenerateVoiceResult> {
   try {
-    const { text, voiceId, projectId, speed = 1.0 } = input;
+    const { text, voiceId, projectId, speed = 1.0, ownerId } = input;
 
     // Validate voice option
-    const voiceOption = VOICE_OPTIONS.find((v) => v.id === voiceId);
+    const voiceOption = [...VOICE_OPTIONS, ...XTTS_VOICE_OPTIONS].find((v) => v.id === voiceId);
     if (!voiceOption) {
       return {
         success: false,
@@ -197,6 +207,9 @@ export async function generateAIVoice(
       voiceId: voiceOption.voiceId,
       projectId,
       speed,
+      ownerId,
+      gender: voiceOption.gender,
+      language: input.language,
     });
 
     if (result.success) {

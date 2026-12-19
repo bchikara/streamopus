@@ -5,34 +5,32 @@ import { Transcript } from '../models/Transcript';
 import { TranslationService } from '../services/translationService';
 import { generateAIVoice } from '../services/aiVoiceService';
 import { addTranscriptionJob, transcriptionQueue } from './transcriptionQueue';
-import { getIO } from '../services/socketService';
 import { WaveformService } from '../services/waveformService';
+import { sourceOfUrl } from '../services/transcriptionAudio';
 import { logger } from '../utils/logger';
+import { languageName } from '../utils/languages/catalog';
 
 import type { AudioTranslationJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { AudioTranslationJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const TRANSCRIPTION_TIMEOUT_MS = 15 * 60 * 1000;
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  en: 'English', es: 'Spanish', fr: 'French', de: 'German',
-  it: 'Italian', pt: 'Portuguese', ru: 'Russian', ja: 'Japanese',
-  ko: 'Korean', zh: 'Chinese', ar: 'Arabic', hi: 'Hindi',
-};
 
 export const audioTranslationQueue = new Queue<AudioTranslationJob>('audio-translation', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
 });
+const watch = monitorQueue(audioTranslationQueue);
 
-audioTranslationQueue.process(async (job) => {
+workOn(audioTranslationQueue).process(watch(async (job) => {
   const { recordingId, targetLanguage, voiceId, trackId } = job.data;
-  const io = getIO();
 
   const emitProgress = (progress: number, status: string) =>
-    io.emit('translation-progress', { recordingId, trackId, progress, status });
+    emitToRecordingOwner('translation-progress', { recordingId, trackId, progress, status });
 
   logger.info('Audio translation started', { jobId: job.id, recordingId, targetLanguage });
 
@@ -48,11 +46,10 @@ audioTranslationQueue.process(async (job) => {
       const audioTrack = recording.tracks.find((t) => t.type === 'audio' && !t.hidden);
       if (!audioTrack?.url) throw new Error('No audio track found for transcription');
 
-      const audioFilePath = path.join(process.cwd(), audioTrack.url);
       recording.transcriptStatus = 'processing';
       await recording.save();
 
-      const transcriptionJob = await addTranscriptionJob(recordingId, audioFilePath);
+      const transcriptionJob = await addTranscriptionJob(recordingId, sourceOfUrl(audioTrack.url));
 
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -116,7 +113,7 @@ audioTranslationQueue.process(async (job) => {
       translatedText = existingTranslation.fullText;
       emitProgress(60, 'Translation found in cache! Generating audio...');
     } else {
-      emitProgress(50, `Translating to ${LANGUAGE_NAMES[targetLanguage] || targetLanguage}...`);
+      emitProgress(50, `Translating to ${languageName(targetLanguage)}...`);
 
       logger.info('Translating transcript', {
         sourceLanguage, targetLanguage,
@@ -147,6 +144,7 @@ audioTranslationQueue.process(async (job) => {
       voiceId,
       projectId: String(recording!.projectId),
       speed: 1.0,
+      language: targetLanguage,
     });
 
     if (!audioResult.success || !audioResult.audioUrl) {
@@ -169,9 +167,8 @@ audioTranslationQueue.process(async (job) => {
 
     emitProgress(95, 'Finalizing...');
 
-    const languageName = LANGUAGE_NAMES[targetLanguage] || targetLanguage.toUpperCase();
-    const recordingBaseName = recording!.name.replace(/\.[^/.]+$/, '');
-    const trackName = `${recordingBaseName}_${languageName}.mp3`;
+        const recordingBaseName = recording!.name.replace(/\.[^/.]+$/, '');
+    const trackName = `${recordingBaseName}_${languageName(targetLanguage)}.mp3`;
 
     const updatedRecording = await Recording.findById(recordingId);
     if (updatedRecording) {
@@ -184,7 +181,7 @@ audioTranslationQueue.process(async (job) => {
         track.waveformData = waveformData;
         await updatedRecording.save();
 
-        io.emit('translation-complete', {
+        emitToRecordingOwner('translation-complete', {
           recordingId,
           trackId,
           track: {
@@ -227,13 +224,13 @@ audioTranslationQueue.process(async (job) => {
       if (track) {
         track.status = 'error';
         await rec.save();
-        io.emit('translation-error', { recordingId, trackId, error: userMessage, errorType });
+        emitToRecordingOwner('translation-error', { recordingId, trackId, error: userMessage, errorType });
       }
     }
 
     throw error;
   }
-});
+}));
 
 audioTranslationQueue.on('completed', async (job) => {
   logger.debug('Translation job completed', { jobId: job.id });

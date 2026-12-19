@@ -1,21 +1,16 @@
 /**
- * LiveKitManager
- *
- * Single file replacing:
- *   lib/streaming/WebRTCStreamManager.ts    (1,326 lines)
- *   lib/streaming/MultiStreamManager.ts     (629 lines)
- *   lib/streaming/WebRTCReconnectionManager.ts (473 lines)
- *   lib/streaming/AdaptiveQualityManager.ts (501 lines)
- *   lib/streaming/StatsCollector.ts         (550 lines)
- *   lib/streaming/PublishingGuard.ts        (227 lines)
- *   lib/connection/ (9 files, 2,730 lines)
- *   lib/webrtc/ (2 files, 446 lines)
- *
- * LiveKit handles: reconnection, adaptive quality, simulcast, participant management,
- * data channels, and network stats — all built-in, zero custom code needed.
+ * LiveKitManager: the studio's single WebRTC runtime. LiveKit handles
+ * reconnection, adaptive quality, simulcast, participants, data channels and
+ * network stats.
  */
 
+import { apiOrigin } from '@/lib/api-config';
+import { attachMicProcessing, micCapture } from '@/lib/audio/liveDsp/micProcessing';
+import { IdentityChangedError } from '@/lib/studio/identityGuard';
+import { readPhoto, readRole } from '@/lib/studio/participantMeta';
+import { CALL_PUBLISH, captureResolution, type CaptureFps, type CaptureQuality } from './captureSize';
 import {
+  DisconnectReason,
   Room,
   RoomEvent,
   RemoteParticipant,
@@ -28,32 +23,45 @@ import {
   createLocalVideoTrack,
   createLocalAudioTrack,
   createLocalScreenTracks,
-  VideoPresets,
   ConnectionQuality,
   ConnectionState,
   ParticipantEvent,
   Participant,
   RoomConnectOptions,
 } from 'livekit-client';
-import {
-  BackgroundProcessor,
-  type BackgroundProcessorWrapper,
-  supportsBackgroundProcessors,
-} from '@livekit/track-processors';
+// The effects pipeline loads its heavy parts (MediaPipe) only when an effect is on.
+import { CameraEffectController } from '@/lib/video/CameraEffectController';
+import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
+import type { CameraLook } from '@/lib/video/cameraLook';
+import { sameParticipantView, streamForTrack } from './trackStream';
+import { SubscriptionControl, type SubscriptionPolicy } from './subscriptions';
+import { ownerOfPhone } from '@/lib/phoneCamera/identity';
+import { extraScreenNumber, primaryScreenPub, screenVideoPubs } from './extraScreens';
+
+export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
 export type StreamType = 'camera' | 'screen' | 'audio';
 
 export interface ParticipantStream {
   participantId: string;
   identity: string;
+  /** Display name from the LiveKit token (what the person typed or their account name). */
+  name: string;
+  /** Role the server put in the token metadata; null when absent. */
+  role: 'host' | 'producer' | 'guest' | null;
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
+  /** Their second and third screen shares (lib/streaming/extraScreens.ts), in order. */ extraScreens: MediaStream[];
   audioStream: MediaStream | null;
   connectionQuality: ConnectionQuality;
   isSpeaking: boolean;
   isCameraEnabled: boolean;
   isMicEnabled: boolean;
+  /** The photo their tile shows while the camera is off (server-written metadata, lib/studio/participantMeta). */
+  photo: string | null;
 }
+
+export type { SubscriptionPolicy, VideoLayer } from './subscriptions';
 
 export interface LiveKitCallbacks {
   onParticipantJoined: (participant: ParticipantStream) => void;
@@ -62,11 +70,25 @@ export interface LiveKitCallbacks {
   onConnectionStateChanged: (state: ConnectionState) => void;
   onConnectionQualityChanged: (participantId: string, quality: ConnectionQuality) => void;
   onError: (error: Error) => void;
-  onLocalStreamsReady: (streams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream }) => void;
+  onLocalStreamsReady: (streams: LocalStreams) => void;
+  /** A background effect could not start and the camera carries on plain: one calm line for the person. */
+  onEffectFallback?: (message: string) => void;
   /** Fires when the screen-share track ends from outside our UI (browser "Stop sharing" button). */
   onLocalScreenShareEnded?: () => void;
   /** Fires when a local camera/mic track ends unexpectedly (permission revoked, device unplugged). */
   onLocalTrackEnded?: (source: 'camera' | 'microphone') => void;
+  /** The same account joined the room from another window; this one must not retry. */
+  onReplaced?: () => void;
+  /** A refreshed token answered for another account (signed in elsewhere in this browser). */
+  onIdentityChanged?: () => void;
+}
+
+export interface LocalStreams {
+  camera?: MediaStream;
+  screen?: MediaStream;
+  audio?: MediaStream;
+  /** What the local recorder takes for the camera: the processed picture, or the original with "Record my original camera". */
+  cameraRecord?: MediaStream;
 }
 
 export interface JoinOptions {
@@ -77,34 +99,39 @@ export interface JoinOptions {
   participantName: string;
   enableCamera?: boolean;
   enableMicrophone?: boolean;
-  videoQuality?: '480p' | '720p' | '1080p' | '4k';
+  videoQuality?: CaptureQuality;
+  frameRate?: CaptureFps;
+  /** The camera and mic picked in the green room (null: the browser's default). */
+  cameraId?: string | null;
+  micId?: string | null;
 }
 
-const QUALITY_PRESETS = {
-  '480p': VideoPresets.h540,
-  '720p': VideoPresets.h720,
-  '1080p': VideoPresets.h1080,
-  '4k': VideoPresets.h2160,
-};
-
-export type BackgroundEffect =
-  | { type: 'none' }
-  | { type: 'blur'; radius?: number }
-  | { type: 'virtual'; imageUrl: string };
+export type { CaptureQuality, CaptureFps } from './captureSize';
 
 export class LiveKitManager {
   private room: Room;
   private callbacks: LiveKitCallbacks;
-  private localStreams: { camera?: MediaStream; screen?: MediaStream; audio?: MediaStream } = {};
+  private localStreams: LocalStreams = {};
   private participantStreams = new Map<string, ParticipantStream>();
   private apiBase: string;
-  private backgroundProcessor: BackgroundProcessorWrapper | null = null;
-  private currentBackgroundEffect: BackgroundEffect = { type: 'none' };
+  private readonly effects: CameraEffectController;
+  private recordOriginal = false;
   // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
   private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
+  /** Which remote tracks to receive (backstage rules, or a large meeting's plan): lib/streaming/subscriptions.ts. */
+  private readonly subs: SubscriptionControl;
+
+  /** What the camera and mic were opened with, for re-enables and rejoins. */
+  private capture: { quality: CaptureQuality; fps: CaptureFps; cameraId: string | null; micId: string | null } = { quality: '1080p', fps: 30, cameraId: null, micId: null };
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
+    this.effects = new CameraEffectController({
+      keepTrackStable: true,
+      // Before publish there is nothing to show yet; publishing itself rebuilds the streams.
+      onOutputChanged: () => { if (this.effects.isAttachedTo(this.cameraTrack())) this.refreshLocalStreams(); },
+      onFallback: (message) => this.callbacks.onEffectFallback?.(message),
+    });
     this.apiBase = this.resolveApiBase();
 
     this.room = new Room({
@@ -116,6 +143,7 @@ export class LiveKitManager {
       },
     });
 
+    this.subs = new SubscriptionControl(this.room, () => this.joinContext?.identity);
     this.attachRoomEvents();
   }
 
@@ -127,7 +155,10 @@ export class LiveKitManager {
       body: JSON.stringify({ roomName, identity, name: participantName }),
     });
     if (!res.ok) throw new Error(`Token fetch failed: ${res.statusText}`);
-    return res.json();
+    const body: { token: string; wsUrl: string; identity?: string } = await res.json();
+    // The browser's account changed in another tab: joining would arrive as that other person.
+    if (body.identity && body.identity !== identity) throw new IdentityChangedError();
+    return body;
   }
 
   private async refreshTokenForReconnect(): Promise<void> {
@@ -137,26 +168,29 @@ export class LiveKitManager {
       const { token } = await this.fetchToken(roomName, identity, participantName);
       await this.room.prepareConnection(wsUrl, token);
     } catch (err) {
-      // Non-fatal: LiveKit will retry with the existing token. If that token has expired
-      // the reconnect fails and surfaces via Disconnected, which the UI already handles.
+      // Another account now: stop instead of reconnecting as the old one.
+      if (err instanceof IdentityChangedError) { this.callbacks.onIdentityChanged?.(); void this.room.disconnect(); return; }
+      // Non-fatal: LiveKit retries with the existing token; an expired one surfaces via Disconnected.
       this.callbacks.onError(err instanceof Error ? err : new Error(String(err)));
     }
   }
 
   async join(options: JoinOptions): Promise<void> {
-    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
+    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '1080p', frameRate = 30, cameraId = null, micId = null } = options;
+    this.capture = { quality: videoQuality, fps: frameRate, cameraId, micId };
 
     const { token, wsUrl } = await this.fetchToken(roomName, identity, participantName);
     this.joinContext = { roomName, identity, participantName, wsUrl };
 
     const connectOptions: RoomConnectOptions = {
-      autoSubscribe: true,
+      autoSubscribe: false,
     };
 
     await this.room.connect(wsUrl, token, connectOptions);
+    this.subs.applyAll();
 
     if (enableCamera || enableMicrophone) {
-      await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality });
+      await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality, cameraId, micId });
     } else {
       // Still emit so the consumer can finalize isCameraOn/isMicOn UI state to false.
       this.callbacks.onLocalStreamsReady(this.localStreams);
@@ -166,25 +200,27 @@ export class LiveKitManager {
   async publishCameraAndMic(options: {
     enableCamera?: boolean;
     enableMicrophone?: boolean;
-    videoQuality?: '480p' | '720p' | '1080p' | '4k';
+    videoQuality?: CaptureQuality;
+    cameraId?: string | null;
+    micId?: string | null;
   }): Promise<void> {
-    const { enableCamera = true, enableMicrophone = true, videoQuality = '720p' } = options;
-    const preset = QUALITY_PRESETS[videoQuality];
-
-    // Publish mic first so it can be added to the camera MediaStream below.
+    const { enableCamera = true, enableMicrophone = true, videoQuality = '1080p', cameraId = null, micId = null } = options;
+    const resolution = captureResolution(videoQuality, this.capture.fps);
+    // Turning the camera back on later (setCameraEnabled) reuses these.
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
+    // Capture follows Studio sound (Settings > Audio) and the live chain's rules (lib/audio/liveDsp/settings.ts).
+    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...micCapture(micId) };
+    this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
+    // Publish mic first so it can be added to the camera MediaStream below; live processing goes on it before the recorder reads it.
     if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack();
+      const audioTrack = await createLocalAudioTrack(micCapture(micId));
       await this.room.localParticipant.publishTrack(audioTrack);
+      await attachMicProcessing(audioTrack, () => this.refreshLocalStreams());
     }
 
-    if (enableCamera) {
-      const videoTrack = await createLocalVideoTrack({ resolution: preset.resolution });
-      await this.applyBackgroundProcessorIfNeeded(videoTrack);
-      await this.room.localParticipant.publishTrack(videoTrack);
-    }
+    if (enableCamera) await this.publishCamera(resolution, cameraId);
 
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
   /**
@@ -196,7 +232,9 @@ export class LiveKitManager {
     const camPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
     const micPub = this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
 
-    const videoMst = camPub?.track?.mediaStreamTrack;
+    // A camera turned off keeps its publication with a stopped track; it is not a camera stream.
+    const camTrack = camPub && !camPub.isMuted ? camPub.track?.mediaStreamTrack : undefined;
+    const videoMst = camTrack && camTrack.readyState === 'live' ? camTrack : undefined;
     const audioMst = micPub?.track?.mediaStreamTrack;
 
     if (audioMst) {
@@ -206,24 +244,36 @@ export class LiveKitManager {
     }
 
     if (videoMst) {
-      const tracks: MediaStreamTrack[] = [videoMst];
-      if (audioMst) tracks.push(audioMst);
-      this.localStreams.camera = new MediaStream(tracks);
+      const withSound = (video: MediaStreamTrack) => new MediaStream(audioMst ? [video, audioMst] : [video]);
+      this.localStreams.camera = withSound(videoMst);
+      const original = camPub?.track && this.effects.isAttachedTo(camPub.track as LocalVideoTrack) ? this.effects.originalTrack() : null;
+      const recorded = pickRecordedCameraTrack(videoMst, original, this.recordOriginal) ?? videoMst;
+      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded);
     } else {
       delete this.localStreams.camera;
+      delete this.localStreams.cameraRecord;
     }
+  }
+
+  private cameraTrack(): LocalVideoTrack | undefined {
+    return this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+  }
+
+  private refreshLocalStreams(): void { this.rebuildLocalStreamsFromPublications(); this.callbacks.onLocalStreamsReady(this.localStreams); }
+
+  /** Open the camera, put the effect on it, then publish: nobody ever sees the raw picture first. */
+  private async publishCamera(resolution = captureResolution(this.capture.quality, this.capture.fps), cameraId = this.capture.cameraId): Promise<void> {
+    const videoTrack = await createLocalVideoTrack({ resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
+    await this.effects.attach(videoTrack);
+    await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
   }
 
   async publishScreen(): Promise<void> {
     const screenTracks = await createLocalScreenTracks({ audio: true });
 
-    for (const track of screenTracks) {
-      await this.room.localParticipant.publishTrack(track);
-    }
+    for (const track of screenTracks) await this.room.localParticipant.publishTrack(track);
 
-    const screenStream = new MediaStream(
-      screenTracks.map((t) => t.mediaStreamTrack)
-    );
+    const screenStream = new MediaStream(screenTracks.map((t) => t.mediaStreamTrack));
     this.localStreams.screen = screenStream;
     this.callbacks.onLocalStreamsReady(this.localStreams);
 
@@ -244,8 +294,8 @@ export class LiveKitManager {
   }
 
   async unpublishScreen(): Promise<void> {
-    const screenPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
-    const screenAudioPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+    const screenPub = primaryScreenPub(this.room.localParticipant);
+    const screenAudioPub = primaryScreenPub(this.room.localParticipant, Track.Source.ScreenShareAudio);
 
     if (screenPub?.track) await this.room.localParticipant.unpublishTrack(screenPub.track as LocalVideoTrack);
     if (screenAudioPub?.track) await this.room.localParticipant.unpublishTrack(screenAudioPub.track as LocalAudioTrack);
@@ -255,77 +305,71 @@ export class LiveKitManager {
   }
 
   async toggleCamera(enabled: boolean): Promise<void> {
-    await this.room.localParticipant.setCameraEnabled(enabled);
-    if (enabled) {
-      const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
-      if (cameraPub?.track) {
-        await this.applyBackgroundProcessorIfNeeded(cameraPub.track as LocalVideoTrack);
-      }
+    const existing = this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (enabled && !existing) {
+      // First camera of the call (joined with it off): open and process it ourselves before publishing.
+      await this.publishCamera();
+    } else {
+      // A muted camera restarts with its processor still on (LiveKit restarts the processor with the track).
+      await this.room.localParticipant.setCameraEnabled(enabled);
+      if (enabled && existing) await this.effects.attach(existing);
     }
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
+  /** Reopen the camera at a new recording quality and rate (not during a take: the recorder holds the old track). */
+  async setCaptureQuality(quality: CaptureQuality, fps: CaptureFps = this.capture.fps): Promise<void> {
+    this.capture.quality = quality;
+    this.capture.fps = fps;
+    const resolution = captureResolution(quality, fps);
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution };
+    const track = this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (track && !track.isMuted) {
+      await track.restartTrack({ resolution, ...(this.capture.cameraId ? { deviceId: this.capture.cameraId } : {}) });
+    }
+    this.refreshLocalStreams();
+  }
+
+  /** Switch to another camera or mic (not during a take, for the same reason). */
+  async switchDevice(kind: 'camera' | 'microphone', deviceId: string): Promise<void> {
+    if (kind === 'camera') {
+      this.capture.cameraId = deviceId;
+      this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, deviceId };
+      await this.room.switchActiveDevice('videoinput', deviceId);
+    } else {
+      this.capture.micId = deviceId;
+      this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, deviceId };
+      await this.room.switchActiveDevice('audioinput', deviceId);
+    }
+    this.refreshLocalStreams();
+  }
+
+  /** Safe before join: the effect is then applied to the camera before it is first published. */
   async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
-    if (!supportsBackgroundProcessors()) {
-      throw new Error('Background processors are not supported in this browser');
-    }
-    this.currentBackgroundEffect = effect;
+    await this.effects.setEffect(effect);
+  }
 
-    const cameraPub = this.room.localParticipant.getTrackPublication(Track.Source.Camera);
-    const videoTrack = cameraPub?.track as LocalVideoTrack | undefined;
-
-    if (effect.type === 'none') {
-      if (videoTrack && this.backgroundProcessor) {
-        await videoTrack.stopProcessor();
-      }
-      this.backgroundProcessor = null;
-      return;
-    }
-
-    if (!this.backgroundProcessor) {
-      this.backgroundProcessor = BackgroundProcessor(
-        effect.type === 'blur'
-          ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
-          : { mode: 'virtual-background', imagePath: effect.imageUrl },
-      );
-      if (videoTrack) await videoTrack.setProcessor(this.backgroundProcessor);
-      return;
-    }
-
-    // Processor already exists — switchTo avoids reinitialization flicker
-    await this.backgroundProcessor.switchTo(
-      effect.type === 'blur'
-        ? { mode: 'background-blur', blurRadius: effect.radius ?? 10 }
-        : { mode: 'virtual-background', imagePath: effect.imageUrl },
-    );
-
-    if (videoTrack && !videoTrack.getProcessor()) {
-      await videoTrack.setProcessor(this.backgroundProcessor);
-    }
+  /** Colour, look and touch up (lib/video/cameraLook.ts); safe before join, like the effect. */
+  async setCameraLook(look: CameraLook): Promise<void> {
+    await this.effects.setLook(look);
   }
 
   getBackgroundEffect(): BackgroundEffect {
-    return this.currentBackgroundEffect;
+    return this.effects.current;
   }
 
-  private async applyBackgroundProcessorIfNeeded(track: LocalVideoTrack): Promise<void> {
-    if (this.currentBackgroundEffect.type === 'none') return;
-    if (!supportsBackgroundProcessors()) return;
-    if (!this.backgroundProcessor) {
-      this.backgroundProcessor = BackgroundProcessor(
-        this.currentBackgroundEffect.type === 'blur'
-          ? { mode: 'background-blur', blurRadius: this.currentBackgroundEffect.radius ?? 10 }
-          : { mode: 'virtual-background', imagePath: this.currentBackgroundEffect.imageUrl },
-      );
-    }
-    await track.setProcessor(this.backgroundProcessor);
+  /** "Record my original camera": the local recording takes the camera without the effect. */
+  setRecordOriginal(on: boolean): void {
+    if (this.recordOriginal === on) return;
+    this.recordOriginal = on;
+    this.refreshLocalStreams();
   }
 
   async toggleMicrophone(enabled: boolean): Promise<void> {
     await this.room.localParticipant.setMicrophoneEnabled(enabled);
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    const mic = this.room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+    if (enabled && mic instanceof LocalAudioTrack) await attachMicProcessing(mic, () => this.refreshLocalStreams());
+    this.refreshLocalStreams();
   }
 
   getLocalStreams() {
@@ -336,18 +380,30 @@ export class LiveKitManager {
     return Array.from(this.participantStreams.values());
   }
 
+  /** Replace the receive policy and apply it to every remote track now. */
+  setSubscriptionPolicy(policy: SubscriptionPolicy): void {
+    this.subs.setPolicy(policy);
+  }
+
+  /** Scene sources (`src:` tracks): only their pictures, only from this person, only while a program view needs them. */
+  setSceneSourceFeed(identity: string | null): void {
+    this.subs.setSceneSourceFeed(identity);
+  }
+
   getRoom(): Room {
     return this.room;
   }
 
   async leave(): Promise<void> {
     await this.room.disconnect();
+    await this.effects.release();
     this.localStreams = {};
     this.participantStreams.clear();
   }
 
   destroy(): void {
-    this.room.disconnect();
+    void this.room.disconnect();
+    void this.effects.release();
   }
 
   private attachRoomEvents(): void {
@@ -358,6 +414,8 @@ export class LiveKitManager {
     });
 
     room.on(RoomEvent.ParticipantConnected, (participant: RemoteParticipant) => {
+      // A phone used as someone's camera is never a participant tile (lib/phoneCamera/usePhoneCameras.ts reads it).
+      if (ownerOfPhone(participant.identity)) return;
       const ps = this.buildParticipantStream(participant);
       this.participantStreams.set(participant.identity, ps);
       this.callbacks.onParticipantJoined(ps);
@@ -365,8 +423,17 @@ export class LiveKitManager {
     });
 
     room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+      if (ownerOfPhone(participant.identity)) return;
       this.participantStreams.delete(participant.identity);
       this.callbacks.onParticipantLeft(participant.identity);
+    });
+
+    room.on(RoomEvent.TrackPublished, (pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+      this.subs.applyTo(participant, pub);
+    });
+
+    room.on(RoomEvent.TrackSubscriptionStatusChanged, (_pub: RemoteTrackPublication, _status: unknown, participant: RemoteParticipant) => {
+      this.updateParticipantStream(participant);
     });
 
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
@@ -385,11 +452,17 @@ export class LiveKitManager {
       if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
     });
 
+    // A role change or a new photo rewrites the metadata.
+    room.on(RoomEvent.ParticipantMetadataChanged, (_old, participant: Participant) => {
+      if (participant instanceof RemoteParticipant) this.updateParticipantStream(participant);
+    });
+
     room.on(RoomEvent.ConnectionQualityChanged, (quality: ConnectionQuality, participant: Participant) => {
       this.callbacks.onConnectionQualityChanged(participant.identity, quality);
     });
 
-    room.on(RoomEvent.Disconnected, () => {
+    room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) this.callbacks.onReplaced?.();
       this.callbacks.onConnectionStateChanged(ConnectionState.Disconnected);
     });
 
@@ -431,7 +504,9 @@ export class LiveKitManager {
   private watchLocalTrackEnd(pub: LocalTrackPublication): void {
     const source = pub.source;
     if (source !== Track.Source.Camera && source !== Track.Source.Microphone) return;
-    const mst = pub.track?.mediaStreamTrack;
+    // The camera itself, not the effect's output: an unplugged camera ends the original track.
+    const camera = source === Track.Source.Camera && this.effects.isAttachedTo(pub.track as LocalVideoTrack);
+    const mst = (camera ? this.effects.originalTrack() : null) ?? pub.track?.mediaStreamTrack;
     if (!mst) return;
     const uiSource = source === Track.Source.Camera ? 'camera' : 'microphone';
     const onEnded = () => {
@@ -450,39 +525,49 @@ export class LiveKitManager {
   }
 
   private updateParticipantStream(participant: RemoteParticipant): void {
+    if (ownerOfPhone(participant.identity)) return;
     const ps = this.buildParticipantStream(participant);
+    const before = this.participantStreams.get(participant.identity);
     this.participantStreams.set(participant.identity, ps);
+    // Speaking changes fire several times a second while people talk; the studio re-renders only when what it shows changed.
+    if (sameParticipantView(before, ps)) return;
     this.callbacks.onParticipantUpdated(ps);
   }
 
   private buildParticipantStream(participant: RemoteParticipant): ParticipantStream {
     const cameraPub = participant.getTrackPublication(Track.Source.Camera);
-    const screenPub = participant.getTrackPublication(Track.Source.ScreenShare);
+    const [screenPub, ...extraPubs] = screenVideoPubs<RemoteTrackPublication>(participant);
     const micPub = participant.getTrackPublication(Track.Source.Microphone);
 
     const toMediaStream = (pub: RemoteTrackPublication | undefined): MediaStream | null => {
-      if (!pub?.track) return null;
+      // After an unsubscribe LiveKit can keep the old track object (live, but no
+      // data). Only a subscribed track counts, so stale audio is never played.
+      if (!pub?.track || !pub.isSubscribed) return null;
       const mediaTrack = (pub.track as RemoteTrack).mediaStreamTrack;
       if (!mediaTrack) return null;
-      return new MediaStream([mediaTrack]);
+      return streamForTrack(mediaTrack);
     };
 
     return {
       participantId: participant.identity,
       identity: participant.identity,
+      name: participant.name || participant.identity,
+      role: readRole(participant.metadata),
+      photo: readPhoto(participant.metadata),
       cameraStream: toMediaStream(cameraPub),
-      screenStream: toMediaStream(screenPub),
+      screenStream: extraScreenNumber(screenPub?.trackName) === null ? toMediaStream(screenPub) : null,
+      extraScreens: (extraScreenNumber(screenPub?.trackName) === null ? extraPubs : [screenPub, ...extraPubs]).map(toMediaStream).filter((s): s is MediaStream => Boolean(s)),
       audioStream: toMediaStream(micPub),
       connectionQuality: participant.connectionQuality,
       isSpeaking: participant.isSpeaking,
-      isCameraEnabled: cameraPub?.isEnabled ?? false,
-      isMicEnabled: micPub?.isEnabled ?? false,
+      // On means published and not muted. (`isEnabled` is this viewer's own subscription switch: it stayed true
+      // for a muted person, so any later update showed a muted guest as unmuted again.)
+      isCameraEnabled: cameraPub ? !cameraPub.isMuted : false,
+      isMicEnabled: micPub ? !micPub.isMuted : false,
     };
   }
 
   private resolveApiBase(): string {
-    if (typeof window === 'undefined') return 'http://localhost:8000';
-    const { hostname, protocol } = window.location;
-    return `${protocol}//${hostname}:8000`;
+    return apiOrigin();
   }
 }

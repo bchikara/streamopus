@@ -64,13 +64,6 @@ export interface IParticipant extends Document {
     userAgent?: string;
   };
 
-  // Permissions (what host allows)
-  permissions: {
-    canShareScreen: boolean;
-    canChat: boolean;
-    canUnmuteSelf: boolean;
-    canEnableVideo: boolean;
-  };
 
   createdAt: Date;
   updatedAt: Date;
@@ -219,24 +212,6 @@ const ParticipantSchema = new Schema<IParticipant>(
       browser: String,
       os: String,
       userAgent: String,
-    },
-    permissions: {
-      canShareScreen: {
-        type: Boolean,
-        default: true,
-      },
-      canChat: {
-        type: Boolean,
-        default: true,
-      },
-      canUnmuteSelf: {
-        type: Boolean,
-        default: true,
-      },
-      canEnableVideo: {
-        type: Boolean,
-        default: true,
-      },
     },
   },
   {

@@ -3,7 +3,8 @@
 import { logger } from '@/lib/logger';
 
 import { useEffect, useRef } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useParticipants } from '@/contexts/studioStores';
+import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 /**
  * MediaAudioReceiver - Plays media audio streams from WebRTC
@@ -17,7 +18,7 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
  * - Automatically plays/stops as streams are added/removed
  */
 export default function MediaAudioReceiver() {
-  const { participants } = useResilientStudio();
+  const participants = useParticipants();
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
 
   useEffect(() => {
@@ -43,7 +44,9 @@ export default function MediaAudioReceiver() {
 
     // Create/update audio elements for participants with media
     participantsWithMedia.forEach((participant) => {
-      const { socketId, mediaStream } = participant;
+      // Keyed by user id: participants from LiveKit have no socket id, so keying
+      // by socketId put everyone on one element and only one person was heard.
+      const { userId: socketId, mediaStream } = participant;
 
       if (!mediaStream) return;
 
@@ -57,6 +60,8 @@ export default function MediaAudioReceiver() {
         audioElement.muted = false;
         audioElement.controls = false; // Hidden
         audioElement.style.display = 'none';
+        // Whose voice this is: lets tests check who hears whom (producer push-to-talk, backstage).
+        audioElement.dataset.audioFrom = socketId;
         document.body.appendChild(audioElement);
         audioElementsRef.current.set(socketId, audioElement);
       }
@@ -67,13 +72,13 @@ export default function MediaAudioReceiver() {
 
         // Auto-play (should work since it's triggered by user action)
         audioElement.play().catch((err) => {
-          logger.error('❌ [MediaAudioReceiver] Failed to play media audio:', err);
+          if (!isPlayInterrupted(err)) logger.error('[MediaAudioReceiver] Failed to play media audio:', err);
         });
       }
     });
 
     // Remove audio elements for participants without media
-    const participantSocketIds = new Set(participantsWithMedia.map((p) => p.socketId));
+    const participantSocketIds = new Set(participantsWithMedia.map((p) => p.userId));
     audioElementsRef.current.forEach((audioElement, socketId) => {
       if (!participantSocketIds.has(socketId)) {
         audioElement.pause();

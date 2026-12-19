@@ -1,0 +1,10 @@
+bd.rnnn - RNNoise model used by sound clean-up (backend/src/services/cleanSound/chain.ts)
+
+Source:   https://github.com/GregorR/rnnoise-models
+File:     beguiling-drafter-2018-08-30/bd.rnnn (299,693 bytes)
+SHA-256:  ae3f7411e1e6a884f839a4a145c394408398f09854dbc1216ee02faafc98a17b
+Trained:  signal "voice" (speech plus laughter and other human sounds) against "recording" noise.
+Licence:  the repository has no licence file; its README says: "With the exception of the
+          tools/ directory and this file, none of this work is creative and thus none of it
+          is subject to copyright." No licence terms attach to the model file itself.
+Used by:  ffmpeg's arnndn filter (needs an ffmpeg built with it; stock builds from 4.3 on have it).

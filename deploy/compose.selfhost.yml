@@ -1,0 +1,112 @@
+# Self-hosted data stores and media servers, layered on compose.app.yml:
+#
+#   docker compose -f deploy/compose.app.yml -f deploy/compose.selfhost.yml --env-file deploy/settings/compose.env up -d
+#
+# Mongo 7 (auth on), Redis 7 (noeviction, append-only file, password), LiveKit server + egress,
+# MediaMTX (private test streams and the webinar HLS feed) and Caddy (automatic HTTPS for the app,
+# API, LiveKit signalling and HLS). One VM with a public IP; for more than a handful of live
+# streams, give egress its own machine (each composite stream uses 2-6 CPUs, LAUNCH_PLAN 2.4).
+# Put backups for Mongo in place before real data lands (docs/DEPLOY.md "Data stores").
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?set MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD}
+    command: ["--wiredTigerCacheSizeGB", "${MONGO_CACHE_GB:-1}"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Bull keeps jobs in Redis: never evict keys; the append-only file survives a restart.
+    # Published on loopback only: LiveKit and egress (host network) use it too.
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  livekit:
+    image: livekit/livekit-server:v1.12.0
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    # Host networking: WebRTC needs the real UDP ports and the public IP (use_external_ip).
+    network_mode: host
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+      # turn.crt / turn.key for TURN/TLS (see livekit.yaml "turn").
+      - ./livekit/certs:/etc/livekit:ro
+
+  egress:
+    image: livekit/egress:v1.15.0
+    restart: unless-stopped
+    network_mode: host
+    cap_add: [SYS_ADMIN]
+    shm_size: 2gb
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    volumes:
+      - ./livekit/egress.yaml:/etc/egress.yaml:ro
+
+  mediamtx:
+    # Production config (deploy/mediamtx/mediamtx.yml): only the publish account may push; the
+    # repository's dev mediamtx.yml lets anyone publish and is never used here.
+    image: bluenviron/mediamtx:1.21.3
+    restart: unless-stopped
+    environment:
+      # Same value as the backend's MEDIA_PUBLISH_PASS (added to every push as ?user=&pass=).
+      MTX_AUTHINTERNALUSERS_0_PASS: ${MEDIA_PUBLISH_PASS:?set MEDIA_PUBLISH_PASS}
+      MTX_HLSALLOWORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN}
+    ports:
+      # RTMP in on loopback only: egress runs on this VM (host network). With egress on another
+      # machine, publish it on the private interface instead and firewall 1935 to the egress host.
+      - "127.0.0.1:1935:1935"
+      # HLS out, published through Caddy on MEDIA_DOMAIN.
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?set LIVEKIT_DOMAIN}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN:?set MEDIA_DOMAIN}
+      CUE_API_PORT: ${CUE_API_PORT:-8000}
+      CUE_WEB_PORT: ${CUE_WEB_PORT:-3000}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  api:
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  worker:
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+volumes:
+  mongo-data:
+  redis-data:
+  caddy-data:

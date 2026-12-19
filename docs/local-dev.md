@@ -280,3 +280,27 @@ Mongo data persists in the `mongo-data` Docker volume. To nuke it:
 ```bash
 docker compose -f docker-compose.dev.yml down -v
 ```
+
+## Testing live output locally (Setups S0, added 2026-11-11)
+
+Going live goes through LiveKit Egress, which renders Cue's stream page (`frontend/app/egress`) in headless Chrome and sends it over RTMP. To test that on a laptop:
+
+1. **LiveKit with Redis and a reachable address.** Egress receives jobs through Redis and joins the room from inside Docker, so LiveKit must share Redis and advertise the Mac's LAN IP (not 127.0.0.1):
+   ```
+   LIVEKIT_RTC_UDP_PORT=7882 livekit-server --dev --bind 0.0.0.0 --node-ip $(ipconfig getifaddr en0) --redis-host 127.0.0.1:6379
+   ```
+2. **Docker** (Colima here): `colima start`.
+3. **Local RTMP receiver** (stands in for YouTube or Twitch) and **Egress**, on one Docker network. Config: `dev/egress.yaml` (dev-only CPU estimate and self-signed-certificate flag; never use in production).
+   ```
+   docker network create cue-dev
+   docker run -d --name cue-rtmp --network cue-dev -p 19350:1935 -p 18888:8888 bluenviron/mediamtx:latest
+   # 18888 is its HLS player, used by the private test stream (TEST_STREAM_RTMP_URL=rtmp://cue-rtmp:1935/test, TEST_STREAM_PLAYER_URL=http://localhost:18888/test)
+   docker run -d --name cue-egress --network cue-dev --add-host host.docker.internal:host-gateway --cap-add SYS_ADMIN \
+     -e EGRESS_CONFIG_FILE=/etc/egress.yaml -e EGRESS_WS_URL=ws://$(ipconfig getifaddr en0):7880 \
+     -v $PWD/dev/egress.yaml:/etc/egress.yaml livekit/egress:latest
+   ```
+4. **Backend** `.env`: `EGRESS_TEMPLATE_URL=https://host.docker.internal:3000/egress` (empty = LiveKit's default layout).
+5. Go live to the custom RTMP address `rtmp://cue-rtmp:1935/live` with any stream key, then watch or record it on the Mac:
+   ```
+   ffmpeg -i rtmp://localhost:19350/live/<key> -t 10 -c copy out.mp4
+   ```

@@ -1,7 +1,11 @@
 import { Request, Response } from 'express';
+import { once } from 'events';
+import { writeAccountExport } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
+import { cleanTermsUrl } from '../utils/recordingConsent';
+import { twoStepOn, workspacesRequiring } from '../services/twoStep/enrolled';
 
 /**
  * @desc    Get user profile
@@ -21,7 +25,7 @@ export const getProfile = async (
       return;
     }
 
-    const user = await User.findById(req.user.userId).select('-password');
+    const user = await User.findById(req.user.userId).select('+password +pendingEmail');
 
     if (!user) {
       res.status(404).json({
@@ -41,6 +45,9 @@ export const getProfile = async (
           picture: user.picture,
           bio: user.bio,
           provider: user.provider,
+          /** Deleting the account or changing its email asks for it (else a recent sign-in). */
+          hasPassword: Boolean(user.password),
+          pendingEmail: user.pendingEmail ?? null,
           emailVerified: user.emailVerified,
           website: user.website,
           twitter: user.twitter,
@@ -49,8 +56,11 @@ export const getProfile = async (
           youtube: user.youtube,
           tiktok: user.tiktok,
           facebook: user.facebook,
+          recordingTermsUrl: user.recordingTermsUrl ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
+          // Two-step on, and the workspaces that require it (frontend TwoStepRequiredNote).
+          twoStep: { enabled: await twoStepOn(String(user._id)), requiredBy: await workspacesRequiring(String(user._id)) },
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
         },
@@ -64,7 +74,7 @@ export const getProfile = async (
       errors: [
         {
           field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: 'Something went wrong on our side',
         },
       ],
     } as ApiResponse);
@@ -109,6 +119,16 @@ export const updateProfile = async (
       }
     });
 
+    // The host's terms for guests, linked under the recording consent line.
+    if (req.body.recordingTermsUrl !== undefined) {
+      const terms = cleanTermsUrl(req.body.recordingTermsUrl);
+      if (terms === undefined) {
+        res.status(400).json({ success: false, message: 'Validation failed', errors: [{ field: 'recordingTermsUrl', message: 'Use a full https:// link' }] } as ApiResponse);
+        return;
+      }
+      updateData.recordingTermsUrl = terms;
+    }
+
     // Validate bio length
     if (updateData.bio && updateData.bio.length > 500) {
       res.status(400).json({
@@ -126,7 +146,7 @@ export const updateProfile = async (
       req.user.userId,
       { $set: updateData },
       { new: true, runValidators: true }
-    ).select('-password');
+    ).select('+password +pendingEmail');
 
     if (!user) {
       res.status(404).json({
@@ -147,6 +167,8 @@ export const updateProfile = async (
           picture: user.picture,
           bio: user.bio,
           provider: user.provider,
+          hasPassword: Boolean(user.password),
+          pendingEmail: user.pendingEmail ?? null,
           emailVerified: user.emailVerified,
           website: user.website,
           twitter: user.twitter,
@@ -155,6 +177,7 @@ export const updateProfile = async (
           youtube: user.youtube,
           tiktok: user.tiktok,
           facebook: user.facebook,
+          recordingTermsUrl: user.recordingTermsUrl ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt,
@@ -170,7 +193,7 @@ export const updateProfile = async (
       errors: [
         {
           field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
+          message: 'Something went wrong on our side',
         },
       ],
     } as ApiResponse);
@@ -178,48 +201,35 @@ export const updateProfile = async (
 };
 
 /**
- * @desc    Delete user account
- * @route   DELETE /api/user/profile
+ * Writes one chunk, waiting while the connection is full; throws when the browser has gone.
+ */
+async function send(res: Response, chunk: string): Promise<void> {
+  if (res.destroyed) throw new Error('Export download closed by the browser');
+  if (!res.write(chunk)) await Promise.race([once(res, 'drain'), once(res, 'close')]);
+}
+
+/**
+ * @desc    Download everything this account holds as JSON, streamed one collection at a time (files as 7-day links)
+ * @route   GET /api/user/export
  * @access  Private
  */
-export const deleteAccount = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
+export const exportData = async (req: Request, res: Response): Promise<void> => {
+  let started = false;
   try {
-    if (!req.user) {
-      res.status(401).json({
-        success: false,
-        message: 'Not authorized',
-      } as ApiResponse);
-      return;
-    }
-
-    const user = await User.findByIdAndDelete(req.user.userId);
-
-    if (!user) {
-      res.status(404).json({
-        success: false,
-        message: 'User not found',
-      } as ApiResponse);
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Account deleted successfully',
-    } as ApiResponse);
+    const found = req.user ? await writeAccountExport(String(req.user.userId), async (chunk) => {
+      if (!started) {
+        started = true;
+        res.status(200);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="cue-data-${new Date().toISOString().slice(0, 10)}.json"`);
+      }
+      await send(res, chunk);
+    }) : false;
+    if (!found) { res.status(404).json({ success: false, message: 'User not found' }); return; }
+    res.end();
   } catch (error: unknown) {
-    logger.error('Delete account error', error as Error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete account',
-      errors: [
-        {
-          field: 'general',
-          message: error instanceof Error ? error.message : 'Unknown error',
-        },
-      ],
-    } as ApiResponse);
+    logger.error('Data export error', error as Error);
+    // Once the file has started, a cut-off download is the only signal left; the browser sees a failed download.
+    if (started) res.destroy(); else res.status(500).json({ success: false, message: 'Could not prepare your data. Try again.' });
   }
 };

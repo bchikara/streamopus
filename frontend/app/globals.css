@@ -2,12 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
 :root {
   --opus-purple-600: #7C3AED;
   --opus-gold-500: #F59E0B;
   --opus-dark-900: #0F172A;
+
+  /* Cue design system — canonical tokens (mirror of tailwind `cue` namespace) */
+  --cue-bg: #0B0A0A;
+  --cue-surface: #161514;
+  --cue-raised: #1E1C1A;
+  --cue-overlay: #1E1C1A; /* modals, dropdowns, popovers — one notch above cards, same family */
+  --cue-lime: #C7F000;
+  --cue-lime-dim: #6B8000;
+  --cue-text: #F5F4F2;
+  --cue-muted: #9A99A0;
+  --cue-faint: #69686F;
+  --cue-success: #3FB950;
+  --cue-danger: #FF6B60;
+  --cue-warn: #F5A623;
+  /* back-compat alias */
+  --cue-ink: #0B0A0A;
+
+  /* Channel form of the cue colours (tailwind `cue-*` reads these so a scope can retheme them),
+     and the see-through layers the studio used to hard-code as white alphas. */
+  --cue-c-bg: 11 10 10;
+  --cue-c-surface: 22 21 20;
+  --cue-c-raised: 30 28 26;
+  --cue-c-overlay: 30 28 26;
+  --cue-c-line: 44 41 38;
+  --cue-c-text: 245 244 242;
+  --cue-c-muted: 154 153 160;
+  --cue-c-faint: 105 104 111;
+  --cue-c-danger: 255 107 96;
+  --cue-hair: rgba(255, 255, 255, 0.08);
+  --cue-hair-strong: rgba(255, 255, 255, 0.12);
+  --cue-soft: rgba(255, 255, 255, 0.05);
+  --cue-hover: rgba(255, 255, 255, 0.1);
+  --cue-press: rgba(255, 255, 255, 0.2);
+
+  /* ── Layer ladder ─────────────────────────────────────────────────────
+     One declared order for everything that stacks. Before this, surfaces
+     picked arbitrary values (two different things both sat at 9999) and
+     collisions were undefined-order. Pick the rung by ROLE, and don't
+     invent values in between.
+
+       50   in-room panels, sidebars, popovers, dropdowns
+       60   ambient status (reconnect pill) — informs, never blocks
+       70   assurance pills (upload/save) — bottom-right stack
+       80   dialogs: modals, alertdialogs, confirms
+       90   toasts — must clear dialogs to confirm actions taken in them
+      100   transient delight (floating emoji, canvas flourishes)
+      110   reserved: full-app blockers (session ended, forced update)
+
+     Rule of thumb: if two things can be on screen at once and overlap
+     physically, they belong on different rungs AND different corners. */
+  --z-panel: 50;
+  --z-ambient: 60;
+  --z-assurance: 70;
+  --z-dialog: 80;
+  --z-toast: 90;
+  --z-delight: 100;
+  --z-blocker: 110;
 }
 
 * {
@@ -17,8 +73,8 @@
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: var(--opus-dark-900);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  background-color: var(--cue-ink);
   color: white;
   overflow-x: hidden;
 }
@@ -37,30 +93,37 @@ body {
   }
 }
 
-/* Custom Glassy Scrollbar */
+/* Cue scrollbar — warm near-black track, subtle thumb that warms to lime on hover */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
-  backdrop-filter: blur(10px);
-  border-radius: 10px;
-  margin: 4px;
+  background: var(--cue-ink);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  transition: all 0.3s ease;
+  border: 2px solid var(--cue-ink);
+  transition: background 0.3s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(199, 240, 0, 0.55);
+}
+
+/* Firefox */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) var(--cue-ink);
+}
+
+/* Lime text selection (replaces old purple/default) */
+::selection {
+  background: rgba(199, 240, 0, 0.25);
+  color: #fff;
 }
 
 /* Smooth animations */
@@ -207,7 +270,7 @@ body {
 
 .spinner {
   border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: var(--opus-purple-600);
+  border-top-color: var(--cue-lime);
   border-radius: 50%;
   width: 40px;
   height: 40px;
@@ -228,7 +291,58 @@ body {
   animation: float 3s ease-in-out infinite;
 }
 
-/* Opus-themed Checkbox */
+/* Tape checkbox (components/tape/ui.ts CHECKBOX): white box, black outline; ticked lime with a black tick. */
+/* In the components layer so a utility on the element (a margin) still applies. */
+@layer components {
+  .tape-check {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+    border: 1.5px solid #000;
+    border-radius: 5px;
+    background: #fff center / 12px 12px no-repeat;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  .tape-check:hover { background-color: #F6F7F8; }
+  .tape-check:checked {
+    background-color: #C7F000;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  .tape-check:indeterminate {
+    background-color: #C7F000;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  .tape-check:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tape-radio {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+    border: 1.5px solid #000;
+    border-radius: 9999px;
+    background: #fff;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  .tape-radio:hover { background-color: #F6F7F8; }
+  .tape-radio:checked { background: radial-gradient(circle, #000 0 3.5px, #C7F000 4px); }
+  .tape-radio:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+/* The last word on native controls: anything not on CHECKBOX, RADIO or RANGE (components/tape/ui.ts) is still
+   black, never the browser's blue. In the base layer, so a control's own accent class wins. Guarded by
+   lib/a11y/__checks__/native-inputs.check.mjs. */
+@layer base {
+  input[type='checkbox'], input[type='radio'], input[type='range'], progress { accent-color: #000; }
+}
+
+/* Cue-themed Checkbox */
 .opus-checkbox {
   appearance: none;
   -webkit-appearance: none;
@@ -275,4 +389,200 @@ body {
 .opus-checkbox:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+   REDESIGN — "Cockpit" foundation utilities
+   Namespaced (ck-*) so they never collide with the legacy landing/dashboard
+   styles above. Consumed by components/redesign/*. See plan + tailwind tokens.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --ck-chassis: #0A0A0A;
+  --ck-hairline: rgba(255, 255, 255, 0.07);
+  --ck-hairline-strong: rgba(255, 255, 255, 0.12);
+  --ck-flame: #FF6600;
+}
+
+/* Fine film grain to keep the near-black from feeling flat/dead. */
+.ck-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* A cockpit panel: dark glass, hairline border, soft inner top-light. */
+.ck-panel {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 40%), #111113;
+  border: 1px solid var(--ck-hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 0 rgba(255,255,255,0.04) inset, 0 24px 60px -30px rgba(0,0,0,0.9);
+}
+.ck-panel:hover { border-color: var(--ck-hairline-strong); }
+
+/* The "//replaces X" caption — small, technical, low-key. */
+.ck-replaces {
+  font-family: var(--font-cockpit-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #5C616B;
+}
+
+/* Hairline divider that reads like an instrument seam. */
+.ck-seam { height: 1px; background: var(--ck-hairline); }
+
+/* Orange focus ring used only on the prompt (scarce-orange rule). */
+.ck-focus-flame:focus-visible {
+  outline: none;
+  border-color: rgba(255,102,0,0.55);
+  box-shadow: 0 0 0 1px rgba(255,102,0,0.4), 0 0 32px -6px rgba(255,102,0,0.45);
+}
+
+/* Honor reduced-motion across all cockpit animations. */
+@media (prefers-reduced-motion: reduce) {
+  .ck-grain::before { display: none; }
+  [class*="animate-assemble"],
+  [class*="animate-lift"],
+  [class*="animate-sweep"],
+  [class*="animate-meter"],
+  [class*="animate-live-pulse"] { animation: none !important; }
+}
+
+/* Ember god-ray drift (dark landing hero) — transforms/opacity only */
+@keyframes rayDrift {
+  from { transform: translateX(0) rotate(0deg); opacity: 0.7; }
+  to   { transform: translateX(2%) rotate(1.5deg); opacity: 1; }
+}
+
+/* Hero backdrop ultra-slow breathe (dark+lime landing) — opacity/scale only */
+@keyframes heroBreathe {
+  0%, 100% { opacity: 0.75; transform: scale(1); }
+  50%      { opacity: 1;    transform: scale(1.04); }
+}
+
+
+/* The studio in the light "tape" theme (owner, 2026-11-12). Set on <html> while someone is in
+   the studio (app/studio/[sessionId]/page.tsx), so dialogs portalled to <body> follow it. The
+   pieces people look at most are hand-styled; this scope carries everything else. */
+.tape-studio {
+  --cue-bg: #FFFFFF;
+  --cue-ink: #FFFFFF;
+  --cue-surface: #FFFFFF;
+  --cue-raised: #F6F7F8;
+  --cue-overlay: #FFFFFF;
+  --cue-text: #0A0A0A;
+  --cue-muted: #4A4E55;
+  --cue-faint: #6B6F76;
+  --cue-danger: #FF3B1F;
+  --cue-c-bg: 255 255 255;
+  --cue-c-surface: 255 255 255;
+  --cue-c-raised: 246 247 248;
+  --cue-c-overlay: 255 255 255;
+  --cue-c-line: 220 221 224;
+  --cue-c-text: 10 10 10;
+  --cue-c-muted: 74 78 85;
+  --cue-c-faint: 107 111 118;
+  --cue-c-danger: 255 59 31;
+  --cue-hair: rgba(0, 0, 0, 0.12);
+  --cue-hair-strong: rgba(0, 0, 0, 0.22);
+  --cue-soft: rgba(0, 0, 0, 0.04);
+  --cue-hover: rgba(0, 0, 0, 0.06);
+  --cue-press: rgba(0, 0, 0, 0.12);
+  --font-display: var(--font-tape-display);
+  --font-body: var(--font-tape-body);
+  color-scheme: light;
+}
+.tape-studio body {
+  background-color: #FFFFFF;
+  color: #0A0A0A;
+  font-family: var(--font-tape-body), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* One dropdown look across the app: the browser's own arrow sat jammed against
+   the right edge with no room (owner, 2026-11-12). Every single-line <select>
+   gets a chevron with breathing room; classes can still change colour and
+   border. Invisible pickers (opacity 0 over custom text) are unaffected. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234A4E55' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 16px 16px;
+  padding-right: 2.5rem !important;
+  text-overflow: ellipsis;
+}
+select:not([multiple]):not([size])::-ms-expand { display: none; }
+
+/* Settings > Accessibility > Reduce motion (lib/prefs/motion.ts). */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Loading placeholders and state changes fade in (components/tape/states). */
+@keyframes cue-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Accessibility (docs/ACCESSIBILITY.md). */
+
+/* Skip link: first Tab stop on every page, shown only when focused. */
+.cue-skip-link {
+  position: fixed;
+  left: 12px;
+  top: -64px;
+  z-index: 2147483647;
+  border: 2px solid #000;
+  border-radius: 9999px;
+  background: #C7F000;
+  color: #000;
+  padding: 8px 16px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: 0 4px 0 0 #000;
+}
+.cue-skip-link:focus { top: 12px; outline: 2px solid #000; outline-offset: 2px; }
+
+/* Keyboard focus fallback for controls without their own ring: black on the
+   light tape surfaces (21:1 on white), lime inside dark surfaces marked
+   data-surface="dark" (15:1 on #0A0A0A). Zero specificity, so a component's
+   own focus style always wins. */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid #000;
+  outline-offset: 2px;
+}
+:where([data-surface="dark"]) :where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline-color: #C7F000;
+}
+
+/* System "reduce motion" stops CSS animation everywhere, same as the in-app setting above. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The phone tab bar (components/tape/app/AppBar.tsx PhoneTabs): pages end above it; bottom notices add --app-tabs to their offset. */
+@media (max-width: 639.98px) {
+  body:has([data-app-tabs]) {
+    --app-tabs: calc(58px + env(safe-area-inset-bottom));
+    padding-bottom: var(--app-tabs);
+  }
+  /* The upload tray folded to its bar (components/tape/uploadTray/UploadTray.tsx): pages end above it too, and bottom notices add --upload-tray to sit above it. */
+  body:has([data-upload-tray="bar"]) {
+    --upload-tray: 92px;
+    padding-bottom: calc(var(--app-tabs, 0px) + var(--upload-tray));
+  }
 }

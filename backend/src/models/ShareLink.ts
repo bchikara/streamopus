@@ -1,0 +1,76 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+/**
+ * A review link for a take or a finished export of an edit
+ * (services/review/shares.ts). Anyone holding it can watch; with access
+ * 'comment' they can also leave comments by typing just a name. Only the
+ * token's hash is used for lookup (`tokenHash`); `sealed` lets the owner copy
+ * the link again. Revoking stops it at once. `purgeAt` (TTL) drops the row 30
+ * days after it was revoked or expired; comments stay with the take or edit.
+ *
+ * Note: Project.shareLink (a string on the show) predates this and is unused;
+ * review links live here, per take or export.
+ */
+
+export const SHARE_KINDS = ['take', 'export'] as const;
+export type ShareKind = (typeof SHARE_KINDS)[number];
+
+export interface IShareMember { userId: mongoose.Types.ObjectId; name: string; at: Date }
+
+export interface IShareLink extends Document {
+  ownerId: mongoose.Types.ObjectId;
+  projectId: mongoose.Types.ObjectId;
+  recordingId: mongoose.Types.ObjectId;
+  kind: ShareKind;
+  editId?: mongoose.Types.ObjectId;
+  exportId?: mongoose.Types.ObjectId;
+  tokenHash: string;
+  sealed: string;
+  access: 'comment' | 'view';
+  expiresAt?: Date;
+  revokedAt?: Date;
+  /** Set while what it shows is in the Trash (services/trash/links.ts); the link answers 410 until a restore lifts it. */
+  suspendedAt?: Date;
+  purgeAt?: Date;
+  /** Signed-in people (real accounts) who opened it: they can be @mentioned and are notified. */
+  members: IShareMember[];
+  opens: number;
+  lastOpenedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const MAX_LINKS_PER_TARGET = 20;
+export const MAX_MEMBERS = 50;
+
+const ShareLinkSchema = new Schema<IShareLink>({
+  ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
+  recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true },
+  kind: { type: String, enum: SHARE_KINDS, required: true },
+  editId: { type: Schema.Types.ObjectId, ref: 'Edit' },
+  exportId: { type: Schema.Types.ObjectId, ref: 'Export' },
+  tokenHash: { type: String, required: true, unique: true },
+  sealed: { type: String, required: true },
+  access: { type: String, enum: ['comment', 'view'], default: 'comment' },
+  expiresAt: { type: Date },
+  revokedAt: { type: Date },
+  suspendedAt: { type: Date },
+  purgeAt: { type: Date },
+  members: [{
+    _id: false,
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    name: { type: String, maxlength: 80 },
+    at: { type: Date, default: Date.now },
+  }],
+  opens: { type: Number, default: 0 },
+  lastOpenedAt: { type: Date },
+}, { timestamps: true });
+
+ShareLinkSchema.index({ ownerId: 1, recordingId: 1 });
+ShareLinkSchema.index({ exportId: 1 });
+ShareLinkSchema.index({ editId: 1 });
+ShareLinkSchema.index({ 'members.userId': 1 });
+ShareLinkSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+
+export const ShareLink = mongoose.model<IShareLink>('ShareLink', ShareLinkSchema);

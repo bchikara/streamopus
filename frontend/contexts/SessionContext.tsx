@@ -1,17 +1,20 @@
 'use client';
 
+import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { onReachability } from '@/lib/net/reachability';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { useMutation } from '@apollo/client/react';
-import { CREATE_PROJECT, GET_PROJECTS } from '@/lib/graphql/projects';
 
 interface Invitee {
   email: string;
   role: 'guest' | 'audience' | 'producer';
+  /** When Cue last emailed this person the invite. */
+  invitedAt?: string;
 }
 
-interface Session {
+export interface Session {
   id: string;
   userId: string;
   name: string;
@@ -20,6 +23,10 @@ interface Session {
   endTime: string;
   timezone: string;
   description?: string;
+  /** 'meeting': transcript only, nothing recorded. Missing means a show. */
+  kind?: 'show' | 'meeting';
+  /** A meeting's starting state; unset on older sessions (notes on). */
+  meetingNotes?: 'off' | 'on';
   invitees: Invitee[];
   preRecordedContent: boolean;
   audienceRegistration: boolean;
@@ -27,6 +34,23 @@ interface Session {
   status: 'scheduled' | 'live' | 'completed' | 'cancelled';
   createdAt: string;
   updatedAt: string;
+  projectId?: string;
+  shareToken?: string;
+  /** One date of a repeating booking (backend models/SessionSeries.ts) and whether it was changed on its own. */
+  seriesId?: string;
+  seriesIndex?: number;
+  seriesDate?: string;
+  seriesDetached?: boolean;
+  /** People who entered through the join link, with their green-room check. */
+  crew?: CrewMember[];
+}
+
+export interface CrewMember {
+  userId: string;
+  name: string;
+  role: 'producer' | 'guest';
+  joinedAt: string;
+  check?: { camera: boolean; mic: boolean; at: string };
 }
 
 interface CreateSessionInput {
@@ -40,6 +64,14 @@ interface CreateSessionInput {
   preRecordedContent?: boolean;
   audienceRegistration?: boolean;
   liveStreamDestinations?: boolean;
+  preRecordedMediaIds?: string[];
+  streamDestinations?: string[];
+  /** 'meeting': a team meeting with a live transcript (recorded only when the host presses Record). */
+  kind?: 'show' | 'meeting';
+  /** A meeting's waiting room from the start: each new person knocks (backend utils/meetingRoom.ts). */
+  waitingRoom?: boolean;
+  /** A meeting's starting state (mtg-plain-call): 'off' = just a call until the host turns notes on (the default). */
+  meetingNotes?: 'off' | 'on';
 }
 
 interface UpdateSessionInput {
@@ -57,36 +89,32 @@ interface UpdateSessionInput {
   projectId?: string;
 }
 
-interface SendInviteInput {
-  email: string;
-  sessionName: string;
-  sessionDate: string;
-  sessionTime: string;
-  inviterName: string;
-}
 
 interface SessionContextType {
   sessions: Session[];
   loading: boolean;
   error: unknown;
+  /** The list has loaded at least once (an empty list then really means nothing booked). */
+  loaded: boolean;
 
   currentSession: Session | null;
   setCurrentSession: (session: Session | null) => void;
 
   createSession: (input: CreateSessionInput, existingProjectId?: string) => Promise<Session>;
+  /**
+   * Zero-friction session creation for the "Record now" path. Fills in
+   * date/time/timezone defaults so the caller only optionally supplies a name.
+   */
+  createQuickSession: (name?: string, existingProjectId?: string) => Promise<Session>;
+  /**
+   * Create a standalone Project with no Session attached. The durable container
+   * (recordings/edits/exports live here); sessions are optional scheduling on top.
+   * Returns the new project's id.
+   */
+  createProject: (name?: string, description?: string) => Promise<string>;
   updateSession: (id: string, input: UpdateSessionInput) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
-  sendInvite: (input: SendInviteInput) => Promise<void>;
   refetchSessions: () => Promise<void>;
-
-  createSessionModalOpen: boolean;
-  setCreateSessionModalOpen: (open: boolean) => void;
-
-  editSessionModalOpen: boolean;
-  setEditSessionModalOpen: (open: boolean) => void;
-
-  sessionDetailsModalOpen: boolean;
-  setSessionDetailsModalOpen: (open: boolean) => void;
 
   projectIdForSession: string | null;
   setProjectIdForSession: (id: string | null) => void;
@@ -101,12 +129,11 @@ interface SessionContextType {
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 function apiBase(): string {
-  if (typeof window === 'undefined') return 'http://localhost:8000';
-  const { hostname, protocol } = window.location;
-  return `${protocol}//${hostname}:8000`;
+  return apiOrigin();
 }
 
 function authHeaders(): HeadersInit {
+  // The kept token as a bearer; a cookie-only sign-in sends the HTTP-only cookie instead (credentials: 'include').
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return {
     'Content-Type': 'application/json',
@@ -127,29 +154,55 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
   return res.json();
 }
 
+/**
+ * Sensible defaults for a session created without explicit scheduling — used by
+ * the "Record now" path and as the modal's pre-filled state. Start time is
+ * rounded up to the next 15 minutes; end time is one hour later.
+ */
+export function defaultSessionFields(): Pick<CreateSessionInput, 'date' | 'startTime' | 'endTime' | 'timezone'> {
+  const now = new Date();
+  const roundedMinute = Math.ceil(now.getMinutes() / 15) * 15;
+  const startHour = (roundedMinute === 60 ? now.getHours() + 1 : now.getHours()) % 24;
+  const startMinute = roundedMinute === 60 ? 0 : roundedMinute;
+  const fmt = (h: number, m: number) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return {
+    date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+    startTime: fmt(startHour, startMinute),
+    endTime: fmt((startHour + 1) % 24, startMinute),
+    timezone: typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'America/New_York',
+  };
+}
+
+/** Auto-generated session name, e.g. "Recording – Jun 10". */
+export function defaultSessionName(): string {
+  const now = new Date();
+  const month = now.toLocaleString('en-US', { month: 'short' });
+  return `Recording – ${month} ${now.getDate()}`;
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [currentSession, setCurrentSession] = useState<Session | null>(null);
-  const [createSessionModalOpen, setCreateSessionModalOpen] = useState(false);
-  const [editSessionModalOpen, setEditSessionModalOpen] = useState(false);
-  const [sessionDetailsModalOpen, setSessionDetailsModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'scheduled' | 'live' | 'completed' | 'cancelled'>('all');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'status'>('date');
   const [projectIdForSession, setProjectIdForSession] = useState<string | null>(null);
 
-  // Project creation still uses GraphQL (correct — project data is nested)
-  const [createProjectMutation] = useMutation(CREATE_PROJECT, {
-    refetchQueries: [{ query: GET_PROJECTS }],
-    awaitRefetchQueries: true,
-  });
+  // A new show over REST (POST /api/projects); returns its id.
+  const createProjectRest = async (input: { name: string; description?: string; sessionId?: string }): Promise<string | undefined> => {
+    const body = await apiFetch<{ show?: { id?: string } }>('/api/projects', { method: 'POST', body: JSON.stringify(input) });
+    return body.show?.id;
+  };
 
+  const [loaded, setLoaded] = useState(false);
   const refetchSessions = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions');
+      // Capped at 15 s so a hung request ends in Try again, not an endless "Loading".
+      const data = await apiFetch<{ sessions?: Session[] } | Session[]>('/api/sessions?limit=200', { signal: AbortSignal.timeout(15_000) });
       setSessions(Array.isArray(data) ? data : data.sessions ?? []);
+      setLoaded(true);
       setError(null);
     } catch (err) {
       logger.error('Failed to fetch sessions:', err);
@@ -160,63 +213,83 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Fetch sessions on mount if authenticated
+  // Signed in = the profile answered, with a kept token or the HTTP-only cookie alone (lib/auth/sessionRules.ts).
+  const signedInAs = useUserProfile().user?.id ?? null;
   React.useEffect(() => {
-    const hasToken =
-      (typeof window !== 'undefined' && !!localStorage.getItem('token')) ||
-      document.cookie.includes('accessToken=');
-    if (hasToken) refetchSessions();
-  }, [refetchSessions]);
+    if (signedInAs) void refetchSessions();
+  }, [signedInAs, refetchSessions]);
+
+  // Cue reachable again after an outage: bring the list up to date.
+  React.useEffect(() => onReachability((up) => {
+    if (up && signedInAs) void refetchSessions();
+  }), [signedInAs, refetchSessions]);
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
-      const session = await apiFetch<Session>('/api/sessions', {
+      // POST /api/sessions responds { success, message, session }. The session
+      // is a raw Mongoose doc serialized to JSON — it carries `_id`, not the
+      // virtual `id` (the model has no toJSON virtuals), so read either.
+      const created = await apiFetch<{ session: Session & { _id?: string } }>('/api/sessions', {
         method: 'POST',
         body: JSON.stringify(input),
       });
+      const raw = created.session;
+      const sessionId = raw?.id || raw?._id;
+      if (!sessionId) throw new Error('Session creation returned no id');
+      // Normalize so callers always get `.id`.
+      const session: Session = { ...raw, id: sessionId };
 
-      const sessionId = session.id;
-
-      if (existingProjectId) {
-        await apiFetch(`/api/sessions/${sessionId}`, {
-          method: 'PUT',
-          body: JSON.stringify({ projectId: existingProjectId }),
-        });
-      } else {
-        const { data: projectData } = await createProjectMutation({
-          variables: {
-            input: {
-              name: input.name,
-              description: input.description,
-              sessionId,
-            },
-          },
-        });
-
-        const projectId = (projectData as { createProject?: { id?: string } })?.createProject?.id;
-        if (projectId) {
+      // Link the session to a studio. The session itself is already created
+      // (above) — if linking fails we still return the session rather than
+      // throwing away a successful create. Each step logs precisely so a
+      // failure points at the studio link, not the (working) session POST.
+      try {
+        let linkProjectId = existingProjectId;
+        if (!linkProjectId) {
+          linkProjectId = await createProjectRest({ name: input.name, description: input.description || undefined, sessionId });
+        }
+        if (linkProjectId) {
           await apiFetch(`/api/sessions/${sessionId}`, {
             method: 'PUT',
-            body: JSON.stringify({ projectId }),
+            body: JSON.stringify({ projectId: linkProjectId }),
           });
+          session.projectId = linkProjectId; // surface for callers (navigate into studio)
         }
+      } catch (linkErr) {
+        logger.error('Session created but linking it to a studio failed:', linkErr);
+        // non-fatal — the session exists; surface but don't lose it
       }
 
       await refetchSessions();
       return session;
     } catch (err) {
-      logger.error('Failed to create session:', err);
+      logger.error('Failed to create session (POST /api/sessions):', err);
       throw err;
     }
   };
 
+  const createProject = async (name?: string, description?: string): Promise<string> => {
+    const projectId = await createProjectRest({ name: name?.trim() || 'Untitled', description: description?.trim() || undefined });
+    if (!projectId) throw new Error('Project creation returned no id');
+    return projectId;
+  };
+
+  const createQuickSession = async (name?: string, existingProjectId?: string): Promise<Session> => {
+    return createSession(
+      { name: name?.trim() || defaultSessionName(), ...defaultSessionFields() },
+      existingProjectId,
+    );
+  };
+
   const updateSession = async (id: string, input: UpdateSessionInput): Promise<Session> => {
     try {
-      const session = await apiFetch<Session>(`/api/sessions/${id}`, {
+      // PUT also responds { success, message, session } — unwrap it.
+      const updated = await apiFetch<{ session: Session }>(`/api/sessions/${id}`, {
         method: 'PUT',
         body: JSON.stringify(input),
       });
       await refetchSessions();
-      return session;
+      return updated.session;
     } catch (err) {
       logger.error('Failed to update session:', err);
       throw err;
@@ -233,35 +306,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const sendInvite = async (input: SendInviteInput): Promise<void> => {
-    try {
-      await apiFetch('/api/invite/send', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      });
-    } catch (err) {
-      logger.error('Failed to send invite:', err);
-      throw err;
-    }
-  };
 
   const value = {
     sessions,
     loading,
     error,
+    loaded,
     currentSession,
     setCurrentSession,
     createSession,
+    createQuickSession,
+    createProject,
     updateSession,
     deleteSession,
-    sendInvite,
     refetchSessions,
-    createSessionModalOpen,
-    setCreateSessionModalOpen,
-    editSessionModalOpen,
-    setEditSessionModalOpen,
-    sessionDetailsModalOpen,
-    setSessionDetailsModalOpen,
     projectIdForSession,
     setProjectIdForSession,
     statusFilter,

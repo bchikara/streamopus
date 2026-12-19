@@ -3,9 +3,25 @@
 import { logger } from '@/lib/logger';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Video, VideoOff, Mic, MicOff } from 'lucide-react';
-import VisualEffectsModal from './VisualEffectsModal';
+import { Video, VideoOff, Mic, MicOff, Sparkles } from 'lucide-react';
+import { TilePhoto } from '@/components/studio/TilePhoto';
+import dynamic from 'next/dynamic';
+
+// Loaded the first time someone opens Effects, not with the green room.
+const VisualEffectsModal = dynamic(() => import('./VisualEffectsModal'), { ssr: false });
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
+import type { VideoEffect } from '@/types/media';
+import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
+import { useSelfMirror } from '@/hooks/useSelfMirror';
+
+function PreviewToggle({ on, onClick, label, icon }: { on: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label} aria-pressed={!on}
+      className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${on ? 'bg-white text-black hover:bg-[#F6F7F8]' : 'bg-[#FF3B1F] text-black'}`}>
+      {icon}
+    </button>
+  );
+}
 
 interface VideoPreviewProps {
   stream: MediaStream | null;
@@ -14,9 +30,9 @@ interface VideoPreviewProps {
   onToggleCamera: () => void;
   onToggleMicrophone: () => void;
   quality?: string;
+  /** Their photo, shown while the camera is off the way their tile will show it. */
+  photo?: string | null;
 }
-
-const EFFECT_STORAGE_KEY = 'opus_video_effect';
 
 export default function VideoPreview({
   stream,
@@ -25,32 +41,15 @@ export default function VideoPreview({
   onToggleCamera,
   onToggleMicrophone,
   quality = 'Auto',
+  photo,
 }: VideoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [showEffectsModal, setShowEffectsModal] = useState(false);
   const { settings: mediaSettings, updateSettings: updateMediaSettings } = useMediaSettings();
+  // Same choice as in the studio (camera menu > Mirror my view), so the preview never disagrees with the call.
+  const [mirror] = useSelfMirror();
 
-  // Load effect from MediaSettings context OR localStorage on mount
-  const [currentEffect, setCurrentEffect] = useState<{ type: 'blur' | 'background'; value: string | null }>(() => {
-    // First try to get from MediaSettings context
-    if (mediaSettings.videoEffect) {
-      return mediaSettings.videoEffect;
-    }
-
-    // Fallback to localStorage
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(EFFECT_STORAGE_KEY);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          return parsed;
-        } catch (error) {
-          logger.error('Failed to parse saved effect:', error);
-        }
-      }
-    }
-    return { type: 'blur', value: '0' };
-  });
+  const currentEffect: VideoEffect = mediaSettings.videoEffect ?? { type: 'blur', value: '0' };
 
   // Setup video stream
   useEffect(() => {
@@ -78,7 +77,7 @@ export default function VideoPreview({
 
       // Ensure video plays
       video.play().catch((error) => {
-        logger.error('[VideoPreview] Error playing video:', error);
+        if (!isPlayInterrupted(error)) logger.error('[VideoPreview] Error playing video:', error);
       });
     } else {
       video.srcObject = null;
@@ -90,102 +89,57 @@ export default function VideoPreview({
   // the user joins the session. Running MediaPipe in the preview was the cause of
   // pixelated edges and lag, and the result wasn't what other participants saw.
 
-  const handleApplyEffect = (effect: { type: 'blur' | 'background'; value: string | null }) => {
-    setCurrentEffect(effect);
-
-    // Save to MediaSettings context (automatically saved to localStorage)
-    updateMediaSettings({ videoEffect: effect });
-
-    // Also save to legacy localStorage key for backward compatibility
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(EFFECT_STORAGE_KEY, JSON.stringify(effect));
-    }
-  };
+  // Saved in MediaSettings (remembered on this device); the preview above and the studio both follow it.
+  const handleApplyEffect = (effect: VideoEffect) => updateMediaSettings({ videoEffect: effect });
 
   return (
     <div className="relative w-full">
       {/* Video Preview - Dynamic aspect ratio based on camera */}
-      <div className="relative w-full min-h-[280px] flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+      {/* The picture stays dark like every video tile; the buttons on it match the studio dock (off = red), as in Meet's pre-join. */}
+      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[#14161A]">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-contain scale-x-[-1] ${!cameraEnabled || !stream ? 'hidden' : ''}`}
+          className={`h-full w-full object-cover ${mirror ? 'scale-x-[-1]' : ''} ${!cameraEnabled || !stream ? 'hidden' : ''}`}
         />
         {(!cameraEnabled || !stream) && (
-          <div className="absolute inset-0 w-full h-full flex flex-col items-center justify-center">
-            <div className="w-24 h-24 rounded-full bg-white/5 backdrop-blur-xl border border-white/10 flex items-center justify-center mb-4">
-              <VideoOff className="w-12 h-12 text-gray-500" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <div className="mb-3 grid h-20 w-20 place-items-center overflow-hidden rounded-full bg-white/10">
+              <TilePhoto src={photo} fallback={<VideoOff className="h-9 w-9 text-white/70" strokeWidth={1.5} aria-hidden="true" />} />
             </div>
-            <p className="text-gray-400 text-lg font-medium">Camera is off</p>
+            <p className="text-[14px] font-medium text-white/80">Camera is off</p>
           </div>
         )}
 
-        {/* Quality & Effects Badges */}
         {cameraEnabled && stream && (
-          <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-            <div className="px-3 py-1.5 bg-black/40 backdrop-blur-xl border border-white/10 rounded-lg text-sm text-white font-medium">
-              {quality}
-            </div>
-            <button
-              onClick={() => setShowEffectsModal(true)}
-              className="px-4 py-1.5 bg-black/40 backdrop-blur-xl border border-white/10 hover:bg-black/60 transition-all rounded-lg text-sm text-white font-medium flex items-center gap-2"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-              </svg>
+          <div className="absolute left-3 right-3 top-3 flex items-center justify-between">
+            <span className="rounded-full bg-black/75 px-2.5 py-1 text-[12px] font-medium text-white">{quality}</span>
+            <button type="button" onClick={() => setShowEffectsModal(true)}
+              className="flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium text-black hover:bg-[#F6F7F8] max-sm:min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               Effects
             </button>
           </div>
         )}
 
-        {/* Camera and Mic Controls */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-3">
-          {/* Microphone Toggle */}
-          <button
-            onClick={onToggleMicrophone}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all backdrop-blur-xl border ${
-              microphoneEnabled
-                ? 'bg-white/10 border-white/20 hover:bg-white/20'
-                : 'bg-red-500/80 border-red-500/50 hover:bg-red-600/80'
-            }`}
-            title={microphoneEnabled ? 'Mute microphone' : 'Unmute microphone'}
-          >
-            {microphoneEnabled ? (
-              <Mic className="w-5 h-5 text-white" />
-            ) : (
-              <MicOff className="w-5 h-5 text-white" />
-            )}
-          </button>
-
-          {/* Camera Toggle */}
-          <button
-            onClick={onToggleCamera}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all backdrop-blur-xl border ${
-              cameraEnabled
-                ? 'bg-white/10 border-white/20 hover:bg-white/20'
-                : 'bg-red-500/80 border-red-500/50 hover:bg-red-600/80'
-            }`}
-            title={cameraEnabled ? 'Turn off camera' : 'Turn on camera'}
-          >
-            {cameraEnabled ? (
-              <Video className="w-5 h-5 text-white" />
-            ) : (
-              <VideoOff className="w-5 h-5 text-white" />
-            )}
-          </button>
+        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3">
+          <PreviewToggle on={microphoneEnabled} onClick={onToggleMicrophone} label={microphoneEnabled ? 'Mute your mic' : 'Unmute your mic'}
+            icon={microphoneEnabled ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />} />
+          <PreviewToggle on={cameraEnabled} onClick={onToggleCamera} label={cameraEnabled ? 'Turn off your camera' : 'Turn on your camera'}
+            icon={cameraEnabled ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />} />
         </div>
       </div>
 
       {/* Visual Effects Modal */}
-      <VisualEffectsModal
+      {showEffectsModal && <VisualEffectsModal
         isOpen={showEffectsModal}
         onClose={() => setShowEffectsModal(false)}
         onApplyEffect={handleApplyEffect}
         currentEffect={currentEffect}
         stream={stream}
-      />
+      />}
     </div>
   );
 }

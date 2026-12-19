@@ -1,0 +1,1705 @@
+{
+  "label": "meta-high",
+  "at": "2026-12-17T20:55:21.781Z",
+  "spendRunUsd": 0.2936940000000001,
+  "spendTotalUsd": 1.811838,
+  "calls": 24,
+  "stops": {
+    "claude-sonnet-5-5 end_turn": 12,
+    "claude-haiku-5-5 end_turn": 12
+  },
+  "items": [
+    {
+      "type": "metadata",
+      "id": "metadata:podcast#1",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Titles**\n\n- Why Marcus Lee stopped discounting at Northside Roasters\n\n- Losing 40% of revenue cost him only 8% of profit\n\n- How to price a roastery: know your real cost per kilo\n\n- Discounts kill small brands, says a Leeds roaster\n\n- One 4-line email took 40% of his revenue\n\n**Description**\nMarcus Lee of Northside Roasters in Leeds lost his biggest wholesale client, a chain of 9 cafes that made up 40 percent of his revenue, over a 4-line email. He lost only about 8 percent of profit, because he had cut their price by another 5 percent at every renewal.\n\nWe talk about why he no longer discounts, what he offers instead (free barista training, tasting days), and the two accounts he lost against the six he picked up that year. He also gives his advice for anyone opening a roastery tomorrow: cap any one client at 20 percent of revenue, and put your own wages into your cost per kilo.\n\n**Tags** roastery pricing, coffee roasting business, wholesale coffee pricing, should you discount wholesale coffee, Northside Roasters, Marcus Lee, Leeds coffee roaster, how to start a roastery, cost per kilo coffee, small business pricing, client concentration risk, coffee wholesale clients, The Margin podcast\n\n**Hashtags** #NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #SmallBusiness\n\n**YouTube title** Roastery Pricing: Why Northside Roasters Stopped Discounting\n\n**YouTube description**\nMarcus Lee lost 40 percent of his revenue when his biggest client left, but only about 8 percent of his profit, because he had discounted them 5 percent at every renewal.\n\nI talk with Marcus, who runs Northside Roasters in Leeds, about why he no longer discounts and what he offers instead.\nWe cover the 2 accounts he lost and the 6 he picked up, and why he says price is a small brand's story.\nHe also shares his advice for opening a roastery: keep any one client under 20 percent of revenue and know your real cost per kilo, your own wages included.\n\n**TikTok** He lost 40% of his revenue but only 8% of his profit. That's what yearly discounts did to his roastery.\n\n**Instagram**\nOne client was 40% of his revenue. Losing them cost only 8% of his profit.\nMarcus Lee of Northside Roasters had discounted them 5% every renewal.\nNow the price per kilo never moves, and he adds free barista training instead.\nHis rule: never let one client top 20% of revenue.\n\n**X** Marcus Lee lost a client that was 40% of his revenue and only about 8% of his profit. Years of 5% renewal discounts will do that. His line: \"discounts kill small brands.\"\n\n**LinkedIn**\nA roastery lost 40 percent of its revenue and only about 8 percent of its profit. That gap is the whole lesson.\n\nI interviewed Marcus Lee, who runs Northside Roasters in Leeds. In 2021 his biggest wholesale client, a chain of 9 cafes, left with a 4-line email. He had given them another 5 percent off at every renewal to keep them, so by the end he was making close to nothing on the account.\n\nHis conclusion: \"discounts kill small brands.\" If you are small, your price is your story, and a discount tells the customer the old price was a lie.\n\nNow the price per kilo does not move. Instead he adds things, like free barista training or a tasting day. He lost 2 accounts when he stopped discounting and picked up 6 that year. He believes quality-focused cafes want the training more than the 50p.\n\nHis two rules for anyone starting out: never let one client be more than 20 percent of revenue, and write down your real cost per kilo before you quote anyone, including your own wages. Nobody does that second one, he says.\n\nBefore you offer the next discount, check what that customer is actually worth to you in profit.\n\n**Facebook** Why a Leeds roaster stopped discounting his coffee\nI sat down with Marcus Lee, who runs Northside Roasters in Leeds. In 2021 his biggest client, a chain of 9 cafes, left by a 4-line email. They were 40 percent of his revenue, but he lost only about 8 percent of his profit, because he had kept discounting them to keep them.\n\nHe explains why he now holds his price per kilo and offers things like free barista training instead. He also shares his advice for anyone opening a roastery: keep any one client under 20 percent of revenue, and count your own wages in your costs.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "56,48,53,49,40"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "60"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "103"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "275"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "170"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "1119"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "50"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "13"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #SmallBusiness"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles and TikTok lead with specific numbers from the recording, like the 4-line email and the 40% revenue loss, though a few openers are more generic."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Each platform gets its own piece with a suitable length and style, but the generic Titles and Tags lists are reused rather than tailored per platform."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "The 40%/8% figures, 5% renewal discounts, 2 lost and 6 gained accounts, and 20% cap all match the source, though 'lost only 8% of profit' framing is slightly loose."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The LinkedIn and Facebook pieces read like polished marketing copy and lack the relaxed, self-deprecating tone of the interview."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "Hashtags are mostly relevant to roasting and pricing, but #SmallBusiness is generic and the set is a single list rather than platform-specific."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Stock phrasing appears, such as 'That gap is the whole lesson' and the closing 'Before you offer the next discount, check...' call to action."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:solo#1",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Titles**\n\n- A 39 pound mic beat one 4 times the price in my blind test\n\n- I tested 4 budget mics for 30 days: keeping the Samson Q2U\n\n- Samson Q2U vs Rode PodMic: 4 of 6 friends picked the cheaper one\n\n- Best budget mic for an echoey room (all under 100 pounds)\n\n- The mic I am sending back after 30 days, and why\n\n**Description**\nThe Samson Q2U cost me 39 pounds and it beat the Rode PodMic, which is about 99 pounds. I played the same sentence on both through the same interface to 6 friends, and 4 of the 6 picked the Samson. The PodMic is a great mic, but I think you are paying for the build and the name, not the sound.\n\nFor 30 days I recorded every video, voice note and call on the Fifine K669, the Samson Q2U, the Rode PodMic and the Maono PD200X, all under 100 pounds. I also cover how each one handled my echoey room, why dynamic mics ignore it, which one I am keeping and which one is going back.\n\n**Tags** budget microphone, best budget microphone, Samson Q2U review, Samson Q2U vs Rode PodMic, Rode PodMic review, Fifine K669 review, Maono PD200X review, best mic under 100 pounds, dynamic vs condenser mic, USB vs XLR microphone, podcast microphone budget, best mic for echoey room, blind mic test\n\n**Hashtags** #SamsonQ2U #RodePodMic #BudgetMicrophone #MicReview\n\n**YouTube title** Samson Q2U vs Rode PodMic: 4 Budget Mics Tested for 30 Days\n\n**YouTube description**\nA 39 pound Samson Q2U beat the Rode PodMic in my blind test: 4 of 6 friends picked the Samson.\n\nI used the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X for 30 days, all under 100 pounds.\nI tested them in my echoey room and explain why dynamic mics ignore it.\nI say which one I am keeping and which one I am sending back.\n\n**TikTok** A 39 pound mic beat the 99 pound one. 4 out of 6 friends picked it in a blind test.\n\n**Instagram**\nA 39 pound mic just beat a mic that costs 4 times as much.\n\n30 days, 4 budget mics, one echoey room.\n4 out of 6 friends picked the Samson Q2U over the PodMic in a blind test.\nOne is staying, one is going back.\n\n**X** The 39 pound Samson Q2U beat the 99 pound Rode PodMic in my blind test. 4 out of 6 friends picked it. You are paying for the build and the name, not the sound.\n\n**LinkedIn**\nA 39 pound microphone beat one that costs about 99 pounds, and I did not expect that at all.\n\nFor 30 days I recorded every video, voice note and call on 4 budget mics, all under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X.\n\nI ran a blind test with 6 friends, same sentence on the Samson and the PodMic through the same interface. 4 of the 6 picked the Samson. The PodMic is a great mic, but you are paying for the build and the name, not the sound.\n\nThe lesson for me: the right kind of tool for your environment matters more than the price. My room echoes like a church, so the dynamic mics, which only hear what is right in front of them, won. The Fifine is going back, not because it is bad, but because it is the wrong kind of mic for my room.\n\nAlso worth counting the hidden cost. The PodMic needs an interface, which is another cost nobody puts in the thumbnail.\n\n**Facebook** I tested 4 budget mics for 30 days and one clearly won\nI recorded everything for 30 days on four mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. My room is a box with a wooden floor and it echoes like a church, so it was a proper test.\n\nThe 39 pound Samson Q2U sounded basically the same as the PodMic, and 4 of my 6 friends picked it in a blind test. I tell you which one I am keeping and which one is going back, and why.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "58,58,64,57,48"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "59"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "83"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "209"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "159"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "894"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "54"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "13"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SamsonQ2U #RodePodMic #BudgetMicrophone #MicReview"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Openers like 'A 39 pound mic beat one 4 times the price in my blind test' are specific and curious, drawn from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Separate lengths and styles per platform, with a short TikTok, a one-line X post and a first-person LinkedIn piece, though Titles and the YouTube fields repeat each other."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Prices, the 4-of-6 result and the keep/return decisions match the source, but 'Best budget mic for an echoey room' and 'one clearly won' overstate it and the 'condenser' tag has no basis in the recording."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Mostly first person and plain, but it drops Jess's jokes and energy, and lines like 'The lesson for me' read like a marketing summary."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Hashtags are specific to the mics and the review, with no #fyp or #viral bait, and the count is reasonable."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Filler such as 'a proper test', 'one clearly won' and 'the right kind of tool for your environment matters more than the price' adds padding and hype."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:stream#1",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Titles**\n\n- I Dashed Into the Same Boss Attack Again in Hades 2 Run 14\n\n- Hades 2 Run 14: Moonstone Axe, Every Hestia Boon, No Hammer\n\n- My Rule: Lose 3 Runs in a Row, Take a 5 Minute Break\n\n- Died to the Same Hades 2 Boss for the 40th Time on Stream\n\n- Why the Fourth Run After 3 Losses Is Always the Worst\n\n**Description**\nI dashed INTO the attack. The boss was at half health, I was doing fine, and my hands did it again. Run 14 of Hades 2 was Moonstone axe, every Hestia boon, and no hammer that just sounds cool, and I still died to the same boss for the 40th time right as a 212-person raid from Tanner showed up.\n\nI also answer what mic and camera I use (a Shure MV7 and a Sony ZV-E10), and how I try to stay calm when I lose. Short answer: I do not, but I have a rule about breaks after 3 losses in a row. Then we go again for run 15.\n\n**Tags** Hades 2, Hades 2 run 14, Hades 2 boss fight, Hades 2 Moonstone axe, Hades 2 Hestia boons, Hades 2 surface run, Hades 2 stream highlights, Hades 2 tilt, Shure MV7 streaming setup, Sony ZV-E10 streaming, how to stay calm when losing games, Hades 2 gameplay\n\n**Hashtags** #Hades2 #MoonstoneAxe #Hades2Run #Hades2Boss #Streamer\n\n**YouTube title** Hades 2 Run 14: Moonstone Axe, All Hestia Boons, No Hammer\n\n**YouTube description**\nI dashed INTO the attack, again, with the boss at half health, and died to the same boss for the 40th time.\n\nRun 14 of Hades 2 on the Moonstone axe, taking every Hestia boon and refusing the hammer that sounds cool.\nI answer what mic and camera I use: a Shure MV7 about 3 fingers from my mouth, and a Sony ZV-E10.\nI also explain my rule for tilt: lose 3 runs in a row, take a 5 minute break and drink water. Then run 15 starts.\n\n**TikTok** Boss at half health and I dashed INTO the attack. Why would my hands do that. 40th death, still laughing so I do not cry.\n\n**Instagram**\nI dashed INTO the attack. Boss at half health, and my hands did it anyway.\nThat was death number 40 against the same boss.\nMy rule: lose 3 runs in a row, take a 5 minute break and drink water. The fourth run is always the worst.\nRun 15, for real this time.\n\n**X** The fourth run after 3 losses is always the worst one. It is like your hands are still angry. That is why I take a 5 minute break and drink water.\n\n**LinkedIn**\nI died to the same boss for the 40th time on stream, right as a 212-person raid arrived.\n\nI had been playing that boss for 3 days and I dash into the same attack every time. Run 14 was the plan from yesterday: Moonstone axe, every Hestia boon, and not the hammer that sounds cool.\n\nSomeone asked how I stay calm when I lose. Honest answer: I do not, and the whole chat watched me not.\n\nBut I do have a rule. If I lose 3 runs in a row, I take a 5 minute break and drink water. The fourth run after 3 losses is always the worst one. It is like your hands are still angry.\n\nThe lesson for me is that I cannot out-willpower tilt in the moment. I need the rule decided in advance, so I am not negotiating with myself while frustrated. Whether it is a game, a deadline or a bad meeting, a pre-set break beats trying to feel calmer on the spot.\n\n**Facebook** Died to the same Hades 2 boss for the 40th time, live\nRun 14 of Hades 2 was the plan from yesterday: Moonstone axe, every Hestia boon, and no hammer that just sounds cool. The boss was at half health, and I dashed INTO the attack. I have been playing this boss for 3 days and I do it every time.\n\nChat helped with plenty of skill issue comments, and I also answered questions about my Shure MV7 mic and Sony ZV-E10 camera. Then Tanner raided with 212 people right after my 40th death, and we went straight into run 15.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "58,59,52,57,53"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "58"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "121"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "256"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "146"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "837"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "53"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#Hades2 #MoonstoneAxe #Hades2Run #Hades2Boss #Streamer"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles like 'I Dashed Into the Same Boss Attack Again' and the 40th-death angle use specific, honest details from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Lengths and styles mostly fit each platform, with a short TikTok caption, a one-line X post and a first-person LinkedIn piece, though X runs to three sentences."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "The LinkedIn post invents a reflective 'lesson' and 'a deadline or a bad meeting' that the stream never mentions, and the tags promise an answer about staying calm that the streamer rejects."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Several pieces, especially LinkedIn and the Facebook and YouTube descriptions, read like tidy marketing copy rather than a loud, playful streamer talking to chat by name."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Five hashtags are specific to Hades 2, the boss and the Moonstone axe, with no #fyp or #viral bait, though #Streamer is generic."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Filler like 'Whether it is a game, a deadline or a bad meeting' and 'The lesson for me is' adds empty summary that the source does not support."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:webinar#1",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Titles**\n\n- How we cut first-month churn from 18 percent to 9 percent\n\n- We removed the free trial and sign-ups dropped about 15 percent\n\n- Measure first invoice sent, not sign-ups: our onboarding fix\n\n- Setup from 11 steps to 4: what changed in our onboarding\n\n- A 10-minute call on day 3 for accounts with no invoice sent\n\n**Description**\nLast year, 18 percent of our new customers cancelled in their first 30 days. By the end of the year it was 9 percent. I'm Elena, I lead customer success at Tallyform, and I walk through the 3 changes that did most of that.\n\nThe first was measuring first invoice sent instead of sign-ups, and cutting setup from 11 steps to 4. The second was replacing the free trial with a 30-day money-back guarantee. The third was a 10-minute human call on day 3. I also say plainly that the changes overlapped, so take the numbers as what happened to us, not a law. Questions from the audience cover the drop in sign-ups and how many people the calls take.\n\n**Tags** first month churn, reduce churn, customer onboarding, onboarding data, customer success, SaaS churn, free trial vs money-back guarantee, remove free trial, invoicing software, small agencies, first invoice sent, activation metric, day 3 onboarding call, 30-day money-back guarantee\n\n**Hashtags** #Churn #CustomerSuccess #Onboarding #Tallyform #SaaS\n\n**YouTube title** How We Cut First-Month Churn From 18% to 9% (Onboarding Data)\n\n**YouTube description**\nOur first-30-day cancellations went from 18 percent to 9 percent in a year, and I show the 3 changes that did most of it.\n\nI'm Elena, I lead customer success at Tallyform, invoicing software for small agencies. I cover why we started measuring first invoice sent instead of sign-ups, how we cut setup from 11 steps to 4, and why we swapped the free trial for a 30-day money-back guarantee.\nI also explain the day 3 call for accounts that haven't sent an invoice, what it cost in sign-ups, and how many people it takes to run it.\nThe changes overlapped, so I can't separate the effect of each one. Treat the numbers as what happened to us.\n\n**TikTok** We removed the free trial and sign-ups dropped about 15 percent. Revenue from new customers still went up.\n\n**Instagram**\n18 percent of new customers cancelled in month one. By year end, 9 percent.\n\nThe biggest clue: they never sent a first invoice.\nSo we cut setup from 11 steps to 4 and put one line on the first screen: send your first invoice, we will set up the rest later.\n\nOur numbers, not a law.\n\n**X** Month-one churn went from 18 percent to 9 percent for us. We stopped counting sign-ups and started counting first invoice sent. Sign-ups fell about 15 percent. Revenue from new customers still rose.\n\n**LinkedIn**\nLast year, 18 percent of our new customers cancelled in their first 30 days. By the end of the year it was 9 percent.\n\nI lead customer success at Tallyform, and the first thing we did was ask every month-one cancellation: what did they never do? Almost always, they never sent a first invoice. Customers who sent one in their first 7 days stayed at more than twice the rate of those who didn't.\n\nSo we stopped measuring sign-ups and started measuring first invoice sent. We cut setup from 11 steps to 4. We replaced the free trial with a 30-day money-back guarantee. And we added a 10-minute call on day 3 for any account that hadn't sent an invoice.\n\nRemoving the trial hurt: sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Refund requests ended up around 3 percent.\n\nThe lesson: pick the one action that predicts retention and build onboarding around it. One caveat: the changes overlapped, so I can't tell you how much each one contributed.\n\n**Facebook** What cut our first-month cancellations from 18 percent to 9 percent\nI'm Elena, and I lead customer success at Tallyform. Last year 18 percent of new customers cancelled in their first 30 days, and by the end of the year it was 9 percent. I share the 3 changes that did most of that: a shorter setup, a 30-day money-back guarantee instead of a free trial, and a 10-minute call on day 3.\n\nI'm upfront that the changes overlapped, so these numbers are what happened to us, not a rule. I also answer questions about the drop in sign-ups and how many people the calls need.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "57,63,60,56,59"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "61"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "106"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "281"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "198"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "1020"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "67"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "14"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#Churn #CustomerSuccess #Onboarding #Tallyform #SaaS"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The titles and opening lines lead with specific figures from the recording, such as 18 to 9 percent and the 15 percent sign-up drop."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "YouTube gets a searchable title and description, TikTok and Instagram are short, and LinkedIn is first-person, though the X post runs a bit long for one sharp line."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Numbers, the 3 percent refund rate, the twice-the-rate retention finding and the overlap caveat all match the source, but the LinkedIn 'pick the one action that predicts retention' lesson overreaches given the changes overlapped."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "Measured, plain phrasing like 'Our numbers, not a law' suits a practical B2B presenter, with only a few lines drifting toward marketing copy."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "Only one set of five hashtags is given, and #Churn and #SaaS are fairly generic, with no per-platform tailoring."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and rhetorical questions, though 'The lesson:' and a few stock framings are slightly templated."
+        }
+      ],
+      "judgeMean": 3.8333333333333335
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:podcast#2",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Titles**\n\n- Why Marcus Lee stopped discounting his roastery wholesale\n\n- Discounts kill small brands, says a Leeds roaster\n\n- How to price a roastery: cost per kilo, wages included\n\n- Lost 40% of revenue, but only 8% of profit\n\n- One 4-line email cost a roastery its biggest client\n\n**Description**\nMarcus Lee of Northside Roasters in Leeds lost a client worth 40 percent of his revenue and only about 8 percent of his profit, because he had given them another 5 percent off at every renewal. That was when he realised the discounts had been the problem the whole time.\n\nWe also talk about how Northside went from a cafe in 2016 to a roastery doing about 2 tonnes a week, why he now adds training and tasting days instead of cutting the price per kilo, and the two rules he would give anyone opening a roastery tomorrow.\n\n**Tags** roastery pricing, coffee wholesale pricing, should small businesses discount, Northside Roasters, Marcus Lee, coffee roasting business, wholesale coffee clients, customer concentration, cost per kilo coffee, small business pricing strategy, Leeds coffee roaster, opening a roastery, The Margin podcast\n\n**Hashtags** #NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #SmallBusiness\n\n**YouTube title** Why a Leeds Roaster Stopped Discounting Wholesale Coffee\n\n**YouTube description**\nMarcus Lee lost 40 percent of his revenue but only about 8 percent of his profit when his biggest client left, because he had discounted them 5 percent at every renewal.\n\nI talk to Marcus, who runs Northside Roasters in Leeds, about how he prices wholesale coffee now.\nWe cover why he no longer discounts, what he offers instead (free barista training, tasting days), and how many accounts he lost and won after the change.\nHe also gives his rules for anyone opening a roastery: keep any one client under 20 percent of revenue, and work out your real cost per kilo, including your own wages.\n\n**TikTok** He lost 40 percent of revenue and only about 8 percent of profit. Marcus Lee on why discounts kill small brands.\n\n**Instagram**\nLost 40 percent of revenue, only about 8 percent of profit.\nMarcus Lee had discounted his biggest client 5 percent every renewal until there was nothing left.\nNow the price per kilo never moves. He trains their baristas for free instead.\nHis line: \"discounts kill small brands.\"\n\n**X** Marcus Lee lost 40 percent of his revenue and only about 8 percent of his profit. He'd cut that client's price 5 percent every renewal until there was almost nothing left to lose.\n\n**LinkedIn**\nA client worth 40 percent of revenue left Marcus Lee's roastery by a 4-line email, and he lost only about 8 percent of his profit.\n\nMarcus runs Northside Roasters in Leeds. In 2021 his biggest wholesale client, a chain of 9 cafes, moved to a cheaper roaster. He had given them another 5 percent off at every renewal to keep them, so by the end he was making, in his words, \"like, nothing on them.\"\n\nHis rule now is that the price per kilo does not move. He adds things instead: free barista training, a tasting day. \"If you are small, your price is your story.\" When he stopped discounting he lost 2 accounts and picked up 6 that year.\n\nTwo things I took from talking to him for The Margin. Never let one client be more than 20 percent of revenue. And write down your real cost per kilo before you quote anyone, including your own wages, which he says nobody does.\n\nRevenue can look healthy while the margin quietly disappears.\n\n**Facebook** The roaster who stopped discounting and won 6 new accounts\nI spoke with Marcus Lee, who runs Northside Roasters in Leeds. In 2021 his biggest client, a chain of 9 cafes making up 40 percent of his revenue, left with a 4-line email. He had discounted them 5 percent at every renewal, so he lost only about 8 percent of his profit.\n\nMarcus now holds his price per kilo and offers free barista training and tasting days instead. He lost 2 accounts and picked up 6 that year. He also shares his advice for anyone opening a roastery: keep any one client under 20 percent of revenue, and include your own wages in your cost per kilo.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "57,49,54,42,51"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "56"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "112"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "278"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "179"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "927"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "58"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "13"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #SmallBusiness"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Opens on specific, concrete numbers from the recording (40 percent of revenue, 8 percent of profit, the 4-line email) that stop a scroll."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Lengths and styles mostly fit each platform, with a searchable YouTube title and a short TikTok caption, though the titles block and YouTube title repeat the same idea."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Core figures, names and quotes match the source, but Instagram's 'until there was nothing left' and LinkedIn's 'Revenue can look healthy while the margin quietly disappears' go beyond what was said."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Reads as a tidy editorial summary; it captures Marcus's quotes but lacks the relaxed, self-deprecating, candid tone of the conversation."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Five specific, relevant tags (roastery, wholesale, Northside) with no generic algorithm bait, though the count is slightly high for some platforms."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Mostly clean, but the LinkedIn line 'margin quietly disappears' and the 'Two things I took from' framing are stock-sounding filler."
+        }
+      ],
+      "judgeMean": 3.6666666666666665
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:solo#2",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Titles**\n\n- A 39 pound mic beat one that costs 4 times as much\n\n- I tested 4 budget mics for 30 days: one goes back\n\n- Samson Q2U vs Rode PodMic: 4 of 6 friends picked the Samson\n\n- Best budget mic for an echoey room, tested under 100 pounds\n\n- Why I am sending the Fifine K669 back after 30 days\n\n**Description**\nThe Samson Q2U cost me 39 pounds and in a blind test with 6 friends, 4 of the 6 picked it over the Rode PodMic, which is about 99 pounds. I did not expect that at all. The PodMic is a great mic, but I think you are paying for the build and the name, not the sound.\n\nFor 30 days I recorded every video, voice note and call on 4 mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. I cover how each one handled my echoey wooden-floor room, why dynamic mics ignore the room, the Maono resetting my gain, and which one I am keeping and which one goes back.\n\n**Tags** best budget microphone, Samson Q2U review, Rode PodMic vs Samson Q2U, Fifine K669 review, Maono PD200X review, budget podcast microphone, best mic under 100 pounds, USB vs XLR microphone, dynamic vs condenser mic, mic for echoey room, microphone blind test, budget mic comparison\n\n**Hashtags** #SamsonQ2U #RodePodMic #BudgetMicrophone #Fifine #MicReview\n\n**YouTube title** Samson Q2U vs Rode PodMic: 4 Budget Mics Tested for 30 Days\n\n**YouTube description**\nA 39 pound Samson Q2U beat the Rode PodMic in my blind test: 4 of 6 friends picked the Samson.\n\nI recorded every video, voice note and call for 30 days on four mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X.\nI test them in my echoey, wooden-floor room, explain why dynamic mics ignore the room, and cover the extra cost of the interface the PodMic needs.\nThen I tell you which mic I am keeping and which one I am sending back, and why.\n\n**TikTok** A 39 pound mic beat one that costs 4 times as much. 4 out of 6 friends picked it in a blind test.\n\n**Instagram**\nA 39 pound mic beat one that costs 4 times as much.\n4 of my 6 friends picked the Samson Q2U over the Rode PodMic in a blind test.\nThe Fifine is going back. My room echoes like a church and it picked up my cat judging me.\nFull 30 day test of 4 mics under 100 pounds.\n\n**X** The 39 pound Samson Q2U beat the 99 pound Rode PodMic in my blind test. 4 out of 6 friends picked it. You are paying for the build and the name, not the sound.\n\n\n**LinkedIn**\nA 39 pound microphone beat a mic that costs about 99 pounds, and I did not expect it.\n\nFor 30 days I recorded every video, voice note and call on four budget mics, all under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X.\n\nI put the Samson and the PodMic through the same interface and played the same sentence to 6 friends, blind. 4 of the 6 picked the Samson. The PodMic is a great mic. But I think you are paying for the build and the name, not the sound.\n\nThe other lesson was about fit. The Fifine is a USB mic that picked up my fridge, my neighbour and my cat in an echoey room. It is not a bad mic, it is the wrong kind of mic for that room, so it is going back. Dynamic mics only hear what is right in front of them.\n\nBefore you buy on price or brand, check it against the room you actually record in.\n\nThe Samson Q2U is the one I am keeping.\n\n**Facebook** I tested 4 microphones under 100 pounds for 30 days\nI recorded everything for 30 days on four budget mics: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. The 39 pound Samson sounded basically the same as the PodMic once both went through the same interface, and 4 of my 6 friends picked it in a blind test.\n\nMy room is a box with a wooden floor and it echoes like a church, so it was a proper test. I tell you which mic I am keeping, which one I am sending back, and tell me in the comments what mic you use.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "50,49,59,59,51"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "59"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "97"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "265"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "160"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "873"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "51"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SamsonQ2U #RodePodMic #BudgetMicrophone #Fifine #MicReview"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles and first lines lead with the specific 39 pound vs 4x price claim and the 4 of 6 blind test, which come straight from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "Each platform gets its own piece, but the YouTube title and description are duplicated in the Titles and Tags sections, and the Instagram and Facebook posts are long for their formats."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Most numbers match the transcript, but the Titles list says 'Best budget mic for an echoey room' and the Facebook post says 'Full' test; the LinkedIn line 'The other lesson was about fit' and 'Before you buy on price' add claims not in the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The first person and jokes like the cat judging me sound like Jess, but the LinkedIn and description copy reads more like a marketing brief than a talking head."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "Hashtags are specific to the mics, but the set is small and uneven across platforms, and #Fifine and #MicReview are thin for reach."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Mostly plain, but the phrase 'I think you are paying for the build and the name' is repeated across pieces and 'The other lesson was about fit' is empty framing."
+        }
+      ],
+      "judgeMean": 3.1666666666666665
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:stream#2",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Titles**\n\n- I Dashed Into the Same Boss Attack Again in Hades 2 Run 14\n\n- Hades 2 Run 14: Moonstone Axe, Every Hestia Boon, No Hammer\n\n- My Rule After 3 Lost Runs: 5 Minute Break and Water\n\n- Died to the Same Hades 2 Boss for the 40th Time\n\n- Hades 2 Surface or Bust: A 212-Person Raid Lands Mid-Loss\n\n**Description**\nI dashed INTO the attack again. Run 14 of Hades 2, boss at half health, and my hands did the one thing I told them not to do. I have been playing this boss for 3 days and I keep dashing into the same attack.\n\nThe plan was Moonstone axe, every Hestia boon, and no hammer that just sounds cool. I also cover the rule I use after losing 3 runs in a row, my mic and camera setup (Shure MV7 and Sony ZV-E10), and the moment Tanner raided with 212 people right after my 40th death to this boss.\n\n**Tags** Hades 2, Hades 2 run 14, Hades 2 boss fight, Hades 2 Moonstone axe, Hades 2 Hestia boons, Hades 2 surface run, Hades 2 gameplay, Hades 2 live stream, Hades 2 hammer choice, how to stay calm when losing games, Shure MV7 mic distance, Sony ZV-E10 streaming\n\n**Hashtags** #Hades2 #MoonstoneAxe #Hestia #HadesBossFight\n\n**YouTube title** Hades 2 Run 14: Moonstone Axe, Hestia Boons, No Hammer\n\n**YouTube description**\nI dashed INTO the same boss attack again on Hades 2 run 14, after 3 days on this boss and my 40th death.\n\nThe plan was Moonstone axe, every Hestia boon, and not picking the hammer that sounds cool.\nI also explain my rule for losing streaks: after 3 losses in a row, a 5 minute break and water.\nChat asks about my mic (Shure MV7, about 3 fingers from my mouth) and camera (Sony ZV-E10), and Tanner raids with 212 people.\n\n**TikTok** 3 days on this boss and I still dash into the same attack. My hands are the problem.\n\n**Instagram**\nI dashed INTO the attack. Again.\n3 days on this boss, 40 deaths, same mistake.\nMy rule: lose 3 runs in a row, take 5 minutes and drink water. The fourth run is always the worst.\nRun 15. Surface or bust.\n\n**X** 3 days on one Hades 2 boss and I dash into the same attack every time. My rule: 3 losses in a row means 5 minutes and water, because the fourth run is always the worst.\n\n**LinkedIn**\nI have lost to the same Hades 2 boss 40 times over 3 days, and I still dash into the same attack.\n\nOn stream today someone asked how I stay calm when I lose. My honest answer: I do not. But I do have one rule that helps.\n\nIf I lose 3 runs in a row, I take a 5 minute break and drink water. The fourth run after 3 losses is always the worst one. Every time. My hands are still angry, and pushing on only makes the same mistake more likely.\n\nThe lesson for me is that willpower is a bad plan for frustration. A fixed rule, decided before I am tilted, works better than telling myself to calm down in the moment.\n\nThe same goes for the plan itself. Today I stuck to Moonstone axe and every Hestia boon, and I did not pick the hammer that only sounded cool. Chat told me to pick it anyway. I have learned.\n\nWhat rule do you set for yourself before things go badly?\n\n**Facebook** Hades 2 run 14: dashing into the same boss attack again\nRun 14 of Hades 2, and I dashed straight into the attack again. I have been on this boss for 3 days. The plan was Moonstone axe, every Hestia boon, and no hammer just because it sounds cool, even with chat begging me to pick it.\n\nChat also asked how I stay calm when I lose. I do not, but after 3 losses in a row I take a 5 minute break and drink water. Then Tanner raided with 212 people right after my 40th death to this boss, so they got the full vibe of the channel.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "58,59,51,47,57"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "54"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "84"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "202"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "168"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "860"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "55"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#Hades2 #MoonstoneAxe #Hestia #HadesBossFight"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The titles and first lines lead with specific, honest details like the 'dashed INTO the attack' moment and the 40th death."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "Each platform gets its own piece, but the output repeats titles and descriptions in a messy structure and the LinkedIn post runs long for a casual streamer."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Most facts match the source, but the LinkedIn post invents a lesson about willpower and claims pushing on makes mistakes 'more likely', which the recording never says."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The casual first-person tone fits the streamer well, though it never names chat members and the LinkedIn section drifts toward a polished, corporate register."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "The hashtags (#Hades2, #MoonstoneAxe, #Hestia, #HadesBossFight) are specific to the game and boss, with no generic algorithm bait."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "The LinkedIn post ends on a forced rhetorical question and includes stock phrasing like 'The lesson for me is' and summary-style lines."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:webinar#2",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Titles**\n\n- How we cut first-month churn from 18 percent to 9 percent\n\n- We removed the free trial and sign-ups dropped about 15 percent\n\n- Measure first invoice sent, not sign-ups: our onboarding fix\n\n- Setup went from 11 steps to 4: what changed at Tallyform\n\n- A 10-minute day 3 call for accounts with no invoice sent\n\n**Description**\nLast year the share of new customers who cancelled in their first 30 days at Tallyform was 18 percent. By the end of the year it was 9 percent. I'm Elena, I lead customer success, and I walk through the 3 changes that did most of that.\n\nThe first was finding that cancelled customers almost always never sent a first invoice, so we cut setup from 11 steps to 4. The second was swapping the free trial for a 30-day money-back guarantee. The third was a 10-minute human call on day 3. I also cover the sign-up drop, refund rates and staffing, and I'm upfront that we can't separate the effect of each change.\n\n**Tags** reduce first-month churn, customer churn, onboarding data, SaaS onboarding, customer success, free trial vs money-back guarantee, invoicing software, small agencies, first 30 days churn, day 3 onboarding call, reduce churn SaaS, activation metric, money-back guarantee\n\n**Hashtags** #CustomerSuccess #Churn #SaaSOnboarding #Tallyform\n\n**YouTube title** How We Cut First-Month Churn from 18% to 9% (Onboarding Data)\n\n**YouTube description**\nOur first-30-day cancellation rate went from 18 percent to 9 percent in one year, and I break down the 3 changes that did most of it.\n\nI cover why we started measuring first invoice sent instead of sign-ups, how we cut setup from 11 steps to 4, and why we replaced the free trial with a 30-day money-back guarantee.\nI also explain the day 3 human call, what it costs in staff, and what happened to sign-ups and refunds.\nI'm clear that the changes overlapped, so these numbers are what happened to us, not a law.\n\n**TikTok** We cut first-month churn from 18 percent to 9 percent. The one thing cancelled customers never did: send an invoice.\n\n**Instagram**\n18 percent to 9 percent. That's our first-30-day churn in one year.\n\nCancelled customers almost always never sent a first invoice.\nSo we cut setup from 11 steps to 4 and called people on day 3.\nThe changes overlapped, so take it as what happened to us, not a law.\n\n**X** Our first-month churn went from 18 percent to 9 percent. Cancelled customers almost always never sent a first invoice, so we stopped measuring sign-ups and started measuring that.\n\n**LinkedIn**\nLast year 18 percent of our new customers cancelled in their first 30 days. By the end of the year it was 9 percent.\n\nThe first step was asking one question about everyone who cancelled in month one: what did they never do? Almost always, they never sent a first invoice. Customers who sent one in their first 7 days stayed at more than twice the rate of those who did not.\n\nSo we stopped measuring sign-ups and started measuring first invoice sent. Setup went from 11 steps to 4. We replaced the free trial with a 30-day money-back guarantee, and refund requests ended up around 3 percent. Sign-ups dropped about 15 percent in the first quarter, but revenue from new customers went up because more of them stayed. We also added a 10-minute call on day 3 for any account with no invoice sent.\n\nThe caveat: the changes overlapped, so we can't separate the effect of each one. Take the numbers as what happened to us, not a law.\n\nThe lesson I'd keep: find the one action that cancelled customers never took, and build onboarding around it.\n\n**Facebook** How we cut first-month cancellations from 18 percent to 9 percent\nI'm Elena, and I lead customer success at Tallyform, where we make invoicing software for small agencies. Last year 18 percent of new customers cancelled in their first 30 days, and by the end of the year it was 9 percent. I share the 3 changes that did most of that.\n\nWe cut setup from 11 steps to 4, replaced our free trial with a 30-day money-back guarantee, and started a 10-minute call on day 3 for accounts that hadn't sent an invoice. I also answer questions about the drop in sign-ups, refunds and how many people the calls need.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "57,63,60,56,56"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "61"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "116"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "263"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "179"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "1037"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "65"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "13"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#CustomerSuccess #Churn #SaaSOnboarding #Tallyform"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles lead with specific numbers from the recording, like 18 percent to 9 percent and the 15 percent sign-up drop, though the TikTok line is slightly generic."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Length and style shift sensibly across YouTube, TikTok, Instagram, X, LinkedIn and Facebook, though the X post runs long for one sharp line."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Numbers, the 11-to-4 setup change, the 3 percent refund rate and the overlap caveat all match the source, but TikTok's 'the one thing they never did' overstates 'almost always'."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "Plain, measured and practical, close to the described presenter, with a few lines like 'build onboarding around it' drifting toward marketing."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "The four hashtags are specific to SaaS churn and onboarding and avoid generic bait, with a sensible keyword tag list alongside."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Almost free of filler and hype, though 'The lesson I'd keep' is a mildly forced wrap-up that the recording does not clearly support."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:podcast#3",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Titles**\n\n- Losing 40% of revenue but only 8% of profit\n\n- Discounts kill small brands, says a Leeds roaster\n\n- How to price a roastery: know your real cost per kilo\n\n- Lost 2 accounts, won 6 after he stopped discounting\n\n- The 4-line email that cost a roastery 40% of revenue\n\n**Description**\nMarcus Lee's biggest wholesale client, a chain of 9 cafes making up 40 percent of his revenue, left him by a 4-line email. He lost 40 percent of revenue but only about 8 percent of profit, because he had given them another 5 percent off at every renewal.\n\nMarcus runs Northside Roasters in Leeds: 12 people, about 2 tonnes a week, roughly 70 percent wholesale. We talk about why he no longer discounts, what he offers instead, the 20 percent rule for any one client, and why you should write down your real cost per kilo, including your own wages, before you quote anyone.\n\n**Tags** roastery pricing, coffee roasting business, wholesale coffee pricing, should you discount wholesale, coffee roaster Leeds, Northside Roasters, Marcus Lee, small business pricing, customer concentration risk, cost per kilo coffee, starting a roastery, coffee wholesale clients, The Margin podcast\n\n**Hashtags** #NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #TheMarginPodcast\n\n**YouTube title** Losing 40% of Revenue but Only 8% of Profit | Roastery Pricing\n\n**YouTube description**\nA chain of 9 cafes was 40 percent of Marcus Lee's revenue, and when they left he lost only about 8 percent of profit, because he had cut their price by 5 percent at every renewal.\n\nMarcus runs Northside Roasters in Leeds. He tells me why he now refuses to discount, what he offers instead (free barista training, a tasting day), and how that went: 2 accounts lost, 6 picked up that year.\n\nHe also gives his advice for anyone opening a roastery: never let one client be more than 20 percent of revenue, and work out your real cost per kilo, including your own wages, before you quote.\n\n**TikTok** He gave a client 5% off every renewal, then they left by a 4-line email. 40% of revenue gone, only 8% of profit. Discounts were the problem.\n\n**Instagram**\n40% of revenue gone, only 8% of profit lost.\nMarcus Lee had given his biggest client another 5% off at every renewal, and they still left by a 4-line email.\nNow Northside Roasters does not discount. They train your baristas instead.\n\"Your price is your story.\"\n\n**X** Marcus Lee lost a client worth 40% of his revenue and only about 8% of his profit, because he'd discounted them 5% at every renewal. \"Discounts kill small brands.\"\n\n**LinkedIn**\nA client that made up 40 percent of revenue left by a 4-line email, and the business lost only about 8 percent of its profit.\n\nThat is what Marcus Lee of Northside Roasters in Leeds told me on The Margin. In 2021 his biggest wholesale client, a chain of 9 cafes, moved to a cheaper roaster. At every renewal he had given them another 5 percent off, so by the end he was making, in his words, \"like, nothing on them.\"\n\nHis conclusion was that the discounts had been the problem the whole time. Northside no longer discounts. They add things instead, like free barista training or a tasting day, but the price per kilo does not move. They lost 2 accounts when they stopped, and picked up 6 that year.\n\nHe left me with two rules. Never let one client be more than 20 percent of revenue. And write down your real cost per kilo before you quote anyone, including your own wages, which he says nobody does.\n\nThe point I took away: know your real cost before you talk price, because a discount you cannot afford only looks like a win until the client leaves anyway.\n\n**Facebook** Why a Leeds roaster stopped discounting after losing his biggest client\nI sat down with Marcus Lee, who runs Northside Roasters in Leeds. In 2021 a chain of 9 cafes, 40 percent of his revenue, left him with a 4-line email. He lost only about 8 percent of profit, because he had given them 5 percent off at every renewal.\n\nNow he does not discount. He offers free barista training and tasting days instead. He lost 2 accounts and picked up 6 that year. We also get into his advice for anyone opening a roastery: keep any one client under 20 percent of revenue, and count your own wages in your cost per kilo.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "43,49,53,51,52"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "62"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "140"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "260"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "163"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "1058"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "71"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "13"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#NorthsideRoasters #CoffeeRoasting #WholesaleCoffee #RoasteryPricing #TheMarginPodcast"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles like 'Losing 40% of revenue but only 8% of profit' are specific and curious, drawn directly from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Each piece roughly fits its platform's length and style, with a searchable YouTube title and a one-line X post, though the LinkedIn post reads as a longer article."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures, the 4-line email, the 9-cafe chain and the 2 lost and 6 won accounts match the source, but Instagram says 'your baristas' instead of 'their', and LinkedIn invents a takeaway attributed to the host."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Titles and the LinkedIn post read like a marketing team rather than a relaxed, self-deprecating shop-talk tone, with little of Marcus's wording."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Five hashtags are specific to roasting, wholesale and the show, with no generic algorithm bait."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Mostly clean, though 'The point I took away' and 'how that went' are filler-like summary phrases."
+        }
+      ],
+      "judgeMean": 3.8333333333333335
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:solo#3",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Titles**\n\n- A 39 pound mic beat one that costs 4 times as much\n\n- I tested 4 budget mics for 30 days: keeping the Samson Q2U\n\n- Samson Q2U vs Rode PodMic: 4 of 6 friends picked the Samson\n\n- Best budget mic for an echoey room under 100 pounds\n\n- Why I am sending the Fifine K669 back\n\n**Description**\nThe Samson Q2U cost me 39 pounds and it beat a mic that costs 4 times as much. I put it through the same interface as the Rode PodMic, played the same sentence to 6 friends in a blind test, and 4 of the 6 picked the Samson.\n\nFor 30 days I recorded every video, voice note and call on 4 mics under 100 pounds: the Fifine K669, the Samson Q2U, the Rode PodMic and the Maono PD200X. I tested them in my awful, echoey room, and I tell you which one I am keeping and which one is going back.\n\n**Tags** budget microphone, best budget microphone 2025, Samson Q2U review, Rode PodMic review, Fifine K669 review, Maono PD200X review, Samson Q2U vs Rode PodMic, USB vs XLR microphone, dynamic vs condenser microphone, best mic for echoey room, microphone under 100 pounds, podcast microphone budget\n\n**Hashtags** #SamsonQ2U #RodePodMic #BudgetMicrophone #MicReview\n\n**YouTube title** Samson Q2U vs Rode PodMic: 4 Budget Mics Tested 30 Days\n\n**YouTube description**\nA 39 pound Samson Q2U beat a mic that costs 4 times as much: in a blind test with 6 friends, 4 of the 6 picked the Samson over the Rode PodMic.\n\nI recorded everything for 30 days on four mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X.\nI tested them in a echoey, wooden-floored room, and compare USB and XLR, dynamic mics and the Maono's gain resetting problem.\nI say which one I am keeping and which one I am sending back, and why.\n\n**TikTok** 39 pound mic vs a mic 4 times the price. 4 out of 6 friends picked the cheap one.\n\n**Instagram**\nA 39 pound mic beat one that costs 4 times as much.\n4 of my 6 friends picked the Samson Q2U in a blind test.\nI used 4 budget mics for 30 days in my echoey room.\nOne is staying, one is going back.\n\n**X** The 39 pound Samson Q2U beat the Rode PodMic in a blind test. 4 out of 6 friends picked it. You are paying for the build and the name, not the sound.\n\n**LinkedIn**\nA 39 pound microphone beat one that costs 4 times as much, and I did not expect that at all.\n\nFor 30 days I recorded every video, voice note and call on 4 mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X.\n\nI put the Samson and the PodMic through the same interface and played the same sentence to 6 friends. 4 of the 6 picked the Samson. The PodMic is a great mic, but you are paying for the build and the name, not the sound.\n\nThe bigger point for me was fit, not price. My room is a box with a wooden floor and it echoes like a church. The Fifine is USB only and picked up the fridge, the neighbour and my cat. The dynamic mics ignored the room. I am sending the Fifine back, not because it is bad, but because it is the wrong kind of mic for my space.\n\nThe lesson: before you pay more, check what the tool has to survive in your actual setup. Is the premium buying you results, or just the name?\n\n**Facebook** I tested 4 budget mics for 30 days and a 39 pound one won\nI spent 30 days recording everything on four microphones under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. My room echoes like a church, so it was a proper test.\n\nThe 39 pound Samson Q2U sounded basically the same as the PodMic through the same interface, and 4 of my 6 friends picked it in a blind test. I tell you which mic I am keeping and which one I am sending back.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "50,58,59,51,37"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "55"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "81"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "195"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "149"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "930"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "57"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SamsonQ2U #RodePodMic #BudgetMicrophone #MicReview"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title and first line lead with the specific 39 pound versus 4x price contrast from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Each platform gets a suitably sized piece, though the YouTube description has a grammar slip (\"a echoey\") and the title is repeated across several slots."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Most claims match the source, but \"best budget microphone 2025\" and \"best budget mic for an echoey room\" add a year and a superlative the recording never supports."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The first-person tone fits Jess, but the LinkedIn post drifts into generic thought-leader phrasing and a stock closing question."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "The hashtags are specific to the mics and the topic, with no generic algorithm bait, and the count is reasonable."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "The LinkedIn piece has a forced rhetorical question, a \"The lesson:\" summary and filler like \"proper test\" and \"The bigger point\"."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:stream#3",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Titles**\n\n- I dashed INTO the same boss attack again in Hades 2 run 14\n\n- Hades 2 run 14: Moonstone axe, every Hestia boon, no hammer\n\n- 3 losses in a row means a 5 minute break, and here is why\n\n- Dying to the same Hades 2 boss for the 40th time\n\n- Why the fourth run after 3 losses is always the worst one\n\n**Description**\nI dashed INTO the attack. Again. Run 14 of Hades 2 had the boss at half health before my hands did the one thing I keep telling them not to do, and I have now died to this same boss for the 40th time over 3 days.\n\nThe plan was Moonstone axe, every Hestia boon, and no hammer that just sounds cool, whatever chat says. I also cover the rule I use when I lose 3 runs in a row, the mic and camera I use (a Shure MV7 and a Sony ZV-E10), and the moment a 212 person raid from Tanner landed right as I died.\n\n**Tags** Hades 2, Hades 2 run 14, Hades 2 Moonstone axe, Hades 2 Hestia boons, Hades 2 boss fight, Hades 2 surface run, Hades 2 gameplay, Hades 2 tilt, how to stay calm when losing, Shure MV7 mic distance, Sony ZV-E10 streaming, Hades 2 stream highlights\n\n**Hashtags** #Hades2 #MoonstoneAxe #HadesII #RoguelikeGaming\n\n**YouTube title** Hades 2 Run 14: Moonstone Axe, Hestia Boons, No Hammer\n\n**YouTube description**\nI dashed INTO the same boss attack again, and that was the 40th time I have died to this boss over 3 days.\n\nRun 14 of Hades 2 on the Moonstone axe, taking every Hestia boon and refusing the hammer that sounds cool.\nI also explain my rule for losing: 3 runs in a row means a 5 minute break and some water.\nPlus the mic (Shure MV7, about 3 fingers from my mouth), the camera (Sony ZV-E10), and a 212 person raid from Tanner.\n\n**TikTok** I dashed INTO the attack. Again. 40th death to the same boss and I am laughing so I do not cry.\n\n**Instagram**\nI dashed INTO the attack. Why would my hands do that.\nRun 14 of Hades 2, boss at half health, and then this.\nMy rule after 3 losses in a row: 5 minute break, drink water. The fourth run is always the worst one.\n\n**X** 40th death to the same Hades 2 boss. I have played it for 3 days and I still dash into the same attack. Chat says skill issue. Chat is correct.\n\n**LinkedIn**\nI died to the same boss for the 40th time on stream today, right as a 212 person raid arrived.\n\nI have been playing this boss for 3 days and I dash into the same attack every time. Chat calls it a skill issue. They are right.\n\nBut the useful part is a rule I set for myself: if I lose 3 runs in a row, I take a 5 minute break and drink water. The fourth run after 3 losses is always the worst one. It is like your hands are still angry.\n\nI do not stay calm when I lose. You could watch me not stay calm. What I do have is a rule that stops me from making it worse.\n\nWhen you are stuck on the same problem, a fixed break is easier to follow than trying to feel calm. Decide it before you are frustrated, not during.\n\nThe plan for run 15 is the same, minus the hammer that only sounds cool.\n\n**Facebook** Hades 2 run 14: dying to the same boss for the 40th time\nI got the boss to half health on run 14 and then dashed straight into the attack, again. I have been at this boss for 3 days, and all I can do is laugh. The plan was Moonstone axe, every Hestia boon, and no hammer, even though chat kept telling me to pick it.\n\nI also answered a few questions from chat. My mic is a Shure MV7 about 3 fingers from my mouth, my camera is a Sony ZV-E10, and when I lose 3 runs in a row I take a 5 minute break and drink water. Then Tanner raided with 212 people right after the 40th death, so they got the full experience.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "58,59,57,48,57"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "54"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "95"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "210"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "143"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "788"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "56"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#Hades2 #MoonstoneAxe #HadesII #RoguelikeGaming"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles like 'I dashed INTO the same boss attack again' are specific, honest, and curious, drawn from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "YouTube gets a searchable title and description, TikTok and Instagram get short captions, but the X post runs to several sentences instead of one sharp line."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "The 40th death, 3-day span, 212 raid, mic and camera details match the source, but the LinkedIn post invents advice and claims like 'a rule that stops me from making it worse'."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Casual lines like 'Chat is correct' sound like the streamer, but the LinkedIn section reads like generic productivity advice rather than someone talking to chat."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "The set #Hades2 #MoonstoneAxe #HadesII #RoguelikeGaming is content-specific and not spammy, but it is one identical set reused across all platforms."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 3,
+          "why": "Mostly clean, but the LinkedIn section has filler and empty summary lines such as 'The useful part is' and 'What I do have is a rule that stops me'."
+        }
+      ],
+      "judgeMean": 3.3333333333333335
+    },
+    {
+      "type": "metadata",
+      "id": "metadata:webinar#3",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Titles**\n\n- How we cut first-month churn from 18 percent to 9 percent\n\n- We removed the free trial and sign-ups dropped about 15 percent\n\n- Measure first invoice sent, not sign-ups: our onboarding data\n\n- We cut setup from 11 steps to 4, and the first screen says one thing\n\n- A 10-minute call on day 3: what it did for our new-customer churn\n\n**Description**\nLast year, the share of new Tallyform customers who cancelled in their first 30 days went from 18 percent to 9 percent by the end of the year. I walk through the 3 changes that did most of that.\n\nThe first was measuring first invoice sent instead of sign-ups, and cutting setup from 11 steps to 4. The second was replacing the free trial with a 30-day money-back guarantee. The third was a 10-minute human call on day 3. I also say plainly that I can't separate the effect of each change, and I answer questions on sign-ups and on staffing the calls.\n\n**Tags** first month churn, reduce customer churn, customer onboarding, SaaS onboarding, customer success, free trial vs money-back guarantee, invoicing software, small agencies, first invoice sent, onboarding calls, new customer retention, churn reduction case study\n\n**Hashtags** #CustomerSuccess #Churn #SaaSOnboarding #Tallyform\n\n**YouTube title** Cutting First-Month Churn From 18% to 9%: Our Onboarding Data\n\n**YouTube description**\nOur first-30-day cancellation rate went from 18 percent to 9 percent in a year, and I show the 3 changes that did most of it.\n\nI cover why we started measuring first invoice sent instead of sign-ups, and how we cut setup from 11 steps to 4.\nI explain why we replaced the free trial with a 30-day money-back guarantee, and what happened to sign-ups and refunds.\nI also cover the day 3 human call, how many people it takes to run, and why I can't cleanly separate the effect of each change.\n\n**TikTok** We went from 18 percent to 9 percent first-month churn. One change: we stopped measuring sign-ups.\n\n**Instagram**\n18 percent to 9 percent first-month churn.\nThe biggest clue: almost every customer who cancelled never sent a first invoice.\nSo we cut setup from 11 steps to 4 and put one line on the first screen: send your first invoice, we will set up the rest later.\n\n**X** We removed our free trial. Sign-ups dropped about 15 percent, but revenue from new customers went up because more of them stayed. First-month churn went from 18 percent to 9 percent.\n\n**LinkedIn**\nLast year, 18 percent of our new customers cancelled in their first 30 days. By the end of the year it was 9 percent.\n\nThe starting point was simple. We looked at every customer who cancelled in month one and asked: what did they never do? Almost always, they never sent a first invoice.\n\nCustomers who sent one in their first 7 days stayed at more than twice the rate of those who didn't. So we stopped measuring sign-ups and started measuring first invoice sent. Setup went from 11 steps to 4, and we added a 10-minute call on day 3 for any account that hadn't sent one.\n\nWe also removed the free trial for a 30-day money-back guarantee. Sign-ups dropped about 15 percent in the first quarter, but revenue from new customers went up because more of them stayed.\n\nOne caveat: the changes overlapped, so I can't separate the effect of each. Take the numbers as what happened to us, not a law.\n\nThe lesson: find the one action that separates people who stay from people who leave, and measure that.\n\n**Facebook** How we halved first-month churn at Tallyform, from 18 to 9 percent\nI'm Elena, and I lead customer success at Tallyform. I shared what we changed to bring first-30-day cancellations from 18 percent to 9 percent: a shorter setup, a money-back guarantee instead of a free trial, and a 10-minute call on day 3.\n\nI'm honest that the changes overlapped, so these numbers are what happened to us, not a law. I also answer questions about sign-ups dropping about 15 percent and how many people the calls need.",
+      "rules": [
+        {
+          "rule": "5 distinct titles",
+          "ok": true
+        },
+        {
+          "rule": "titles under 70 chars",
+          "ok": true,
+          "detail": "57,63,61,68,65"
+        },
+        {
+          "rule": "YouTube title: 10-70 chars",
+          "ok": true,
+          "detail": "61"
+        },
+        {
+          "rule": "TikTok caption: 20-300 chars",
+          "ok": true,
+          "detail": "98"
+        },
+        {
+          "rule": "TikTok caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Instagram caption: 40-600 chars",
+          "ok": true,
+          "detail": "253"
+        },
+        {
+          "rule": "Instagram caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "X post: 20-250 chars",
+          "ok": true,
+          "detail": "182"
+        },
+        {
+          "rule": "X post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "LinkedIn post: 600-1200 chars",
+          "ok": true,
+          "detail": "997"
+        },
+        {
+          "rule": "LinkedIn post: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "Facebook title: 10-100 chars",
+          "ok": true,
+          "detail": "66"
+        },
+        {
+          "rule": "8-15 tags without #",
+          "ok": true,
+          "detail": "12"
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#CustomerSuccess #Churn #SaaSOnboarding #Tallyform"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "all copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "all copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "Titles lead with specific figures from the recording, such as 18 percent to 9 percent and sign-ups dropping about 15 percent."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Pieces vary by platform, with a short TikTok caption, a one-line X post, a first-person LinkedIn post and a searchable YouTube title, though the YouTube description repeats the Facebook framing."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Most figures match the source, but the title implying the day 3 call drove churn conflicts with the speaker saying the changes cannot be separated, and the LinkedIn lesson is an added generalization."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "Measured, practical tone with the speaker's own phrasing like taking the numbers as what happened to us, though a few titles get punchier than her style."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Four hashtags tied to customer success, churn and SaaS onboarding plus the brand, with no generic algorithm bait."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Largely free of hype and stock phrases, with only mild punchy framing like The biggest clue and a generic closing lesson line."
+        }
+      ],
+      "judgeMean": 3.8333333333333335
+    }
+  ]
+}

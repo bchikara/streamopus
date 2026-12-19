@@ -1,8 +1,10 @@
 import Session, { ISession } from '../models/Session';
 import Participant, { IParticipant } from '../models/Participant';
 import { logger } from '../utils/logger';
-
-const SESSION_EMPTY_GRACE_MS = 10 * 60 * 1000;
+import { persistInteract } from './interactStore';
+import { persistBoard } from './whiteboardStore';
+import { endAnnotations } from './annotationStore';
+import { forgetMirror } from './stageMirrorStore';
 
 export class SessionStateService {
   async updateSessionStatus(
@@ -19,6 +21,26 @@ export class SessionStateService {
     if (!session) throw new Error('Session not found');
 
     logger.debug(`[SessionState] Session ${sessionId} status → ${status}`);
+    // Polls and questions are kept for the export after the show.
+    if (status === 'ended') void persistInteract(sessionId);
+    // The whiteboard's pages go to the Library with the session.
+    if (status === 'ended') void persistBoard(sessionId);
+    // Drawn marks and the Keep setting end with the session, so they never reappear in the next show.
+    if (status === 'ended') endAnnotations(sessionId);
+    // The room's last mirrored stage (services/stageMirrorStore.ts) is not kept past the session.
+    if (status === 'ended') void forgetMirror(sessionId).catch((e: Error) => logger.debug('Stage mirror not forgotten', { sessionId, error: e.message }));
+    // YouTube broadcasts Cue opened by signing in end with the session (loaded late: the social layer imports sessions).
+    // Phone cameras end with the session (services/phoneCamera.ts; loaded late, it reads sessions).
+    if (status === 'ended') {
+      void import('./phoneCamera')
+        .then((m) => m.revokeCameras({ sessionId }, 'ended'))
+        .catch((e: Error) => logger.warn('Phone cameras not turned off with the session', { sessionId, error: e.message }));
+    }
+    if (status === 'ended') {
+      void import('./social/liveConnect')
+        .then((m) => m.endBroadcastsOf(sessionId))
+        .catch((e: Error) => logger.warn('Signed-in broadcasts not ended with the session', { sessionId, error: e.message }));
+    }
     return session;
   }
 
@@ -64,7 +86,6 @@ export class SessionStateService {
         isScreenSharing: data.isScreenSharing ?? false,
         isHandRaised: false,
         connectionQuality: 'good',
-        permissions: { canShareScreen: true, canChat: true, canUnmuteSelf: true, canEnableVideo: true },
       });
       logger.debug(`[SessionState] New participant ${data.name}`);
     }
@@ -169,18 +190,6 @@ export class SessionStateService {
 
   async getActiveParticipants(sessionId: string): Promise<IParticipant[]> {
     return Participant.find({ sessionId, status: { $in: ['connected', 'waiting_room'] } });
-  }
-
-  async cleanupIfEmpty(sessionId: string): Promise<void> {
-    const activeParticipants = await this.getActiveParticipants(sessionId);
-    if (activeParticipants.length === 0) {
-      setTimeout(async () => {
-        const stillActive = await this.getActiveParticipants(sessionId);
-        if (stillActive.length === 0) {
-          await this.updateSessionStatus(sessionId, 'ended');
-        }
-      }, SESSION_EMPTY_GRACE_MS);
-    }
   }
 
   async updateMediaState(

@@ -1,5 +1,9 @@
 flask==3.0.0
 flask-cors==4.0.0
-faster-whisper
+faster-whisper==1.2.0
 ffmpeg-python==0.2.0
 requests==2.31.0
+sentry-sdk==2.19.2
+python-socketio[client]==5.11.0
+# Rollback engine only (TRANSCRIBE_ENGINE=whisper); pulls in PyTorch. Not needed for the default faster-whisper engine.
+# openai-whisper==20250625

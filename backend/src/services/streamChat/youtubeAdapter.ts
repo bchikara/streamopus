@@ -1,0 +1,196 @@
+import { YT_API } from '../social/youtubeApi';
+import { pacificDay, type QuotaStore } from '../social/quota';
+import type { Http } from '../social/types';
+import { BACKLOG_ITEMS } from '../youtubeChat/policy';
+import type { PageMsg, ReaderEvent, YtChatConsumer } from '../youtubeChat/types';
+import { youtubeHighlight } from './highlights';
+import { NO_MOD, type AdapterContext, type AdapterStatus, type ChatAdapter, type IncomingChat, type ModAbility, type ModAction, type ModResult, type StreamChatMessage } from './types';
+
+/**
+ * YouTube live chat. YouTube has no push for live chat in the Data API, so
+ * the chat is polled (liveChatMessages.list, 5 units a read) by the shared
+ * reader (services/youtubeChat): one reader per broadcast serves this panel
+ * and the YouTube alert source together, so the chat is read once, not
+ * twice. For this panel the reader:
+ * - waits YouTube's own pollingIntervalMillis, never shorter than 3 s;
+ * - checks the day's budget before each read; when what is left would eat
+ *   into the units kept for uploads (two uploads' worth), the panel pauses
+ *   with a reason instead of spending them;
+ * - on quotaExceeded marks the day spent and pauses.
+ * Reading works with the youtube.readonly scope Cue already asks for;
+ * replying (liveChatMessages.insert) and moderating (liveChatMessages.delete,
+ * liveChatBans.insert: a timeout or a ban of the author's channel) need
+ * youtube.force-ssl, which the 'live' and 'moderate' connect purposes ask
+ * for; without it those stay off with the reason and an "Allow" link. Those
+ * calls are made here and counted on the same day ledger.
+ * Paid and member events (Super Chat...) arrive as their own message types
+ * and become highlights (highlights.ts).
+ * OWNER-CONFIRM: units per developers.google.com/youtube/v3/determine_quota_cost
+ * (liveChatMessages delete 50, liveChatBans insert 200) on 2026-12-01.
+ */
+
+export const YT_CHAT_UNITS = { list: 5, broadcasts: 1, insert: 50, delete: 50, ban: 200 } as const;
+/** YouTube's own default for a timeout. */
+export const YT_TIMEOUT_S = 300;
+
+export interface YoutubeChatDeps {
+  http: Http;
+  token: () => Promise<string>;
+  quota: QuotaStore;
+  /** Units per day (YOUTUBE_DAILY_QUOTA). */
+  limit: number;
+  /** Units kept for uploads: polling stops before using them. */
+  reserve: number;
+  /** The shared reader (services/youtubeChat/wiring.ts subscribeYoutubeChat). */
+  subscribe: (c: YtChatConsumer) => () => void;
+  sessionId: string;
+  /** The connected YouTube channel (SocialAccount id) whose broadcast is read. */
+  accountId: string;
+  canReply?: boolean;
+  /** youtube.force-ssl granted: delete, timeout and ban are possible. */
+  canModerate?: boolean;
+  now?: () => number;
+}
+
+const REPLY_OFF = 'Replying on YouTube needs chat permission; reconnect YouTube with it in Settings.';
+const MOD_OFF = 'Moderating YouTube chat needs permission to manage your live chat.';
+
+interface YtItem { id?: unknown; snippet?: { displayMessage?: unknown; publishedAt?: unknown; type?: unknown; [detail: string]: unknown }; authorDetails?: { channelId?: unknown; displayName?: unknown; isChatModerator?: unknown; isChatOwner?: unknown; isChatSponsor?: unknown } }
+
+/** One YouTube chat item as a message: text messages, and paid or member events as highlights; null for anything else (deleted, bans, polls). */
+export function readYoutubeItem(item: YtItem): IncomingChat | null {
+  const s = item.snippet;
+  if (!s) return null;
+  const isText = s.type === undefined || s.type === 'textMessageEvent';
+  const hl = isText ? null : youtubeHighlight(item);
+  if (!isText && !hl) return null;
+  const text = hl ? hl.words || (typeof s.displayMessage === 'string' ? s.displayMessage : '') || hl.highlight.label : s.displayMessage;
+  if (typeof text !== 'string') return null;
+  const a = item.authorDetails ?? {};
+  const badges = [a.isChatOwner === true ? 'Owner' : '', a.isChatModerator === true ? 'Mod' : '', a.isChatSponsor === true ? 'Member' : ''].filter(Boolean);
+  const at = typeof s.publishedAt === 'string' ? Date.parse(s.publishedAt) : NaN;
+  return {
+    platform: 'youtube', externalId: typeof item.id === 'string' ? item.id : undefined,
+    author: typeof a.displayName === 'string' ? a.displayName : '', text, at: Number.isFinite(at) ? at : undefined, badges,
+    ...(typeof a.channelId === 'string' ? { authorId: a.channelId } : {}), ...(hl ? { highlight: hl.highlight } : {}),
+  };
+}
+
+export class YoutubeChatAdapter implements ChatAdapter {
+  readonly platform = 'youtube' as const;
+  private status: AdapterStatus;
+  private ctx: AdapterContext | null = null;
+  private off: (() => void) | null = null;
+  private chatId = '';
+  /** A page already arrived: a later replay for a late joiner (another instance taking over the reader) is not for this panel. */
+  private caughtUp = false;
+
+  constructor(private deps: YoutubeChatDeps) {
+    this.status = this.make('connecting', '');
+  }
+
+  private make(state: AdapterStatus['state'], reason: string): AdapterStatus {
+    const canReply = state === 'connected' && this.deps.canReply === true;
+    return { platform: 'youtube', state, reason, canReply, replyReason: canReply ? '' : this.deps.canReply ? reason || 'Not connected.' : REPLY_OFF, mod: this.mod(state, reason) };
+  }
+
+  private mod(state: AdapterStatus['state'], reason: string): ModAbility {
+    if (!this.deps.canModerate) return { ...NO_MOD(MOD_OFF), allow: { platform: 'youtube' } };
+    if (state !== 'connected' || !this.chatId) return NO_MOD(reason || 'Not connected.');
+    return { delete: true, timeout: true, ban: true, reason: '' };
+  }
+
+  private set(state: AdapterStatus['state'], reason: string): void {
+    this.status = this.make(state, reason);
+    this.ctx?.status(this.status);
+  }
+
+  current(): AdapterStatus { return this.status; }
+
+  start(ctx: AdapterContext): void {
+    this.ctx = ctx;
+    this.off?.();
+    this.caughtUp = false;
+    this.set('connecting', '');
+    this.off = this.deps.subscribe({
+      kind: 'chat', sessionId: this.deps.sessionId, accountId: this.deps.accountId, since: this.now(),
+      onPage: (p) => this.page(p), onEvent: (ev) => this.event(ev),
+    });
+  }
+
+  stop(): void {
+    this.off?.();
+    this.off = null;
+  }
+
+  private now(): number { return this.deps.now?.() ?? Date.now(); }
+
+  /** Spends `units` if the day still has them above the reserve. */
+  private async afford(units: number): Promise<boolean> {
+    const day = pacificDay(this.now());
+    const used = await this.deps.quota.used(day);
+    if (used + units > this.deps.limit - this.deps.reserve) return false;
+    await this.deps.quota.add(day, units);
+    return true;
+  }
+
+  /** One page from the shared reader. The first page (and a late joiner's replay) is the backlog: only the newest few are shown. */
+  private page(p: PageMsg): void {
+    if (!this.off || (p.backlog && this.caughtUp)) return;
+    this.caughtUp = true;
+    this.chatId = p.chatId;
+    if (this.status.state !== 'connected') this.set('connected', '');
+    for (const item of p.first || p.backlog ? p.items.slice(-BACKLOG_ITEMS) : p.items) {
+      const m = readYoutubeItem(item as YtItem);
+      if (m) this.ctx?.push(m);
+    }
+  }
+
+  /** The shared reader's news in the panel's words; paused, ended or refused stops this panel's reads. */
+  private event(ev: ReaderEvent): void {
+    if (!this.off) return;
+    if (ev.chatId) this.chatId = ev.chatId;
+    switch (ev.state) {
+      case 'listening': if (this.status.state !== 'connected') this.set('connected', ''); return;
+      case 'waiting': this.set('connecting', 'Waiting for the YouTube broadcast to start.'); return;
+      case 'retrying': this.set('connecting', 'YouTube did not answer. Trying again.'); return;
+      case 'over-budget': this.set('paused', 'Paused to save YouTube quota for uploads. Chat resumes after midnight Pacific time.'); break;
+      case 'quota': this.set('paused', 'YouTube quota is used up for today. Chat resumes after midnight Pacific time.'); break;
+      case 'ended': this.set('not-connected', ev.note || 'The YouTube broadcast has ended.'); break;
+      default: this.set('failed', 'YouTube refused access. Reconnect YouTube in Settings.');
+    }
+    this.stop();
+  }
+
+  async send(text: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    if (!this.status.canReply) return { ok: false, message: this.status.replyReason };
+    if (!(await this.afford(YT_CHAT_UNITS.insert))) return { ok: false, message: 'Not enough YouTube quota left today to reply.' };
+    const res = await this.deps.http(`${YT_API}/liveChat/messages?part=snippet`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await this.deps.token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snippet: { liveChatId: this.chatId, type: 'textMessageEvent', textMessageDetails: { messageText: text } } }),
+    });
+    return res.ok ? { ok: true } : { ok: false, message: 'YouTube did not take the reply.' };
+  }
+
+  /** Delete on YouTube, or time out (YT_TIMEOUT_S unless given) / ban the author's channel from this chat. */
+  async moderate(m: StreamChatMessage, action: ModAction, seconds = YT_TIMEOUT_S): Promise<ModResult> {
+    const can = this.status.mod;
+    if (!can[action]) return { ok: false, message: can.reason || 'Not available on YouTube.' };
+    if (action === 'delete' && !m.externalId) return { ok: false, message: 'YouTube did not give this message an id to delete.' };
+    if (action !== 'delete' && !m.authorId) return { ok: false, message: 'YouTube did not say who sent this message.' };
+    if (!(await this.afford(action === 'delete' ? YT_CHAT_UNITS.delete : YT_CHAT_UNITS.ban))) return { ok: false, message: 'Not enough YouTube quota left today. Do it in YouTube Studio.' };
+    const auth = { Authorization: `Bearer ${await this.deps.token()}` };
+    const res = action === 'delete'
+      ? await this.deps.http(`${YT_API}/liveChat/messages?id=${encodeURIComponent(String(m.externalId))}`, { method: 'DELETE', headers: auth })
+      : await this.deps.http(`${YT_API}/liveChat/bans?part=snippet`, {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snippet: { liveChatId: this.chatId, type: action === 'ban' ? 'permanent' : 'temporary', ...(action === 'timeout' ? { banDurationSeconds: seconds } : {}), bannedUserDetails: { channelId: m.authorId } } }),
+      });
+    if (res.ok) return { ok: true };
+    if (res.status === 403) return { ok: false, message: 'YouTube refused: only the channel owner or its moderators can do that.' };
+    if (res.status === 404) return { ok: false, message: 'YouTube no longer has that message.' };
+    return { ok: false, message: 'YouTube did not take it. Try again.' };
+  }
+}

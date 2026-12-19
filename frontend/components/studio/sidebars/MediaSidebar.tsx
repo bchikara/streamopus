@@ -5,21 +5,41 @@ import { logger } from '@/lib/logger';
 import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { PRESET_AUDIO_TRACKS } from '@/lib/presetAudio';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { useSocket } from '@/contexts/SocketContext';
+import { useToast } from '@/contexts/ToastContext';
+import { Sheet } from '@/components/cue/Sheet';
 import { AudioTrack } from './TrackTile';
 import { MediaTrackList } from './MediaTrackList';
 import { MediaAudioPlayer } from './MediaAudioPlayer';
+import { ClipPanel } from '@/components/studio/playback/ClipPanel';
+import { sendClip, useClip } from '@/components/studio/playback/clipApi';
+import { useAuth } from '@/contexts/auth/AuthContext';
+import { useBoardPrefs } from '@/lib/audio/boardPrefsStore';
+import { padPrefs, setPad, type PadPrefs } from '@/lib/audio/boardPrefs';
+import { keyLabel } from '@/lib/audio/padKeys';
+import { useBoardAudio } from './useBoardAudio';
+import { usePadHotkeys } from './usePadHotkeys';
+import { BoardKeys, PadSettings } from './PadSettings';
 
 interface MediaSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   isHost: boolean;
+  /** Keys scenes use as hotkeys: they win over pad keys without a modifier. */
+  sceneKeys?: string[];
 }
 
-export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarProps) {
-  const { startMediaAudioStream, stopMediaAudioStream } = useResilientStudio();
+const NO_KEYS: string[] = [];
+
+export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_KEYS }: MediaSidebarProps) {
+  const { startMediaAudioStream, stopMediaAudioStream, getRoom } = useStudioActions();
+  const { sessionId } = useStudioState();
+  const { user } = useAuth();
+  const [board, updateBoard] = useBoardPrefs(String(user?.id ?? ''));
+  const { media } = useClip(sessionId);
   const { socket } = useSocket();
+  const { showToast } = useToast();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [userTracks, setUserTracks] = useState<AudioTrack[]>([]);
   const [selectedTrack, setSelectedTrack] = useState<AudioTrack | null>(null);
@@ -35,6 +55,15 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Soundboard settings per sound (music bed or effect, duck, loop, key) and the board's sound path (useBoardAudio.ts).
+  const padOf = (t: AudioTrack): PadPrefs => padPrefs(board, t.id, t.category);
+  const selectedPad = selectedTrack ? padOf(selectedTrack) : null;
+  const isBed = selectedPad?.kind === 'bed';
+  const boardAudio = useBoardAudio({ audioRef, getRoom, live: playMode === 'live', duck: Boolean(selectedPad?.duck), volume });
+  const savePad = (t: AudioTrack, next: PadPrefs) => {
+    updateBoard((b) => setPad(b, t.id, next));
+    if (selectedTrack?.id === t.id) setIsLooping(next.loop);
+  };
 
   const presetColors = [
     '#8B5CF6', '#EC4899', '#06B6D4', '#10B981',
@@ -49,6 +78,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
     filename: preset.filename,
     color: preset.color,
     isPreset: true,
+    category: preset.category,
   }));
 
   // Combine preset and user tracks
@@ -76,7 +106,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         const blob = await response.blob();
         url = URL.createObjectURL(blob);
       } catch (error) {
-        logger.error(`❌ [Media] Failed to load preset audio: ${track.name}`, error);
+        logger.error(`[Media] Failed to load preset audio: ${track.name}`, error);
         throw new Error(`Audio file not found: ${track.filename}. Please add the file to /public/audio/`);
       }
     } else if (track.blob) {
@@ -136,8 +166,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
 
   // Handle track selection - lazy load on demand
   const handleTrackSelect = async (track: AudioTrack) => {
-    if (playMode === 'live') {
-      alert('⚠️ Please click "Stop Live" before changing tracks.\n\nThis prevents streaming issues and ensures smooth playback.');
+    if (playMode === 'live' && !boardAudio.ownsVolume) {
+      showToast('warning', 'Stop the sound for everyone before picking another.');
       return;
     }
 
@@ -145,6 +175,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       const wasPlaying = isPlaying;
 
       setSelectedTrack(track);
+      setIsLooping(padOf(track).loop);
+      boardAudio.start(padOf(track).kind === 'bed');
       setIsPlaying(false);
       setCurrentTime(0);
       setDuration(0);
@@ -168,7 +200,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
                 await audioRef.current.play();
                 setIsPlaying(true);
               } catch (error) {
-                logger.error('❌ [Media] Auto-play failed:', error);
+                logger.error('[Media] Auto-play failed:', error);
               }
             }
           }
@@ -188,15 +220,15 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
                 await audioRef.current.play();
                 setIsPlaying(true);
               } catch (error) {
-                logger.error('❌ [Media] Auto-play failed (fallback):', error);
+                logger.error('[Media] Auto-play failed (fallback):', error);
               }
             }
           }
         }, 500);
       }
     } catch (error) {
-      logger.error('❌ [Media] Failed to load track:', error);
-      alert(`Failed to load audio: ${track.name}. Make sure the file exists in /public/audio/`);
+      logger.error('[Media] Failed to load track:', error);
+      showToast('error', `Couldn’t load “${track.name}”. The file may be missing or unsupported.`);
     }
   };
 
@@ -205,6 +237,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
     if (!audioRef.current || !selectedTrack) return;
 
     if (isPlaying) {
+      if (isBed) await boardAudio.fadeOut();
       audioRef.current.pause();
       setIsPlaying(false);
 
@@ -217,6 +250,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       }
     } else {
       try {
+        boardAudio.wake();
+        boardAudio.start(isBed);
         await audioRef.current.play();
         setIsPlaying(true);
 
@@ -230,8 +265,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
           });
         }
       } catch (error) {
-        logger.error('❌ [Media] Failed to play audio:', error);
-        alert('Failed to play audio. Please try again or check browser permissions.');
+        logger.error('[Media] Failed to play audio:', error);
+        showToast('error', 'Couldn’t play that track. Check your browser’s audio permissions and try again.');
       }
     }
   };
@@ -245,8 +280,8 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
 
     if (mode === 'live') {
       if (audioRef.current.paused) {
-        logger.error('❌ [Media] Audio is not playing! User must start playback first.');
-        alert('⚠️ Please play the audio first, then click "Go Live".\n\n(Browser security prevents auto-playing audio)');
+        logger.warn('[Media] Go Live blocked: audio is paused (browsers block autoplay)');
+        showToast('warning', 'Press play first, then Play to everyone. Browsers block sound from starting on its own.');
         setPlayMode(previousMode);
         return;
       }
@@ -256,7 +291,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       try {
         await startMediaAudioStream(audioRef.current);
       } catch (error) {
-        logger.error('❌ [Media] Failed to start media stream:', error);
+        logger.error('[Media] Failed to start media stream:', error);
         setPlayMode(previousMode);
         return;
       }
@@ -278,11 +313,19 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
       }
     } else if (mode === 'preview') {
       if (previousMode === 'live') {
+        // A music bed fades out for everyone before the room track goes.
+        if (isBed && !audioRef.current.paused) await boardAudio.fadeOut();
         stopMediaAudioStream();
 
         if (socket && isHost) {
           socket.emit('media:stop');
         }
+        // "Stop for everyone" means the sound stops, here too (owner, 2026-11-12):
+        // it used to keep playing for the host, which read as the stop not working.
+        audioRef.current.pause();
+        audioRef.current.currentTime = 0;
+        setIsPlaying(false);
+        setCurrentTime(0);
       }
 
       audioRef.current.muted = false;
@@ -346,9 +389,35 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
   // Update volume
   useEffect(() => {
     if (audioRef.current) {
-      audioRef.current.volume = volume;
+      // Once the board's sound path runs, the level is set there and the player stays at full.
+      audioRef.current.volume = boardAudio.ownsVolume ? 1 : volume;
     }
-  }, [volume]);
+  }, [volume, boardAudio.ownsVolume]);
+
+  useEffect(() => { if (audioRef.current) audioRef.current.loop = isLooping; }, [isLooping]);
+
+  // A pad's key: the selected sound plays or stops; another sound is picked and played.
+  const playPad = async (id: string) => {
+    const track = allTracks.find((t) => t.id === id);
+    const el = audioRef.current;
+    if (!track || !el) return;
+    boardAudio.wake();
+    if (selectedTrack?.id === track.id) { await togglePlayPause(); return; }
+    await handleTrackSelect(track);
+    if (playMode === 'live' && !boardAudio.ownsVolume) return;
+    boardAudio.start(padOf(track).kind === 'bed');
+    await el.play().catch((err: unknown) => logger.warn('[Media] Pad key could not start the sound', { error: String(err) }));
+  };
+
+  // Stop all: the board (fading a bed, and off the room) and a clip playing into the show.
+  const stopAll = async () => {
+    const el = audioRef.current;
+    if (playMode === 'live') await togglePlayMode('preview');
+    else if (el && !el.paused) { if (isBed) await boardAudio.fadeOut(); el.pause(); el.currentTime = 0; }
+    if (sessionId && media?.playing) void sendClip(sessionId, { op: 'pause' });
+  };
+
+  usePadHotkeys({ enabled: isHost, prefs: board, sceneKeys, onPad: (id) => void playPad(id), onStopAll: () => void stopAll() });
 
   // Handle seek
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -440,33 +509,30 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
         className="hidden"
       />
 
-      {!isOpen && null}
-      {isOpen && (
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fade-in"
-            onClick={onClose}
-          />
-
-          {/* Sidebar Panel */}
-          <div className="fixed right-0 top-0 h-screen w-[420px] bg-[#1a1d2e]/95 backdrop-blur-xl border-l border-white/10 overflow-y-auto z-50 shadow-2xl animate-slide-in-right flex flex-col">
-            {/* Header */}
-            <div className="p-4 border-b border-white/10 bg-[#1a1d2e]/95 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-white font-semibold text-lg">Media</h3>
-                <button
-                  onClick={onClose}
-                  className="text-gray-400 hover:text-white transition-colors p-2 hover:bg-white/10 rounded-lg"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <p className="text-gray-400 text-sm">
-                Play audio and video files. Files played while recording are saved as a separated tracks.
-              </p>
+      {/* Asset library: a reference surface you pull from while running the room,
+          so non-modal. The <audio> element above stays mounted outside this
+          block on purpose — it is the playback engine, and unmounting it on
+          close would cut whatever is currently going out to the stream. */}
+      <Sheet
+        open={isOpen}
+        onClose={onClose}
+        side="right"
+        docked
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+        header={
+          <div className="flex-shrink-0 border-b-[1.5px] border-black px-4 py-3.5">
+            <div className="flex items-center justify-between">
+              <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Sounds</h2>
+              <button type="button" onClick={onClose} aria-label="Close sounds" className="grid h-8 w-8 max-sm:h-11 max-sm:w-11 place-items-center rounded-full text-black hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
+                <X className="h-4 w-4" />
+              </button>
             </div>
+            <p className="mt-0.5 text-[13px] text-[#4A4E55]">Play a sound into the show. While recording it is saved as its own track.</p>
+          </div>
+        }
+      >
 
+            <ClipPanel />
             <MediaTrackList
               viewMode={viewMode}
               setViewMode={setViewMode}
@@ -484,6 +550,14 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
               fileInputRef={fileInputRef}
               onFileChange={handleFileUpload}
               formatTime={formatTime}
+              padInfo={(t) => { const p = padOf(t); return { key: p.key ? keyLabel(p.key, board.modifier) : null, bed: p.kind === 'bed' }; }}
+              switchWhileLive={boardAudio.ownsVolume}
+              footer={isHost ? (
+                <div className="space-y-4 pt-2">
+                  {selectedTrack && selectedPad && <PadSettings name={selectedTrack.name} pad={selectedPad} board={board} sceneKeys={sceneKeys} onChange={(next) => savePad(selectedTrack, next)} />}
+                  <BoardKeys board={board} sceneKeys={sceneKeys} onChange={(next) => updateBoard(() => next)} />
+                </div>
+              ) : null}
             />
 
             {selectedTrack && (
@@ -491,7 +565,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
                 selectedTrack={selectedTrack}
                 isPlaying={isPlaying}
                 isLooping={isLooping}
-                setIsLooping={setIsLooping}
+                setIsLooping={(loop) => selectedTrack && selectedPad ? savePad(selectedTrack, { ...selectedPad, loop }) : setIsLooping(loop)}
                 playMode={playMode}
                 currentTime={currentTime}
                 duration={duration}
@@ -504,9 +578,7 @@ export default function MediaSidebar({ isOpen, onClose, isHost }: MediaSidebarPr
                 formatTime={formatTime}
               />
             )}
-          </div>
-        </>
-      )}
+      </Sheet>
     </>
   );
 }

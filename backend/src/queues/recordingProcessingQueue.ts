@@ -1,19 +1,20 @@
 import Queue from 'bull';
 import { RecordingProcessorService } from '../services/recordingProcessorService';
 import { Recording } from '../models/Project';
-import { getIO } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { RecordingProcessingJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { RecordingProcessingJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 60_000;
 
 export const recordingProcessingQueue = new Queue<RecordingProcessingJob>('recording-processing', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
   defaultJobOptions: {
     attempts: MAX_ATTEMPTS,
     backoff: { type: 'exponential', delay: RETRY_DELAY_MS },
@@ -21,10 +22,10 @@ export const recordingProcessingQueue = new Queue<RecordingProcessingJob>('recor
     removeOnFail: false,
   },
 });
+const watch = monitorQueue(recordingProcessingQueue);
 
-recordingProcessingQueue.process(async (job) => {
+workOn(recordingProcessingQueue).process(watch(async (job) => {
   const { recordingId, projectId } = job.data;
-  const io = getIO();
 
   logger.info('Recording processing started', {
     jobId: job.id, recordingId, projectId, attempt: job.attemptsMade + 1,
@@ -34,7 +35,7 @@ recordingProcessingQueue.process(async (job) => {
     const recording = await Recording.findById(recordingId);
     if (!recording) throw new Error(`Recording not found: ${recordingId}`);
 
-    io.emit('recording-processing-progress', {
+    emitToRecordingOwner('recording-processing-progress', {
       recordingId, projectId, stage: 'starting', progress: 0,
       status: 'Starting recording processing...',
     });
@@ -52,7 +53,7 @@ recordingProcessingQueue.process(async (job) => {
       projectId,
       (stage, progress) => {
         const label = STAGE_MESSAGES[stage] || 'Processing';
-        io.emit('recording-processing-progress', {
+        emitToRecordingOwner('recording-processing-progress', {
           recordingId, projectId, stage, progress,
           status: `${label}: ${progress}%`,
         });
@@ -60,7 +61,7 @@ recordingProcessingQueue.process(async (job) => {
       }
     );
 
-    io.emit('recording-processing-complete', {
+    emitToRecordingOwner('recording-processing-complete', {
       recordingId, projectId, status: 'ready',
       tracks: result.trackIds.length, duration: result.duration,
       processingJobId: result.processingJobId,
@@ -83,7 +84,7 @@ recordingProcessingQueue.process(async (job) => {
       attempt: job.attemptsMade + 1,
     });
 
-    io.emit('recording-processing-error', {
+    emitToRecordingOwner('recording-processing-error', {
       recordingId, projectId,
       error: error instanceof Error ? error.message : 'Unknown error',
       attempt: job.attemptsMade + 1, maxAttempts: MAX_ATTEMPTS,
@@ -91,7 +92,7 @@ recordingProcessingQueue.process(async (job) => {
 
     throw error;
   }
-});
+}));
 
 recordingProcessingQueue.on('completed', (job, result) => {
   logger.debug('Recording processing job completed', { jobId: job.id, recordingId: job.data.recordingId, result });
@@ -118,8 +119,7 @@ export async function addRecordingProcessingJob(recordingId: string, projectId: 
 
   logger.info('Recording processing queued', { recordingId, projectId, queuePosition });
 
-  const io = getIO();
-  io.emit('queue-position-update', {
+  emitToRecordingOwner('queue-position-update', {
     recordingId,
     position: queuePosition,
     queueType: 'recording-processing',

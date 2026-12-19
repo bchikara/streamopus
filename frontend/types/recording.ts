@@ -75,7 +75,9 @@ export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
 
 // ─── Recording session types ──────────────────────────────────────────────────
 
-export type StreamType = 'camera' | 'screen' | 'audio';
+/** 'wav' is the mic recorded again as lossless WAV when that quality is chosen (lib/recording/PcmRecorder.ts). */
+/** `phone`: a phone used as someone's extra camera in the studio (app/c/[token], backend services/phoneCamera.ts). */
+export type StreamType = 'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music';
 
 export type RecordingStatus =
   | 'recording'
@@ -118,6 +120,8 @@ export interface Recording {
 
 export interface RecordingQualitySettings {
   videoQuality: string;
+  /** Frames a second the camera opens and records at (60 only where the camera and plan allow it). Missing means 30. */
+  frameRate?: 30 | 60;
   streamingQuality: string;
   audioQuality: string;
   noiseReduction: boolean;
@@ -141,6 +145,13 @@ export interface UploadStats {
   uploading: number;
   completed: number;
   failed: number;
+  /**
+   * Tracks that uploaded successfully but hold an INCOMPLETE recording, because
+   * the media stream died mid-take. Not the same as `failed` (nothing landed) —
+   * these need their own message, since "saved" would be a lie.
+   * See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  truncated?: number;
   uploadSpeed: number;
   uploadedSize: number;
   totalSize: number;

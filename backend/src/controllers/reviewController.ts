@@ -1,0 +1,172 @@
+import { Request, Response } from 'express';
+import User from '../models/User';
+import { MAX_COMMENT_CHARS } from '../models/Comment';
+import { getPresignedDownloadUrl } from '../services/r2Service';
+import { abilities, can, type Actor } from '../services/review/access';
+import { allowed, createComment, deleteComment, editBody, findInStream, loadComments, parseNewComment, setResolved, viewComments } from '../services/review/comments';
+import { notifyComment } from '../services/review/commentNotify';
+import { peopleFor } from '../services/review/people';
+import { recordOpen, shareByToken, targetOfShare, type ShareLean } from '../services/review/shares';
+import { takeMediaKeys, type Target } from '../services/review/targets';
+import { cleanReviewerName, reviewerIdOf } from '../utils/reviewToken';
+import { logger } from '../utils/logger';
+import { linkApproval } from '../services/approvals/viaLink';
+import { recordActivity } from '../services/activity';
+
+/**
+ * The public review page's API (/review/<token>): no account needed. The
+ * token is the permission (services/review/shares.ts); access.ts decides what
+ * the holder may do. A signed-in visitor acts as themselves (the owner keeps
+ * every right; anyone else is a link member); a visitor without an account
+ * types a name and is known by their browser key (X-Reviewer-Key). Every
+ * route is rate limited per connection and link (middleware/rateLimit.ts).
+ */
+
+const MEDIA_LINK_SEC = 3600;
+
+export interface Opened { share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null }
+
+export async function openedReview(req: Request, res: Response): Promise<Opened | null> {
+  const found = await shareByToken(req.params.token);
+  if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return null; }
+  const target = await targetOfShare(found.share);
+  if (!target) { res.status(410).json({ success: false, message: 'What was shared here is no longer available', state: 'closed' }); return null; }
+  const userId = req.user?.userId ? String(req.user.userId) : null;
+  const link = { access: found.share.access, expiresAt: found.share.expiresAt, revokedAt: found.share.revokedAt };
+  let actor: Actor;
+  let userName: string | null = null;
+  if (userId) {
+    const user = await User.findById(userId).select('name').lean<{ name?: string }>();
+    userName = user?.name ?? null;
+    actor = userId === target.ownerId ? { kind: 'owner', userId } : { kind: 'member', userId, link };
+  } else {
+    actor = { kind: 'reviewer', reviewerId: reviewerIdOf(req.get('x-reviewer-key'), String(found.share._id)) ?? '', link };
+  }
+  return { share: found.share, target, actor, userName };
+}
+
+async function payload(o: Opened): Promise<Record<string, unknown>> {
+  const people = await peopleFor(o.target);
+  const placeIn = o.share.kind === 'export' && o.target.doc ? o.target : undefined;
+  const comments = viewComments(await loadComments(o.target), o.target, o.actor, people, placeIn);
+  return {
+    success: true, comments, people: people.map(({ id, name }) => ({ id, name })), can: abilities(o.actor, Date.now()),
+    me: o.actor.kind === 'reviewer' ? null : { name: o.userName, owner: o.actor.kind === 'owner' },
+  };
+}
+
+/** GET /api/review/:token: what is shared, how it plays, its comments, and what the visitor may do. */
+export const getReview = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    await recordOpen(o.share, o.actor.kind === 'member' ? o.actor.userId : null);
+    const t = o.target;
+    const media = o.share.kind === 'export'
+      ? { video: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? undefined : 'video', audio: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? 'audio' : undefined }
+      : await takeMediaKeys(t.recordingId).then((k) => ({ video: k.video ? 'video' : undefined, audio: k.audio ? 'audio' : undefined }));
+    res.json({
+      ...(await payload(o)), kind: o.share.kind, title: t.title, duration: t.duration, access: o.share.access,
+      expiresAt: o.share.expiresAt ? new Date(o.share.expiresAt).toISOString() : null,
+      approval: await linkApproval(o.share, o.actor),
+      media: { ...(media.video ? { video: `/api/review/${req.params.token}/media/video` } : {}), ...(media.audio ? { audio: `/api/review/${req.params.token}/media/audio` } : {}) },
+    });
+  } catch (error) {
+    logger.error('Open review link failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not open this review' });
+  }
+};
+
+/** GET /api/review/:token/media/:part (video | audio): a short-lived link to the stored file. */
+export const getReviewMedia = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    const part = req.params.part;
+    let key: string | undefined;
+    if (o.share.kind === 'export') key = o.target.files?.[0]?.key;
+    else { const keys = await takeMediaKeys(o.target.recordingId); key = part === 'audio' ? keys.audio : keys.video; }
+    if (!key || (part !== 'video' && part !== 'audio')) { res.status(404).json({ success: false, message: 'Nothing to play' }); return; }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.redirect(302, await getPresignedDownloadUrl(key, MEDIA_LINK_SEC));
+  } catch (error) {
+    logger.error('Review media failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the video' });
+  }
+};
+
+/** The name a comment is signed with: the account's, or the one the reviewer typed. */
+export function reviewAuthor(o: Opened, body: unknown): { userId?: string; reviewerId?: string; shareId: string; name: string } | null {
+  const shareId = String(o.share._id);
+  if (o.actor.kind === 'reviewer') {
+    const name = cleanReviewerName((body as { name?: unknown } | undefined)?.name);
+    return name && o.actor.reviewerId ? { reviewerId: o.actor.reviewerId, shareId, name } : null;
+  }
+  return { userId: o.actor.userId, shareId, name: o.userName || 'Someone' };
+}
+
+/** POST /api/review/:token/comments { name (no account), body, at, end?, parentId? }: times are seconds of what is played. */
+export const postReviewComment = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    if (!can(o.actor, 'comment', Date.now())) { res.status(403).json({ success: false, message: 'This link is for watching only' }); return; }
+    const author = reviewAuthor(o, req.body);
+    if (!author) { res.status(400).json({ success: false, message: 'Add your name so the owner knows who wrote this' }); return; }
+    const viaExport = o.share.kind === 'export' && o.target.stream === 'edit';
+    const input = parseNewComment(req.body, o.target.duration);
+    if ('error' in input) { res.status(400).json({ success: false, message: input.error }); return; }
+    const made = await createComment(o.target, input, author, await peopleFor(o.target), viaExport);
+    if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
+    void notifyComment(o.target, made);
+    res.status(201).json({ ...(await payload(o)), id: String(made._id) });
+  } catch (error) {
+    logger.error('Review comment failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the comment' });
+  }
+};
+
+/** PATCH /api/review/:token/comments/:id { resolved?, body? }: resolve your own thread, or change your own words. */
+export const patchReviewComment = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    const c = await findInStream(o.target, req.params.id);
+    if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const b = (req.body ?? {}) as { resolved?: unknown; body?: unknown };
+    const mine = allowed(o.actor, 'delete', c);
+    if (typeof b.resolved === 'boolean') {
+      if (c.parentId || !allowed(o.actor, 'resolve', c)) { res.status(403).json({ success: false, message: 'Only the owner or whoever started the thread can resolve it' }); return; }
+      await setResolved(c._id, b.resolved, o.actor.kind === 'reviewer' ? c.author.name : o.userName || 'Someone');
+      void recordActivity({
+        actorId: o.actor.kind === 'reviewer' ? null : o.actor.userId, ...(o.actor.kind === 'reviewer' ? { actorName: `${c.author.name} (review link)` } : {}),
+        action: b.resolved ? 'comment.resolved' : 'comment.reopened', target: { kind: 'comment', id: c._id, name: o.target.title }, where: { projectId: o.target.projectId },
+      });
+    }
+    if (typeof b.body === 'string') {
+      const body = b.body.trim();
+      if (!mine || !body || body.length > MAX_COMMENT_CHARS) { res.status(403).json({ success: false, message: 'Only your own comment can be changed, and it cannot be empty' }); return; }
+      await editBody(c._id, body, await peopleFor(o.target));
+    }
+    res.json(await payload(o));
+  } catch (error) {
+    logger.error('Review comment change failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not change the comment' });
+  }
+};
+
+/** DELETE /api/review/:token/comments/:id: your own comment (the owner: any). */
+export const deleteReviewComment = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    const c = await findInStream(o.target, req.params.id);
+    if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    if (!allowed(o.actor, 'delete', c)) { res.status(403).json({ success: false, message: 'Only your own comment can be deleted' }); return; }
+    await deleteComment(c);
+    res.json(await payload(o));
+  } catch (error) {
+    logger.error('Review comment delete failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not delete the comment' });
+  }
+};

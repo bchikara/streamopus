@@ -48,6 +48,12 @@ export interface TranscriptCompleteEvent {
   transcript: TranscriptPayload;
 }
 
+export interface ProjectRenamedEvent {
+  projectId: string;
+  name: string;
+  source?: string;
+}
+
 export interface TranscriptErrorEvent {
   recordingId: string;
   error: string;

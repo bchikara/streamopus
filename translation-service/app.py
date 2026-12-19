@@ -1,39 +1,46 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from deep_translator import GoogleTranslator
+from deep_translator.constants import GOOGLE_LANGUAGES_TO_CODES
+from service_guard import protect
 import os
 import sys
 
+# Error reporting to Sentry, only when SENTRY_DSN is set (and the package is installed).
+try:
+    import sentry_sdk
+    if os.environ.get('SENTRY_DSN'):
+        sentry_sdk.init(dsn=os.environ['SENTRY_DSN'], environment=os.environ.get('NODE_ENV', 'development'), traces_sample_rate=0.0, send_default_pii=False)
+except ImportError:
+    pass
+
 app = Flask(__name__)
 CORS(app)
+# Translating needs the backend's shared secret (service_guard.py); health and the language list stay open.
+protect(app, ['/translate'])
 
 sys.stdout.reconfigure(line_buffering=True)
 
 MAX_CHUNK_SIZE = 4500
 
-SUPPORTED_LANGUAGES = {
-    'es': 'Spanish',
-    'fr': 'French',
-    'de': 'German',
-    'it': 'Italian',
-    'pt': 'Portuguese',
-    'ru': 'Russian',
-    'ja': 'Japanese',
-    'ko': 'Korean',
-    'zh-CN': 'Chinese (Simplified)',
-    'zh-TW': 'Chinese (Traditional)',
-    'ar': 'Arabic',
-    'hi': 'Hindi',
-    'nl': 'Dutch',
-    'pl': 'Polish',
-    'tr': 'Turkish',
-}
+# Every language the Google endpoint takes (deep_translator's own table), keyed by Cue's code
+# (backend utils/languages/catalog.ts): Google spells Hebrew 'iw', Javanese 'jw', Simplified Chinese 'zh-CN'.
+GOOGLE_TO_CUE = {'iw': 'he', 'jw': 'jv', 'zh-CN': 'zh'}
+CUE_TO_GOOGLE = {cue: google for google, cue in GOOGLE_TO_CUE.items()}
+SUPPORTED_LANGUAGES = {GOOGLE_TO_CUE.get(code, code): name.title() for name, code in GOOGLE_LANGUAGES_TO_CODES.items()}
 
+# Older spellings callers may still send.
 LANG_CODE_MAP = {
     'zh': 'zh-CN',
     'zh-cn': 'zh-CN',
     'zh-tw': 'zh-TW',
+    'he': 'iw',
+    'jv': 'jw',
 }
+
+
+def google_code(code):
+    return CUE_TO_GOOGLE.get(code, LANG_CODE_MAP.get(code, code))
 
 
 @app.route('/health', methods=['GET'])
@@ -56,8 +63,11 @@ def translate():
             return jsonify({'error': 'Missing required fields: text and targetLanguage'}), 400
 
         text = data['text']
-        target_lang = LANG_CODE_MAP.get(data['targetLanguage'], data['targetLanguage'])
-        source_lang = LANG_CODE_MAP.get(data.get('sourceLanguage', 'en'), data.get('sourceLanguage', 'en'))
+        target_lang = google_code(data['targetLanguage'])
+        source_lang = google_code(data.get('sourceLanguage') or 'auto')
+        known = set(GOOGLE_LANGUAGES_TO_CODES.values())
+        if target_lang not in known or (source_lang != 'auto' and source_lang not in known):
+            return jsonify({'error': 'Language not supported'}), 400
 
         if not text or not isinstance(text, str):
             return jsonify({'error': f'Invalid text parameter: {type(text).__name__}'}), 400
@@ -110,4 +120,4 @@ def get_languages():
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5003))
     print(f'Translation service starting on port {port}')
-    app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=port, debug=False)

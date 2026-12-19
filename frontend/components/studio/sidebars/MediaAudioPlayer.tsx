@@ -1,6 +1,6 @@
 'use client';
 
-import { Play, Pause, Volume2, Repeat } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, Repeat } from 'lucide-react';
 import { AudioTrack } from './TrackTile';
 
 interface MediaAudioPlayerProps {
@@ -36,95 +36,47 @@ export function MediaAudioPlayer({
   onTogglePlayMode,
   formatTime,
 }: MediaAudioPlayerProps) {
+  const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const ICON = 'grid h-10 w-10 shrink-0 place-items-center rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
   return (
-    <div className="border-t border-white/10 bg-[#1a1d2e] p-4 space-y-3">
-      {/* Track Info and Controls */}
-      <div className="flex items-center justify-between">
-        <div className="flex-1 min-w-0">
-          <p className="text-white text-sm font-medium truncate">{selectedTrack.name}</p>
-          <p className="text-gray-400 text-xs">
-            {formatTime(currentTime)} / {formatTime(duration)}
-          </p>
+    <div className="flex-shrink-0 space-y-3 border-t-[1.5px] border-black bg-white p-4">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onTogglePlayPause} aria-label={isPlaying ? 'Pause' : 'Play'} className={`${ICON} bg-black text-white`}>
+          {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-medium text-black">{selectedTrack.name}</p>
+          <p className="text-[12px] tabular-nums text-[#4A4E55]">{formatTime(currentTime)} / {formatTime(duration)}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onTogglePlayPause}
-            className="w-10 h-10 bg-white hover:bg-gray-200 rounded-full flex items-center justify-center transition-colors"
-          >
-            {isPlaying ? (
-              <Pause className="w-5 h-5 text-black" />
-            ) : (
-              <Play className="w-5 h-5 text-black ml-0.5" />
-            )}
-          </button>
-          <button
-            onClick={() => setIsLooping(!isLooping)}
-            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-              isLooping ? 'bg-opus-purple-600 text-white' : 'bg-white/10 text-gray-400 hover:text-white'
-            }`}
-            title={isLooping ? 'Loop enabled' : 'Loop disabled'}
-          >
-            <Repeat className="w-5 h-5" />
-          </button>
-        </div>
+        <button type="button" onClick={() => setIsLooping(!isLooping)} aria-pressed={isLooping} aria-label="Loop" title={isLooping ? 'Loops' : 'Plays once'} className={`${ICON} ${isLooping ? 'bg-[#C7F000]' : 'bg-white hover:bg-[#F6F7F8]'}`}>
+          <Repeat className="h-4 w-4" />
+        </button>
+        <button type="button" onClick={() => setVolume(volume > 0 ? 0 : 1)} aria-pressed={volume === 0} aria-label={volume === 0 ? 'Unmute sound' : 'Mute sound'} className={`${ICON} bg-white hover:bg-[#F6F7F8]`}>
+          {volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+        </button>
       </div>
-
-      {/* Progress Bar */}
-      <div className="relative w-full group">
-        <input
-          key={selectedTrack?.id}
-          type="range"
-          min="0"
-          max={duration || 100}
-          step="0.1"
-          value={currentTime}
-          onChange={onSeek}
-          disabled={!duration}
-          className="w-full h-2 rounded-lg appearance-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:shadow-lg [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:hover:scale-110 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:shadow-lg [&::-moz-range-thumb]:transition-transform [&::-moz-range-thumb]:hover:scale-110"
-          style={{
-            background: duration && !isNaN(duration) && duration > 0
-              ? `linear-gradient(to right, #a855f7 0%, #a855f7 ${Math.min(100, (currentTime / duration) * 100)}%, #374151 ${Math.min(100, (currentTime / duration) * 100)}%, #374151 100%)`
-              : '#374151',
-          }}
-        />
-        {/* Duration tooltip on hover */}
-        {duration && !isNaN(duration) && (
-          <div className="absolute -top-8 left-0 right-0 text-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-            <span className="text-xs text-gray-400">
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Preview/Live Mode Toggle - Host Only */}
+      <input
+        key={selectedTrack?.id}
+        type="range"
+        min="0"
+        max={duration || 100}
+        step="0.1"
+        value={currentTime}
+        onChange={onSeek}
+        disabled={!duration}
+        aria-label="Position"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-black [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-black"
+        style={{ background: `linear-gradient(to right, #000 0%, #000 ${pct}%, rgba(0,0,0,0.1) ${pct}%, rgba(0,0,0,0.1) 100%)` }}
+      />
       {isHost && (
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => onTogglePlayMode('preview')}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-              playMode === 'preview'
-                ? 'bg-opus-purple-600 text-white'
-                : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            Preview
+        <div role="radiogroup" aria-label="Who hears it" className="grid grid-cols-2 gap-1 rounded-full border-[1.5px] border-black p-1">
+          <button type="button" role="radio" aria-checked={playMode === 'preview'} onClick={() => onTogglePlayMode('preview')}
+            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'preview' ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+            Only me
           </button>
-          <button
-            onClick={() => onTogglePlayMode(playMode === 'live' ? 'preview' : 'live')}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-              playMode === 'live'
-                ? 'bg-red-600 text-white hover:bg-red-700'
-                : 'bg-white/5 text-gray-400 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            {playMode === 'live' ? '🔴 Stop Live' : 'Go Live'}
-          </button>
-          <button
-            onClick={() => setVolume(volume > 0 ? 0 : 1)}
-            className="p-2 bg-white/5 hover:bg-white/10 rounded-lg transition-colors"
-          >
-            <Volume2 className={`w-5 h-5 ${volume === 0 ? 'text-gray-600' : 'text-white'}`} />
+          <button type="button" role="radio" aria-checked={playMode === 'live'} onClick={() => onTogglePlayMode(playMode === 'live' ? 'preview' : 'live')}
+            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'live' ? 'bg-[#FF3B1F] text-black' : 'text-[#4A4E55] hover:text-black'}`}>
+            {playMode === 'live' ? 'Stop for everyone' : 'Play to everyone'}
           </button>
         </div>
       )}

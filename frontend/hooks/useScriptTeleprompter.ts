@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { logger } from '@/lib/logger';
+import { cleanRich } from '@/lib/text/cleanRich';
 
 const getAuthHeaders = (): Record<string, string> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-export function useScriptTeleprompter(sessionId: string) {
+/** `onSaved` runs after each successful save (the shared prompter tells its readers). */
+export function useScriptTeleprompter(sessionId: string, onSaved?: () => void) {
   const { showToast } = useToast();
   const { user } = useUserProfile();
 
@@ -50,7 +52,8 @@ export function useScriptTeleprompter(sessionId: string) {
       const { data } = await getScript(sessionId);
       if (data?.sessionScript) {
         if (scriptEditorRef.current) {
-          scriptEditorRef.current.innerHTML = data.sessionScript;
+          // Another member's saved script: only plain structure tags survive (lib/text/cleanRich.ts).
+          scriptEditorRef.current.innerHTML = cleanRich(data.sessionScript);
         }
       }
     } catch (error) {
@@ -82,6 +85,7 @@ export function useScriptTeleprompter(sessionId: string) {
   const saveScript = async (content: string) => {
     try {
       await updateScript(sessionId, content);
+      onSaved?.();
       showToast('success', 'Script saved successfully', 3000);
     } catch (error) {
       logger.error('❌ [Script] Save error:', error);

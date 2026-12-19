@@ -1,0 +1,21 @@
+name: Node and dependencies
+description: >
+  Node 24 and the workspace's node_modules (root, frontend, backend), restored
+  from the cache when every package-lock.json is unchanged; npm ci otherwise.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - id: modules
+      uses: actions/cache@v4
+      with:
+        path: |
+          node_modules
+          frontend/node_modules
+          backend/node_modules
+        key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'frontend/package-lock.json', 'backend/package-lock.json') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund

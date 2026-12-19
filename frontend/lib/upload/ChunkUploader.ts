@@ -1,679 +1,183 @@
 import { logger } from '@/lib/logger';
+import { browserRetryEnv, classifyError, HttpFailure, Stopped, withRetry } from './retry';
+import { runPool, MAX_PARTS } from './scheduler';
+import { DEFAULT_PART_SIZE, partLayout, planResume, type PartRange } from './resumePlan';
+import { multipartRest, putPart } from './multipartApi';
+
 /**
- * ChunkUploader - Handles multipart upload to Cloudflare R2
- *
- * Features:
- * - Splits files into 5MB chunks
- * - Uploads up to 4 chunks in parallel
- * - Retry failed chunks with exponential backoff
- * - Pause/Resume functionality
- * - Persist state to localStorage for resume after page refresh
+ * One large file sent to R2 in parts (backend /api/uploads/multipart): four
+ * parts at a time, each part retried with backoff when the network drops
+ * (lib/upload/retry), pausable (in-flight parts are aborted and sent again on
+ * resume), and resumable after a reload from the parts the server already
+ * holds (`resume`, lib/upload/resumePlan). The upload carries the file's
+ * fingerprint and part size so the tray can match the file when it is chosen
+ * again. Used only through lib/upload/uploadQueue.
  */
-
-import { getGraphQLUrl } from '../api-config';
-
-export interface ChunkUploadProgress {
-  chunkIndex: number;
-  partNumber: number;
-  uploaded: number;
-  total: number;
-  status: 'pending' | 'uploading' | 'completed' | 'failed';
-  error?: string;
-  ETag?: string;
-}
-
-export interface UploadProgress {
-  uploadId: string;
-  fileName: string;
-  fileSize: number;
-  uploadedSize: number;
-  progress: number;
-  chunks: ChunkUploadProgress[];
-  status: 'idle' | 'uploading' | 'paused' | 'completed' | 'failed' | 'cancelled';
-  speed: number; // bytes per second
-  eta: number; // seconds
-}
-
-export interface SavedUploadState {
-  uploadId: string;
-  mongoId: string | null;
-  fileName: string;
-  fileSize: number;
-  chunks: ChunkUploadProgress[];
-  uploadedBytes: number;
-  timestamp: number;
-}
 
 export interface ChunkUploaderOptions {
   file: File;
   projectId: string;
-  onProgress?: (progress: UploadProgress) => void;
-  onComplete?: (result: { recordingId: string; key: string }) => void;
-  onError?: (error: Error) => void;
-  onResumePrompt?: (savedState: SavedUploadState, resume: () => void, startFresh: () => void) => void;
-  chunkSize?: number; // default: 5MB
-  maxConcurrent?: number; // default: 4
+  /** One file of several imported together: its slot, "<recordingId>:<slot>" (backend services/multitrack/). */
+  multitrack?: string;
+  /** "lm:<ms>;h:<sha256>" (lib/upload/resumePlan fileFingerprint). */
+  fingerprint?: string;
+  /** Continue an upload the server holds instead of starting one. */
+  resume?: { uploadId: string; partSize: number; parts: ReadonlyArray<{ partNumber: number; size: number }> };
+  /** Bytes sent so far (parts done plus parts in flight). */
+  onProgress?: (loaded: number) => void;
+  /** Told when a request fails and is about to be tried again. */
+  onRetry?: (delayMs: number) => void;
+  /** Told once the upload exists on the server (its id, for the tray's paused list). */
+  onUploadId?: (uploadId: string) => void;
 }
 
-const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB
-const MAX_CONCURRENT_UPLOADS = 4;
-const MAX_RETRIES = 3;
-const RETRY_DELAY_BASE = 1000; // 1 second
+export type RunResult = { kind: 'done'; recordingId: string | null } | { kind: 'stopped' };
 
 export class ChunkUploader {
-  private file: File;
-  private projectId: string;
-  private chunkSize: number;
-  private maxConcurrent: number;
+  private readonly file: File;
+  private readonly opts: ChunkUploaderOptions;
+  private partSize: number;
   private uploadId: string | null = null;
-  private mongoId: string | null = null;
-  private chunks: ChunkUploadProgress[] = [];
-  private isPaused = false;
-  private isCancelled = false;
-  private activeUploads = 0;
-  private completedChunks = 0;
-  private startTime = 0;
-  private uploadedBytes = 0;
+  private readonly done = new Set<number>();
+  private readonly inFlight = new Map<number, number>();
+  private readonly xhrs = new Set<XMLHttpRequest>();
+  private stopped = false;
+  private restarts = 0;
+  private running: Promise<RunResult> | null = null;
 
-  private onProgress?: (progress: UploadProgress) => void;
-  private onComplete?: (result: { recordingId: string; key: string }) => void;
-  private onError?: (error: Error) => void;
-  private onResumePrompt?: (savedState: SavedUploadState, resume: () => void, startFresh: () => void) => void;
-
-  constructor(options: ChunkUploaderOptions) {
-    this.file = options.file;
-    this.projectId = options.projectId;
-    this.chunkSize = options.chunkSize || CHUNK_SIZE;
-    this.maxConcurrent = options.maxConcurrent || MAX_CONCURRENT_UPLOADS;
-    this.onProgress = options.onProgress;
-    this.onComplete = options.onComplete;
-    this.onError = options.onError;
-    this.onResumePrompt = options.onResumePrompt;
-
-    this.initializeChunks();
-  }
-
-  /**
-   * Initialize chunks array
-   */
-  private initializeChunks(): void {
-    const totalChunks = Math.ceil(this.file.size / this.chunkSize);
-
-    for (let i = 0; i < totalChunks; i++) {
-      const start = i * this.chunkSize;
-      const end = Math.min(start + this.chunkSize, this.file.size);
-
-      this.chunks.push({
-        chunkIndex: i,
-        partNumber: i + 1, // S3 part numbers start at 1
-        uploaded: 0,
-        total: end - start,
-        status: 'pending',
-      });
+  constructor(opts: ChunkUploaderOptions) {
+    this.file = opts.file;
+    this.opts = opts;
+    this.partSize = opts.resume?.partSize ?? DEFAULT_PART_SIZE;
+    if (opts.resume) {
+      this.uploadId = opts.resume.uploadId;
+      for (const n of planResume(this.file.size, this.partSize, opts.resume.parts).done) this.done.add(n);
     }
-
   }
 
-  /**
-   * Start the upload
-   */
-  async start(): Promise<void> {
+  get id(): string | null { return this.uploadId; }
+
+  /** Bytes the server holds plus bytes on their way. */
+  loaded(): number {
+    const layout = partLayout(this.file.size, this.partSize);
+    let sum = 0;
+    for (const p of layout) if (this.done.has(p.partNumber)) sum += p.end - p.start;
+    for (const v of this.inFlight.values()) sum += v;
+    return Math.min(sum, this.file.size);
+  }
+
+  /** Sends what is left and finishes the upload. Resolves `stopped` when paused or cancelled meanwhile. */
+  async run(): Promise<RunResult> {
+    // A run paused a moment ago may still be finishing a request: let it end
+    // first, so the same part is never sent and recorded by two runs at once.
+    if (this.running) await this.running.catch(() => undefined);
+    this.stopped = false;
+    this.running = this.send();
+    return this.running;
+  }
+
+  private async send(): Promise<RunResult> {
     try {
-      this.startTime = Date.now();
-      this.isPaused = false;
-      this.isCancelled = false;
-
-      // Always start fresh - clear any saved state
-      const savedState = this.loadState();
-      if (savedState) {
-        this.clearState();
-      }
-
-      // Initiate new multipart upload
-      await this.initiateUpload();
-      this.uploadNextChunks();
-    } catch (error) {
-      logger.error('[ChunkUploader] Failed to start upload:', error);
-      this.handleError(error as Error);
-    }
-  }
-
-  /**
-   * Pause the upload
-   */
-  pause(): void {
-    this.isPaused = true;
-    this.saveState();
-    this.emitProgress();
-  }
-
-  /**
-   * Resume the upload
-   */
-  resume(): void {
-    this.isPaused = false;
-    this.uploadNextChunks();
-  }
-
-  /**
-   * Cancel the upload
-   */
-  async cancel(): Promise<void> {
-    this.isCancelled = true;
-    this.isPaused = true;
-
-    if (this.uploadId) {
-      try {
-        await this.abortUpload();
-      } catch (error) {
-        logger.error('[ChunkUploader] Failed to abort upload:', error);
-      }
-    }
-
-    this.clearState();
-    this.emitProgress();
-  }
-
-  /**
-   * Initiate multipart upload with backend
-   */
-  private async initiateUpload(): Promise<void> {
-    const fileType = this.getFileType();
-    const totalParts = this.chunks.length;
-
-
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation InitiateMultipartUpload($input: InitiateMultipartUploadInput!) {
-            initiateMultipartUpload(input: $input) {
-              success
-              message
-              uploadId
-              key
-              mongoId
-              totalParts
-            }
-          }
-        `,
-        variables: {
-          input: {
-            projectId: this.projectId,
-            fileName: this.file.name,
-            fileSize: this.file.size,
-            fileType,
-            mimeType: this.file.type || 'application/octet-stream',
-            totalParts,
-          },
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
-    const data = result.data.initiateMultipartUpload;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
-
-    this.uploadId = data.uploadId;
-    this.mongoId = data.mongoId;
-
-
-    this.saveState();
-  }
-
-  /**
-   * Upload next chunks in parallel
-   */
-  private uploadNextChunks(): void {
-    if (this.isPaused || this.isCancelled) {
-      return;
-    }
-
-    // Find pending chunks
-    const pendingChunks = this.chunks.filter((c) => c.status === 'pending' || c.status === 'failed');
-
-    // Upload up to maxConcurrent chunks
-    while (this.activeUploads < this.maxConcurrent && pendingChunks.length > 0) {
-      const chunk = pendingChunks.shift()!;
-      this.uploadChunk(chunk);
-    }
-
-    // Check if all chunks are completed
-    if (this.completedChunks === this.chunks.length) {
-      this.finalizeUpload();
-    }
-  }
-
-  /**
-   * Upload a single chunk
-   */
-  private async uploadChunk(chunk: ChunkUploadProgress, retryCount = 0): Promise<void> {
-    if (this.isPaused || this.isCancelled) {
-      return;
-    }
-
-    this.activeUploads++;
-    chunk.status = 'uploading';
-    chunk.uploaded = 0;
-
-    try {
-      // Get presigned URL from backend
-      const presignedUrl = await this.getPresignedUrl(chunk.partNumber);
-
-      // Extract chunk from file
-      const start = chunk.chunkIndex * this.chunkSize;
-      const end = Math.min(start + this.chunkSize, this.file.size);
-      const chunkBlob = this.file.slice(start, end);
-
-
-      // Upload chunk to R2 via presigned URL
-      const xhr = new XMLHttpRequest();
-
-      xhr.upload.addEventListener('progress', (e) => {
-        if (e.lengthComputable) {
-          const previousUploaded = chunk.uploaded;
-          chunk.uploaded = e.loaded;
-          this.uploadedBytes += e.loaded - previousUploaded;
-          this.emitProgress();
-        }
-      });
-
-      const uploadPromise = new Promise<string>((resolve, reject) => {
-        xhr.addEventListener('load', () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            const etag = xhr.getResponseHeader('ETag');
-            if (etag) {
-              resolve(etag.replace(/"/g, '')); // Remove quotes from ETag
-            } else {
-              reject(new Error('No ETag in response'));
-            }
-          } else {
-            reject(new Error(`Upload failed with status ${xhr.status}`));
-          }
-        });
-
-        xhr.addEventListener('error', () => {
-          reject(new Error('Network error during upload'));
-        });
-
-        xhr.addEventListener('abort', () => {
-          reject(new Error('Upload aborted'));
-        });
-
-        xhr.open('PUT', presignedUrl);
-        xhr.send(chunkBlob);
-      });
-
-      const ETag = await uploadPromise;
-
-      // Mark chunk as completed in backend
-      await this.completePart(chunk.partNumber, ETag, chunkBlob.size);
-
-      chunk.status = 'completed';
-      chunk.ETag = ETag;
-      this.completedChunks++;
-      this.activeUploads--;
-
-
-      this.saveState();
-      this.emitProgress();
-
-      // Upload next chunk
-      this.uploadNextChunks();
-    } catch (error) {
-      logger.error(`[ChunkUploader] ❌ Chunk ${chunk.partNumber} failed:`, error);
-
-      this.activeUploads--;
-
-      // Check if upload was not found (stale localStorage)
-      if ((error as Error).message === 'UPLOAD_NOT_FOUND') {
-
-        // Reset all state
+      if (!this.uploadId) await this.initiate();
+      const todo = partLayout(this.file.size, this.partSize).filter((p) => !this.done.has(p.partNumber));
+      await runPool(todo, MAX_PARTS, (p) => this.sendPart(p), () => this.stopped);
+      if (this.stopped) return { kind: 'stopped' };
+      return await this.finalize();
+    } catch (e) {
+      if (this.stopped || e instanceof Stopped) return { kind: 'stopped' };
+      if (classifyError(e) === 'gone' && this.restarts < 1) {
+        // The server or R2 no longer has this upload (expired, discarded elsewhere): start it again once.
+        logger.warn('[ChunkUploader] upload gone, starting again', { uploadId: this.uploadId });
+        this.restarts++;
         this.uploadId = null;
-        this.mongoId = null;
-        this.activeUploads = 0;
-        this.completedChunks = 0;
-        this.uploadedBytes = 0;
-        this.initializeChunks(); // Reset chunks
-
-        // Start fresh upload
-        this.start();
-        return;
+        this.partSize = DEFAULT_PART_SIZE;
+        this.done.clear();
+        return this.send();
       }
-
-      // Retry with exponential backoff
-      if (retryCount < MAX_RETRIES) {
-        const delay = RETRY_DELAY_BASE * Math.pow(2, retryCount);
-
-        setTimeout(() => {
-          this.uploadChunk(chunk, retryCount + 1);
-        }, delay);
-      } else {
-        chunk.status = 'failed';
-        chunk.error = (error as Error).message;
-        this.emitProgress();
-        this.handleError(new Error(`Failed to upload chunk ${chunk.partNumber} after ${MAX_RETRIES} retries`));
-      }
+      throw e;
     }
   }
 
-  /**
-   * Get presigned URL for chunk upload
-   */
-  private async getPresignedUrl(partNumber: number): Promise<string> {
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation GetPresignedUploadUrl($uploadId: String!, $partNumber: Int!) {
-            getPresignedUploadUrl(uploadId: $uploadId, partNumber: $partNumber) {
-              success
-              message
-              url
-              partNumber
-              expiresIn
-            }
-          }
-        `,
-        variables: {
-          uploadId: this.uploadId,
-          partNumber,
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      const errorMsg = result.errors[0].message;
-
-      // Check if upload doesn't exist (stale localStorage)
-      if (errorMsg.includes('not found') || errorMsg.includes('NOT_FOUND')) {
-        this.clearState();
-        throw new Error('UPLOAD_NOT_FOUND');
-      }
-
-      throw new Error(errorMsg);
-    }
-
-    const data = result.data.getPresignedUploadUrl;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
-
-    return data.url;
+  /** Stops sending; parts on their way are aborted and sent again on the next run. */
+  pause(): void {
+    this.stopped = true;
+    for (const x of this.xhrs) x.abort();
+    this.xhrs.clear();
+    this.inFlight.clear();
+    this.report();
   }
 
-  /**
-   * Mark chunk as completed in backend
-   */
-  private async completePart(partNumber: number, ETag: string, size: number): Promise<void> {
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation CompletePart($input: CompletePartInput!) {
-            completePart(input: $input) {
-              success
-              message
-              partNumber
-              completedParts
-              totalParts
-              progress
-            }
-          }
-        `,
-        variables: {
-          input: {
-            uploadId: this.uploadId,
-            partNumber,
-            ETag,
-            size,
-          },
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
-    const data = result.data.completePart;
-    if (!data.success) {
-      throw new Error(data.message);
-    }
+  /** Stops and discards the upload on the server (R2 drops its parts). */
+  async cancel(): Promise<void> {
+    this.pause();
+    if (!this.uploadId) return;
+    try { await multipartRest(`/${encodeURIComponent(this.uploadId)}`, 'DELETE'); } catch (e) { logger.warn('[ChunkUploader] abort failed', e); }
   }
 
-  /**
-   * Finalize multipart upload
-   */
-  private async finalizeUpload(): Promise<void> {
+  private retryEnv() {
+    return { ...browserRetryEnv(() => this.stopped), onRetry: (_a: number, delay: number, e: unknown) => { logger.warn('[ChunkUploader] retrying', { delay, error: (e as Error).message }); this.opts.onRetry?.(delay); } };
+  }
 
-    try {
-      const response = await fetch(getGraphQLUrl(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          query: `
-            mutation FinalizeMultipartUpload($uploadId: String!) {
-              finalizeMultipartUpload(uploadId: $uploadId) {
-                success
-                message
-                key
-                bucket
-                url
-                fileName
-                fileSize
-                fileType
-                recordingId
-              }
-            }
-          `,
-          variables: {
-            uploadId: this.uploadId,
-          },
-        }),
-      });
+  private async initiate(): Promise<void> {
+    const parts = partLayout(this.file.size, this.partSize).length;
+    const data = await withRetry(() => multipartRest<{ success: boolean; message?: string; uploadId: string }>('', 'POST', {
+      projectId: this.opts.projectId,
+      fileName: this.file.name,
+      fileSize: this.file.size,
+      fileType: fileKind(this.file),
+      mimeType: this.file.type || 'application/octet-stream',
+      totalParts: parts,
+      partSize: this.partSize,
+      ...(this.opts.fingerprint ? { fingerprint: this.opts.fingerprint } : {}),
+      ...(this.opts.multitrack ? { multitrack: this.opts.multitrack } : {}),
+    }), this.retryEnv());
+    if (!data.success || !data.uploadId) throw new HttpFailure(data.message || 'Could not start the upload', 400);
+    this.uploadId = data.uploadId;
+    this.opts.onUploadId?.(data.uploadId);
+  }
 
-      const result = await response.json();
-
-      if (result.errors) {
-        throw new Error(result.errors[0].message);
-      }
-
-      const data = result.data.finalizeMultipartUpload;
-      if (!data.success) {
-        throw new Error(data.message);
-      }
-
-
-      this.clearState();
-
-      if (this.onComplete) {
-        this.onComplete({
-          recordingId: data.recordingId,
-          key: data.key,
+  private async sendPart(p: PartRange): Promise<void> {
+    const base = `/${encodeURIComponent(this.uploadId as string)}`;
+    const blob = this.file.slice(p.start, p.end);
+    await withRetry(async () => {
+      const { url } = await multipartRest<{ url: string }>(`${base}/part-url`, 'POST', { partNumber: p.partNumber });
+      if (this.stopped) throw new Stopped();
+      let xhr: XMLHttpRequest | null = null;
+      try {
+        const etag = await putPart(url, blob, (bytes) => { this.inFlight.set(p.partNumber, bytes); this.report(); }, (x) => {
+          if (xhr) this.xhrs.delete(xhr);
+          xhr = x;
+          if (x) this.xhrs.add(x);
         });
+        await multipartRest(`${base}/parts`, 'POST', { partNumber: p.partNumber, ETag: etag, size: blob.size });
+      } finally {
+        this.inFlight.delete(p.partNumber);
       }
-
-      this.emitProgress();
-    } catch (error) {
-      logger.error('[ChunkUploader] Failed to finalize upload:', error);
-      this.handleError(error as Error);
-    }
+    }, this.retryEnv());
+    this.done.add(p.partNumber);
+    this.report();
   }
 
-  /**
-   * Abort upload
-   */
-  private async abortUpload(): Promise<void> {
-    if (!this.uploadId) return;
-
-    const response = await fetch(getGraphQLUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        query: `
-          mutation AbortMultipartUpload($uploadId: String!) {
-            abortMultipartUpload(uploadId: $uploadId) {
-              success
-              message
-            }
-          }
-        `,
-        variables: {
-          uploadId: this.uploadId,
-        },
-      }),
-    });
-
-    const result = await response.json();
-
-    if (result.errors) {
-      throw new Error(result.errors[0].message);
-    }
-
+  private async finalize(): Promise<RunResult> {
+    const base = `/${encodeURIComponent(this.uploadId as string)}`;
+    // Not retried by itself: the server completes the R2 upload and makes the
+    // recording in one call, so a repeat after a lost answer would fail. A
+    // failure here shows the file as stopped with Retry.
+    const data = await withRetry(() => multipartRest<{ success: boolean; message?: string; recordingId: string | null }>(`${base}/finalize`, 'POST', {}), { ...this.retryEnv(), attempts: 1 });
+    if (!data.success) throw new HttpFailure(data.message || 'Could not finish the upload', 400);
+    return { kind: 'done', recordingId: data.recordingId ?? null };
   }
 
-  /**
-   * Get file type based on MIME type
-   */
-  private getFileType(): 'video' | 'audio' | 'image' {
-    const mimeType = this.file.type.toLowerCase();
+  private report(): void { this.opts.onProgress?.(this.loaded()); }
+}
 
-    if (mimeType.startsWith('video/')) {
-      return 'video';
-    } else if (mimeType.startsWith('audio/')) {
-      return 'audio';
-    } else if (mimeType.startsWith('image/')) {
-      return 'image';
-    }
+const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac', 'flac', 'aif', 'aiff', 'caf', 'wma'];
 
-    // Fallback to extension
-    const ext = this.file.name.split('.').pop()?.toLowerCase() || '';
-
-    if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) {
-      return 'video';
-    } else if (['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) {
-      return 'audio';
-    } else {
-      return 'image';
-    }
-  }
-
-  /**
-   * Save state to localStorage
-   */
-  private saveState(): void {
-    if (!this.uploadId) return;
-
-    const state = {
-      uploadId: this.uploadId,
-      mongoId: this.mongoId,
-      fileName: this.file.name,
-      fileSize: this.file.size,
-      chunks: this.chunks,
-      uploadedBytes: this.uploadedBytes,
-      timestamp: Date.now(),
-    };
-
-    localStorage.setItem(`upload_${this.uploadId}`, JSON.stringify(state));
-  }
-
-  /**
-   * Load state from localStorage
-   */
-  private loadState(): SavedUploadState | null {
-    // Try to find saved state for this file
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith('upload_')) {
-        const state = JSON.parse(localStorage.getItem(key)!) as SavedUploadState;
-        if (state.fileName === this.file.name && state.fileSize === this.file.size) {
-          // Check if state is not too old (24 hours)
-          if (Date.now() - state.timestamp < 24 * 60 * 60 * 1000) {
-            return state;
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
-   * Clear state from localStorage
-   */
-  private clearState(): void {
-    if (this.uploadId) {
-      localStorage.removeItem(`upload_${this.uploadId}`);
-    }
-  }
-
-  /**
-   * Emit progress update
-   */
-  private emitProgress(): void {
-    if (!this.onProgress) return;
-
-    const uploadedSize = this.uploadedBytes;
-    const progress = (uploadedSize / this.file.size) * 100;
-
-    // Calculate speed and ETA
-    const elapsed = (Date.now() - this.startTime) / 1000; // seconds
-    const speed = elapsed > 0 ? uploadedSize / elapsed : 0; // bytes per second
-    const remaining = this.file.size - uploadedSize;
-    const eta = speed > 0 ? remaining / speed : 0; // seconds
-
-    let status: UploadProgress['status'] = 'idle';
-    if (this.isCancelled) {
-      status = 'cancelled';
-    } else if (this.completedChunks === this.chunks.length) {
-      status = 'completed';
-    } else if (this.isPaused) {
-      status = 'paused';
-    } else if (this.activeUploads > 0) {
-      status = 'uploading';
-    } else if (this.chunks.some((c) => c.status === 'failed')) {
-      status = 'failed';
-    }
-
-    this.onProgress({
-      uploadId: this.uploadId || '',
-      fileName: this.file.name,
-      fileSize: this.file.size,
-      uploadedSize,
-      progress,
-      chunks: this.chunks,
-      status,
-      speed,
-      eta,
-    });
-  }
-
-  /**
-   * Handle upload error
-   */
-  private handleError(error: Error): void {
-    logger.error('[ChunkUploader] Upload error:', error);
-    if (this.onError) {
-      this.onError(error);
-    }
-  }
-}
+/** Only a hint: the server reads the file itself and decides. */
+function fileKind(file: File): 'video' | 'audio' | 'image' {
+  const t = file.type.toLowerCase();
+  if (t.startsWith('video/')) return 'video';
+  if (t.startsWith('audio/')) return 'audio';
+  if (t.startsWith('image/')) return 'image';
+  return AUDIO_EXT.includes(file.name.split('.').pop()?.toLowerCase() || '') ? 'audio' : 'video';
+}

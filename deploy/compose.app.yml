@@ -1,0 +1,66 @@
+# Cue application processes: API, worker, web app and (optionally) the transcription service.
+# docs/DEPLOY.md is the runbook. Build images with BuildKit from the repository root first, or set
+# CUE_*_IMAGE to images from a registry.
+#
+# Managed data stores (default recommendation: MongoDB Atlas, Redis Cloud, LiveKit Cloud):
+#   docker compose -f deploy/compose.app.yml --env-file deploy/settings/compose.env up -d
+#
+# Everything on your own machines (Mongo, Redis, LiveKit + egress, MediaMTX, Caddy for TLS):
+#   docker compose -f deploy/compose.app.yml -f deploy/compose.selfhost.yml --env-file deploy/settings/compose.env up -d
+#
+# Local transcription (TRANSCRIBE_PROVIDER=local) instead of a hosted speech API: add --profile local-transcribe.
+
+name: cue
+
+x-backend: &backend
+  image: ${CUE_BACKEND_IMAGE:-cue-backend:latest}
+  env_file: [./settings/backend.env]
+  restart: unless-stopped
+  # Longer than SHUTDOWN_TIMEOUT_MS (25 s): running jobs and open requests get to finish.
+  stop_grace_period: 40s
+  volumes:
+    # TMPDIR (/work/tmp): shared with the transcription service, which reads files by path.
+    - cue-tmp:/work/tmp
+
+services:
+  api:
+    <<: *backend
+    environment:
+      PROCESS_ROLE: api
+    ports:
+      - "${CUE_BIND:-127.0.0.1}:${CUE_API_PORT:-8000}:8000"
+
+  worker:
+    <<: *backend
+    command: ["node", "dist/worker.js"]
+    environment:
+      PROCESS_ROLE: worker
+      # Timed loops and the daily backup run on this one worker; extra replicas set both to false.
+      TIMED_LOOPS: "true"
+    # Exports and segmentation use Chromium: give it a real /dev/shm.
+    shm_size: 1gb
+
+  web:
+    image: ${CUE_WEB_IMAGE:-cue-web:latest}
+    restart: unless-stopped
+    ports:
+      - "${CUE_BIND:-127.0.0.1}:${CUE_WEB_PORT:-3000}:3000"
+
+  transcribe:
+    image: ${CUE_TRANSCRIBE_IMAGE:-cue-transcribe:latest}
+    profiles: [local-transcribe]
+    restart: unless-stopped
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      BACKEND_URL: http://api:8000
+      TRANSCRIPTION_WEBHOOK_SECRET: ${TRANSCRIPTION_WEBHOOK_SECRET:-}
+      # The image runs with NODE_ENV=production: it refuses to start without the secret the backend sends.
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
+    # No published port: only the API and worker reach it, on the compose network.
+    volumes:
+      - cue-tmp:/work/tmp
+      - whisper-models:/models
+
+volumes:
+  cue-tmp:
+  whisper-models:

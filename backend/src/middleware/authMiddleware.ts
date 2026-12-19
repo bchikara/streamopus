@@ -2,17 +2,27 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 import User from '../models/User';
+import { tokenStillValid } from '../services/tokenVersion';
+import { isStaff } from '../services/support/supportStaff';
+import { viewAsAllows } from '../utils/trustRules';
+import type { TokenPayload } from '../utils/jwt';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
   namespace Express {
     interface Request {
-      user?: { userId: string; email: string };
+      user?: {
+        userId: string; email: string;
+        /** ms; when this sign-in last proved who the person is. */ authAt?: number;
+        /** A staff member viewing as this person (read only, middleware/viewAsGuard.ts). */ viewAs?: string;
+        /** The refresh family of this sign-in (utils/jwt.ts `fam`); absent on older and view-as tokens. */ family?: string;
+      };
     }
   }
 }
 
-function extractToken(req: Request): string | undefined {
+/** The sign-in token of a request: the cookie first, else the Bearer header. Shared with middleware/viewAsGuard.ts so both read the same token. */
+export function extractToken(req: Request): string | undefined {
   if (req.cookies?.accessToken) return req.cookies.accessToken;
   if (req.headers.authorization?.startsWith('Bearer')) {
     return req.headers.authorization.split(' ')[1];
@@ -20,22 +30,39 @@ function extractToken(req: Request): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether a decoded sign-in still holds. A "view as" sign-in (`va`) holds
+ * only while its staff member is still staff, works on a suspended account,
+ * and only for reads (the global guard refuses writes first; this is the
+ * second lock).
+ */
+export async function signInHolds(decoded: TokenPayload, method: string, path: string): Promise<boolean> {
+  if (decoded.va) {
+    if (!isStaff(decoded.va) || !viewAsAllows(method, path)) return false;
+    return tokenStillValid(decoded.userId, decoded.tv, { viewAs: true });
+  }
+  return tokenStillValid(decoded.userId, decoded.tv);
+}
+
 export const protect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const token = extractToken(req);
 
     if (!token) {
-      res.status(401).json({ success: false, message: 'Not authorized. Please sign in.' });
+      // `code` tells the browser whether renewing could help (frontend lib/auth/sessionRules.ts).
+      res.status(401).json({ success: false, code: 'signed-out', message: 'Not authorized. Please sign in.' });
       return;
     }
 
     try {
       const decoded = verifyAccessToken(token);
-      req.user = { userId: decoded.userId, email: decoded.email };
-      next();
+      if (!(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
+      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}), ...(decoded.fam ? { family: decoded.fam } : {}) };
     } catch {
-      res.status(401).json({ success: false, message: 'Invalid or expired token. Please sign in again.' });
+      res.status(401).json({ success: false, code: 'token-expired', message: 'Invalid or expired token. Please sign in again.' });
+      return;
     }
+    next();
   } catch (error) {
     logger.error('Auth middleware error', error as Error);
     res.status(500).json({ success: false, message: 'Authentication failed' });
@@ -74,7 +101,7 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     if (token) {
       try {
         const decoded = verifyAccessToken(token);
-        req.user = { userId: decoded.userId, email: decoded.email };
+        if (await signInHolds(decoded, req.method, req.originalUrl)) req.user = { userId: decoded.userId, email: decoded.email, ...(decoded.va ? { viewAs: decoded.va } : {}) };
       } catch {
         // Invalid token — continue without user attached
       }

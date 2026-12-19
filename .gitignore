@@ -94,3 +94,25 @@ lerc/
 
 # Demo videos (too large for git)
 demo/
+backend/dist.stale.bak/
+e2e/.results/
+e2e/.auth/
+e2e/.blob-report/
+e2e/all-blob-reports/
+playwright-report/
+
+# Local HTTPS certificate: made per machine by scripts/dev-cert.sh, never committed
+certs/
+
+# Playwright output when run from the repo root
+test-results/
+
+# Development email outbox (EMAIL_MODE=outbox)
+backend/.outbox/
+
+# Load kit reports
+scripts/load/.results/
+
+# Deploy: real settings and certificates never go in git (templates are *.example)
+deploy/settings/*.env
+deploy/livekit/certs/

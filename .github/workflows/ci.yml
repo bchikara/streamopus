@@ -1,0 +1,279 @@
+# CI for Cue. docs/CI.md explains every job, how to run the same locally, and
+# which browser tests CI leaves out (and why).
+#
+# Every push and pull request: types, lint and the production build; every
+# check in scripts/run-checks.mjs (the R2 ones against MinIO and a running
+# API); the API smoke test; the Chrome browser tests in 4 shards.
+# Also on every push, not blocking yet: Safari (WebKit, desktop and iPhone) and
+# Firefox guests.
+#
+# No secrets are needed: storage is MinIO, LiveKit runs in dev mode, email goes
+# to the outbox folder, and AI features show their "not set up" state.
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to the same ref cancels the older run; the nightly run is never cancelled.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (types, lint, build)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - name: Types
+        working-directory: frontend
+        run: npx tsc --noEmit -p .
+      - name: Lint
+        working-directory: frontend
+        run: npx eslint .
+      - name: Production build
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NODE_OPTIONS: --max-old-space-size=6144
+          # Baked into the build; the e2e jobs serve this build against their local API.
+          NEXT_PUBLIC_API_URL: https://localhost:8000
+        run: npx next build
+      - name: Pack the build for the e2e jobs
+        run: tar -cf "$RUNNER_TEMP/next-build.tar" -C frontend --exclude=.next/cache .next
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: ${{ runner.temp }}/next-build.tar
+          retention-days: 3
+
+  backend:
+    name: Backend (types, lint)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - name: Types
+        working-directory: backend
+        run: npx tsc --noEmit -p .
+      - name: Lint
+        working-directory: backend
+        run: npx eslint .
+
+  checks:
+    name: Checks (no services, then Mongo + Redis)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      NODE_ENV: test
+      MONGODB_URI: mongodb://localhost:27017/opus-e2e
+      # The job's own Mongo service (checks refuse to run without it named).
+      CHECK_MONGO_URI: mongodb://localhost:27017
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: '6379'
+      JWT_SECRET: ci-only-not-a-secret
+      JWT_REFRESH_SECRET: ci-only-not-a-secret-either
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/media-tools
+      - uses: ./.github/actions/node-deps
+      - name: Checks (the R2 ones run in "API checks")
+        run: |
+          bash scripts/ci/watch-resources.sh 10 &
+          node scripts/run-checks.mjs --services
+
+  api-checks:
+    name: API checks (R2 checks on MinIO, smoke test)
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+      - name: Checks that need storage and the running API (MinIO stands in for R2)
+        env:
+          CHECK_MONGO_URI: mongodb://localhost:27017
+          CHECK_API: https://localhost:8000
+          MONGODB_URI: mongodb://localhost:27017/opus
+        run: node scripts/run-checks.mjs --only=r2
+      - name: Smoke test (API end to end, then cleans up)
+        env:
+          SMOKE_WEB: https://localhost:3000
+          SMOKE_API: https://localhost:8000
+        run: npm run smoke -- --no-ai --no-stream
+      - name: Keep server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-checks-logs
+          path: ${{ runner.temp }}/cue-e2e
+          retention-days: 7
+
+  e2e:
+    name: Browser tests (Chrome, shard ${{ matrix.shard }}/4)
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      E2E_MONGO_DB: opus
+      # This job's own stack (scripts/ci/e2e-stack.sh); the config refuses to run without them.
+      E2E_BASE_URL: https://localhost:3000
+      E2E_API_URL: https://localhost:8000
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      URL_IMPORT_ALLOW_PRIVATE: '1'
+      # Clear the API's rate-limit counts in this job's own Redis before each spec file
+      # (e2e/support/test.ts, scripts/ci/rate-limits.cjs); the limits themselves are unchanged.
+      E2E_RESET_RATE_LIMITS: '1'
+      E2E_REDIS_PORT: '6379'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+      # Each shard has its own empty database, and many editor specs need a
+      # two-person video take and an audio-only take of the test account, and
+      # the transcript specs need a take with a transcript (written by
+      # e2e-takes.mjs --transcript: CI has no transcription service).
+      # Make them first; a failure here is reported by those specs' own shard.
+      - name: Takes the editor specs work on
+        run: |
+          npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --reporter=list \
+            e2e/recording.spec.ts e2e/audio-only.spec.ts \
+            || echo "::warning::Making the shared takes failed; specs that need them will skip or fail"
+          node scripts/ci/e2e-takes.mjs --transcript || echo "::warning::Could not look up the shared takes"
+      - name: Browser tests
+        run: |
+          bash scripts/ci/watch-resources.sh 20 &
+          npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
+      - name: Keep the shard's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: e2e/.blob-report
+          retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
+      - name: Keep traces, screenshots and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: |
+            e2e/.results
+            ${{ runner.temp }}/cue-e2e
+          retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
+
+  e2e-report:
+    name: Browser tests report
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: e2e/all-blob-reports
+          merge-multiple: true
+      - name: One HTML report from every shard
+        run: npx playwright merge-reports --reporter html ./e2e/all-blob-reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-html-report
+          path: playwright-report
+          retention-days: 14
+
+  # WebKit crashes in the green room on the owner's Mac (a local Playwright WebKit
+  # issue); on Linux it may not. Runs on every push so CI shows whether Safari and
+  # iPhone pass here; make it blocking (drop continue-on-error) once it is green.
+  other-browsers:
+    name: Browser tests (Safari + Firefox guests, non-blocking)
+    needs: frontend
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      E2E_MONGO_DB: opus
+      # This job's own stack (scripts/ci/e2e-stack.sh); the config refuses to run without them.
+      E2E_BASE_URL: https://localhost:3000
+      E2E_API_URL: https://localhost:8000
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      E2E_RESET_RATE_LIMITS: '1'
+      E2E_REDIS_PORT: '6379'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+        with:
+          browsers: webkit firefox
+      - name: Browser tests
+        run: npx playwright test -c e2e/playwright.ci.config.ts --project=other-browsers
+      - name: Keep traces, screenshots and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: other-browsers-results
+          path: |
+            e2e/.results
+            ${{ runner.temp }}/cue-e2e
+          retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true

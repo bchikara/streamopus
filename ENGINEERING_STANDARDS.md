@@ -56,8 +56,8 @@
 ## 6. API Design
 
 - REST: resource-noun URLs, HTTP verb encodes action (`GET /sessions`, `POST /sessions`, `DELETE /sessions/:id`).
-- GraphQL: queries for reads, mutations for writes. Deprecated mutations throw `DEPRECATED` code and point to the REST equivalent.
-- All responses include `{ success: boolean }` at the top level for REST. GraphQL errors use the `errors` array.
+- REST only (GraphQL removed 2026-11-15). Full rules in `API_DESIGN.md`.
+- The app's own routes answer `{ success: boolean, ... }` at the top level; the public `/api/v1` has its own published shape (API_DESIGN.md "Public API").
 - Paginate any list endpoint that can grow unbounded.
 
 ## 7. Security

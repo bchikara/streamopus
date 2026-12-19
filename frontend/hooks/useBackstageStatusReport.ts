@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useRef } from 'react';
+import type { Socket } from 'socket.io-client';
+import type { GuestStatus } from '@/lib/studio/stageStore';
+import { watchLevel } from '@/lib/audio/levelMeter';
+
+/**
+ * A guest's own device facts, sent once a second to the host and producers
+ * (relayed only to them by the server). This is what lets the host see
+ * "MacBook built-in mic" or "no headphones" before bringing someone on,
+ * instead of finding out live. Research: docs/BACKSTAGE_RESEARCH.md need 1.
+ */
+
+const HEADPHONES = /head(phone|set)|airpods|buds|earphone|beats|bluetooth/i;
+
+function describeDevice(ua: string): string {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'unknown device';
+  return `${browser} on ${os}`;
+}
+
+async function permission(name: 'microphone' | 'camera'): Promise<GuestStatus['micPermission']> {
+  try {
+    const result = await navigator.permissions.query({ name: name as PermissionName });
+    return result.state;
+  } catch {
+    return 'unknown';
+  }
+}
+
+async function outputLabel(): Promise<string> {
+  try {
+    const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput');
+    return (outs.find((d) => d.deviceId === 'default') ?? outs[0])?.label ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Peak mic level since the last read, 0..1. */
+function usePeakLevel(stream: MediaStream | null): () => number {
+  const peak = useRef(0);
+  const track = stream?.getAudioTracks()[0] ?? null;
+  useEffect(() => {
+    if (!track) return;
+    // The page's shared meter (~15 readings a second) instead of its own AudioContext and a 60 fps loop.
+    return watchLevel(track, (rms) => { peak.current = Math.max(peak.current, Math.min(1, rms * 3.2)); });
+  }, [track]);
+  return useCallback(() => { const p = peak.current; peak.current = 0; return p; }, []);
+}
+
+export function useBackstageStatusReport(options: {
+  socket: Socket | null;
+  sessionId: string;
+  enabled: boolean;
+  micStream: MediaStream | null;
+  camStream: MediaStream | null;
+  micOn: boolean;
+  camOn: boolean;
+}): void {
+  const { socket, sessionId, enabled, micStream, camStream, micOn, camOn } = options;
+  const readPeak = usePeakLevel(enabled ? micStream : null);
+  const latest = useRef({ micStream, camStream, micOn, camOn });
+  latest.current = { micStream, camStream, micOn, camOn };
+
+  useEffect(() => {
+    if (!socket || !enabled) return;
+    const device = describeDevice(navigator.userAgent);
+    const send = async () => {
+      const now = latest.current;
+      const micLabel = now.micStream?.getAudioTracks()[0]?.label ?? '';
+      const output = await outputLabel();
+      const status: Omit<GuestStatus, 'at'> = {
+        micLabel,
+        camLabel: now.camStream?.getVideoTracks()[0]?.label ?? '',
+        outputLabel: output,
+        micOn: now.micOn,
+        camOn: now.camOn,
+        micLevel: readPeak(),
+        headphones: HEADPHONES.test(output) || HEADPHONES.test(micLabel),
+        micPermission: await permission('microphone'),
+        camPermission: await permission('camera'),
+        device,
+      };
+      socket.emit('backstage:status', { sessionId, status });
+    };
+    void send();
+    const id = window.setInterval(() => { void send(); }, 1000);
+    return () => window.clearInterval(id);
+  }, [socket, sessionId, enabled, readPeak]);
+}

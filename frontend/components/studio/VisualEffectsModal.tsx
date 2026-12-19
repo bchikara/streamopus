@@ -3,29 +3,29 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Plus } from 'lucide-react';
+import { X, Plus, Sparkles, Wand2, Layers } from 'lucide-react';
 import { useCallback } from 'react';
+import { BLUR_RADIUS, blurStrengthOf, browserEffectSupport, type EffectSupport } from '@/lib/video/cameraEffects';
+import { RecordOriginalToggle } from '@/components/studio/RecordOriginalToggle';
+import { CameraLookSection } from '@/components/studio/effects/CameraLookSection';
+import { AutoFrameRow } from '@/components/studio/effects/AutoFrameToggle';
+import { useCameraLook } from '@/hooks/useCameraLook';
+import { Modal } from '@/components/cue/Modal';
+import type { VideoEffect, ChromaSettings } from '@/types/media';
 
 
 function authHeaders(): HeadersInit {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+import { tapeFontVars } from '@/components/tape/fonts';
 import { useToast } from '@/contexts/ToastContext';
 
-interface VisualEffectsModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onApplyEffect: (effect: { type: 'blur' | 'background'; value: string | null }) => void;
-  currentEffect?: { type: 'blur' | 'background'; value: string | null };
-}
-
-// Predefined blur levels
+// Off, light and strong blur, like Google Meet's "slightly blur" / "blur" (lib/video/cameraEffects.ts BLUR_RADIUS).
 const BLUR_LEVELS = [
-  { id: 'none', label: 'None', value: '0' },
-  { id: 'light', label: 'Light', value: '8' },
-  { id: 'medium', label: 'Medium', value: '16' },
-  { id: 'heavy', label: 'Heavy', value: '24' },
+  { id: 'none', label: 'Off', value: '0' },
+  { id: 'light', label: 'Light', value: String(BLUR_RADIUS.light) },
+  { id: 'strong', label: 'Strong', value: String(BLUR_RADIUS.strong) },
 ];
 
 // Predefined virtual backgrounds (you'll need to add actual images)
@@ -40,12 +40,19 @@ const VIRTUAL_BACKGROUNDS = [
   { id: '8', url: '/backgrounds/living-room.jpg', name: 'Living Room' },
 ];
 
+const DEFAULT_CHROMA: Required<Pick<ChromaSettings, 'similarity' | 'smoothness'>> = {
+  similarity: 0.4,
+  smoothness: 0.08,
+};
+
 interface VisualEffectsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onApplyEffect: (effect: { type: 'blur' | 'background'; value: string | null }) => void;
-  currentEffect?: { type: 'blur' | 'background'; value: string | null };
+  onApplyEffect: (effect: VideoEffect) => void;
+  currentEffect?: VideoEffect;
   stream: MediaStream | null;
+  /** In the studio during a take: "Record my original camera" cannot change. */
+  recordingLocked?: boolean;
 }
 
 export default function VisualEffectsModal({
@@ -54,24 +61,31 @@ export default function VisualEffectsModal({
   onApplyEffect,
   currentEffect,
   stream,
+  recordingLocked = false,
 }: VisualEffectsModalProps) {
   const { showToast } = useToast();
   const videoRef = useRef<HTMLVideoElement>(null);
   const customBackgroundsRef = useRef<{ id: string; url: string; name: string }[]>([]);
+
   const [selectedBlur, setSelectedBlur] = useState<string>(() => {
     if (currentEffect?.type === 'blur' && currentEffect.value) {
-      // Find blur level by value
-      const blurLevel = BLUR_LEVELS.find(b => b.value === currentEffect.value);
-      return blurLevel?.id || 'none';
+      const radius = Number(currentEffect.value);
+      return Number.isFinite(radius) && radius > 0 ? blurStrengthOf(radius) : 'none';
     }
     return 'none';
   });
   const [selectedBackground, setSelectedBackground] = useState<string | null>(
     currentEffect?.type === 'background' ? currentEffect.value : null
   );
+  const [chromaOn, setChromaOn] = useState<boolean>(currentEffect?.type === 'chroma');
+  const [chroma, setChroma] = useState<ChromaSettings>({
+    similarity: currentEffect?.chroma?.similarity ?? DEFAULT_CHROMA.similarity,
+    smoothness: currentEffect?.chroma?.smoothness ?? DEFAULT_CHROMA.smoothness,
+    backgroundUrl: currentEffect?.chroma?.backgroundUrl ?? null,
+  });
+
   const [customBackgrounds, setCustomBackgrounds] = useState<{ id: string; url: string; name: string }[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-
   const [, setLoadingBackgrounds] = useState(false);
 
   const fetchBackgrounds = useCallback(async () => {
@@ -100,35 +114,28 @@ export default function VisualEffectsModal({
     if (isOpen) fetchBackgrounds();
   }, [isOpen, fetchBackgrounds]);
 
-  // Setup video preview
+  // The modal does NOT run its own processor. The `stream` prop is ALREADY the
+  // lobby's single processed stream (one pipeline for the whole screen), so we
+  // just render it. Selecting an effect calls onApplyEffect → the lobby's lone
+  // processor swaps — no second segmentation pipeline (was the stutter).
+  // Feature detection (lib/video/cameraEffects.ts): options this browser cannot run are hidden, with one calm line.
+  const [support] = useState<EffectSupport>(() => browserEffectSupport());
+  const { look, setLook } = useCameraLook();
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !stream || !isOpen) return;
-
     video.srcObject = stream;
-
-    // Ensure video plays
-    const playPromise = video.play();
-    if (playPromise !== undefined) {
-      playPromise.catch(() => {
-        // Silent fail - video play error
-      });
-    }
-
-    return () => {
-      if (video.srcObject) {
-        video.srcObject = null;
-      }
-    };
+    video.play().catch(() => {});
+    return () => { if (video) video.srcObject = null; };
   }, [stream, isOpen]);
 
-  // Preview shows the raw camera stream. The actual effect runs in LiveKit's track
-  // processor once the user joins the session — applied at the source so other
-  // participants and recordings see the processed video.
+  // --- selection handlers: the three effect types are mutually exclusive ---
 
   const handleBlurSelect = (blurId: string) => {
     setSelectedBlur(blurId);
     setSelectedBackground(null);
+    setChromaOn(false);
     const blur = BLUR_LEVELS.find(b => b.id === blurId);
     onApplyEffect({ type: 'blur', value: blur?.value || '0' });
   };
@@ -136,36 +143,45 @@ export default function VisualEffectsModal({
   const handleBackgroundSelect = (backgroundId: string) => {
     setSelectedBackground(backgroundId);
     setSelectedBlur('none');
+    setChromaOn(false);
     const allBackgrounds = [...VIRTUAL_BACKGROUNDS, ...customBackgroundsRef.current];
     const bg = allBackgrounds.find(b => b.id === backgroundId);
     onApplyEffect({ type: 'background', value: bg?.url || null });
   };
 
-  const handleRemoveBackground = () => {
-    setSelectedBackground(null);
-    setSelectedBlur('none');
-    onApplyEffect({ type: 'blur', value: '0' });
+  const handleChromaToggle = () => {
+    if (chromaOn) {
+      setChromaOn(false);
+      onApplyEffect({ type: 'blur', value: '0' });
+    } else {
+      setChromaOn(true);
+      setSelectedBlur('none');
+      setSelectedBackground(null);
+      onApplyEffect({ type: 'chroma', value: null, chroma });
+    }
+  };
+
+  const updateChroma = (patch: Partial<ChromaSettings>) => {
+    const next = { ...chroma, ...patch };
+    setChroma(next);
+    if (chromaOn) onApplyEffect({ type: 'chroma', value: null, chroma: next });
   };
 
   const handleUploadBackground = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
     setIsUploading(true);
     try {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('name', file.name);
-
       const res = await fetch(`${API_BASE_URL}/api/backgrounds`, {
         method: 'POST',
         credentials: 'include',
         headers: authHeaders(),
         body: formData,
       });
-
       if (!res.ok) throw new Error('Upload failed');
-
       const json = await res.json();
       await fetchBackgrounds();
       handleBackgroundSelect(json.data._id || json.data.id);
@@ -192,217 +208,237 @@ export default function VisualEffectsModal({
         headers: authHeaders(),
       });
       await fetchBackgrounds();
-      if (selectedBackground === backgroundId) handleRemoveBackground();
+      if (selectedBackground === backgroundId) handleBlurSelect('none');
     } catch {
       // non-fatal
     }
   };
 
+  const allBgs = [...VIRTUAL_BACKGROUNDS, ...customBackgrounds];
+
+  // `bare`: this is a two-pane layout (live preview beside scrolling controls)
+  // with its own internal overflow, so Modal's Panel padding and title row would
+  // fight it. Esc, focus trap, scroll lock and motion still come from Modal.
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            onClick={(e) => e.stopPropagation()}
-            className="bg-opus-dark-800/95 backdrop-blur-2xl rounded-2xl shadow-2xl w-full max-w-7xl max-h-[90vh] overflow-hidden border border-white/20 flex flex-col"
-          >
+    <Modal open={isOpen} onClose={onClose} maxWidth="max-w-5xl" bare>
+          <div className={`${tapeFontVars} flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[24px] max-sm:max-h-[calc(100dvh-32px)] border-2 border-black bg-white font-tape text-black shadow-[0_6px_0_0_#000]`}>
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-white/10">
-              <div>
-                <h2 className="text-xl font-bold text-white">Visual effects</h2>
-                <p className="text-sm text-gray-400 mt-1">
-                  Any effects you add will appear in the final recording.
-                </p>
+            <div className="flex items-center justify-between border-b border-black/10 px-6 py-5">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]"><Sparkles className="h-4 w-4" /></span>
+                <div>
+                  <h2 className="font-tape-display text-[22px] font-medium leading-tight">Visual effects</h2>
+                  <p className="text-[13px] text-[#4A4E55]">Everyone sees them, and they are in the recording.</p>
+                </div>
               </div>
               <button
                 onClick={onClose}
-                className="p-2 hover:bg-white/10 rounded-lg transition-colors"
+                className="rounded-full p-2 transition-colors hover:bg-[#F6F7F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
               >
-                <X className="w-5 h-5 text-gray-400" />
+                <X className="h-5 w-5 text-black" />
               </button>
             </div>
 
-            {/* Content - Split Layout */}
-            <div className="flex-1 flex overflow-hidden">
-              {/* Left: Options - 40% */}
-              <div className="w-[40%] overflow-y-auto p-6 space-y-6">
-              {/* Blur Section */}
-              <div>
-                <h3 className="text-white font-semibold mb-3">Blur</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {BLUR_LEVELS.map((blur) => (
-                    <button
-                      key={blur.id}
-                      onClick={() => handleBlurSelect(blur.id)}
-                      className={`aspect-video rounded-xl border-2 transition-all flex flex-col items-center justify-center relative overflow-hidden ${
-                        selectedBlur === blur.id && !selectedBackground
-                          ? 'border-opus-purple-500 bg-opus-purple-500/10'
-                          : 'border-white/10 bg-white/5 hover:bg-white/10'
-                      }`}
-                    >
-                      {blur.id === 'none' ? (
-                        <>
-                          <svg className="w-10 h-10 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <circle cx="12" cy="12" r="10" strokeWidth="2" />
-                            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" strokeWidth="2" strokeLinecap="round" />
-                          </svg>
-                          <span className="text-xs text-gray-400 mt-1">None</span>
-                        </>
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-3 gap-1 w-10">
-                            {Array.from({ length: 9 }).map((_, i) => (
-                              <div
-                                key={i}
-                                className="w-2.5 h-2.5 rounded-sm bg-white/30"
-                                style={{
-                                  filter: `blur(${parseInt(blur.value) / 5}px)`,
-                                }}
-                              />
-                            ))}
-                          </div>
-                          <span className="text-xs text-gray-400 mt-1">{blur.label}</span>
-                        </>
-                      )}
-                      {blur.id !== 'none' && selectedBlur === blur.id && !selectedBackground && (
-                        <div className="absolute top-1 right-1 w-5 h-5 bg-opus-purple-500 rounded-full flex items-center justify-center">
-                          <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                          </svg>
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Backgrounds Section */}
-              <div>
-                <h3 className="text-white font-semibold mb-3">Backgrounds</h3>
-                <div className="grid grid-cols-3 gap-3">
-                  {/* Upload Custom Background */}
-                  <label className="aspect-video rounded-xl border-2 border-dashed border-white/20 bg-white/5 hover:bg-white/10 transition-all flex flex-col items-center justify-center cursor-pointer relative overflow-hidden">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleUploadBackground}
-                      className="hidden"
-                      disabled={isUploading}
-                    />
-                    {isUploading ? (
-                      <div className="w-6 h-6 border-2 border-opus-purple-500 border-t-transparent rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <Plus className="w-6 h-6 text-gray-400 mb-1" />
-                        <span className="text-xs text-gray-400">Add</span>
-                      </>
-                    )}
-                  </label>
-
-                  {/* Virtual Backgrounds */}
-                  {VIRTUAL_BACKGROUNDS.map((bg) => (
-                    <button
-                      key={bg.id}
-                      onClick={() => handleBackgroundSelect(bg.id)}
-                      className={`aspect-video rounded-xl border-2 transition-all relative overflow-hidden ${
-                        selectedBackground === bg.id
-                          ? 'border-opus-purple-500'
-                          : 'border-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- preset background URL in aspect-video box; next/image needs remote-domain config */}
-                      <img
-                        src={bg.url}
-                        alt={bg.name}
-                        className="w-full h-full object-cover"
-                      />
-                      {selectedBackground === bg.id && (
-                        <div className="absolute top-1 right-1 w-5 h-5 bg-opus-purple-500 rounded-full flex items-center justify-center">
-                          <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                          </svg>
-                        </div>
-                      )}
-                    </button>
-                  ))}
-
-                  {/* Custom Uploaded Backgrounds */}
-                  {customBackgrounds.map((bg) => (
-                    <div key={bg.id} className="relative group">
-                      <button
-                        onClick={() => handleBackgroundSelect(bg.id)}
-                        className={`w-full aspect-video rounded-xl border-2 transition-all relative overflow-hidden ${
-                          selectedBackground === bg.id
-                            ? 'border-opus-purple-500'
-                            : 'border-white/10 hover:border-white/20'
-                        }`}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded background URL in aspect-video box; next/image needs remote-domain config */}
-                        <img
-                          src={bg.url}
-                          alt={bg.name}
-                          className="w-full h-full object-cover"
-                        />
-                        {selectedBackground === bg.id && (
-                          <div className="absolute top-1 right-1 w-5 h-5 bg-opus-purple-500 rounded-full flex items-center justify-center">
-                            <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                            </svg>
-                          </div>
-                        )}
-                      </button>
-                      {/* Delete Button */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteBackground(bg.id);
-                        }}
-                        className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-10"
-                      >
-                        <X className="w-4 h-4 text-white" />
-                      </button>
+            {/* Content — preview left (big), controls right (scroll) */}
+            <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+              {/* Live preview */}
+              <div className="lg:w-[52%] p-6 flex flex-col">
+                <div className="relative aspect-video w-full overflow-hidden rounded-[20px] border-2 border-black bg-black">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover scale-x-[-1]"
+                  />
+                  {!stream && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <p className="text-sm text-white/70">Camera is off</p>
                     </div>
-                  ))}
+                  )}
                 </div>
-              </div>
-</div>
-
-              {/* Right: Live Preview - 60% */}
-              <div className="w-[60%] border-l border-white/10 bg-white/5 p-6 flex flex-col relative">
-                <h3 className="text-white font-semibold mb-4">Preview</h3>
-                <div className="flex-1 flex items-center justify-center">
-                  <div className="relative w-full aspect-video bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 rounded-2xl overflow-hidden border border-white/10">
-                    <video
-                      ref={videoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover scale-x-[-1]"
-                    />
-                    {!stream && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <p className="text-gray-400">Camera is off</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <p className="text-xs text-gray-400 text-center mt-4">
-                  Preview shows your camera. The selected effect is applied once you join the session.
+                <p className="mt-3 text-center text-[13px] text-[#4A4E55]">
+                  {support.ai !== 'none' || support.chroma || support.grade ? 'Live preview: exactly how you will look in the session.' : 'Your camera works as normal.'}
                 </p>
               </div>
+
+              {/* Controls */}
+              <div className="space-y-7 overflow-y-auto border-black/10 px-6 py-6 lg:w-[48%] lg:border-l">
+                {support.note && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">{support.note}</p>}
+
+                {/* Blur — segmented pills */}
+                {support.ai !== 'none' && (<>
+                <section>
+                  <h3 className="mb-3 text-[15px] font-semibold">Blur</h3>
+                  <div className="grid grid-cols-3 gap-1 rounded-full border-[1.5px] border-black bg-white p-1">
+                    {BLUR_LEVELS.map((b) => {
+                      const active = !selectedBackground && !chromaOn && selectedBlur === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          onClick={() => handleBlurSelect(b.id)}
+                          className={`rounded-full py-2 text-[13px] font-medium transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
+                            active
+                              ? 'border-[1.5px] border-black bg-[#C7F000] text-black'
+                              : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* Backgrounds */}
+                <section>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Layers className="h-4 w-4" />
+                    <h3 className="text-[15px] font-semibold">Backgrounds</h3>
+                  </div>
+                  <div className="grid grid-cols-4 gap-2.5">
+                    <label className="flex aspect-video cursor-pointer flex-col items-center justify-center rounded-[14px] border-2 border-dashed border-black/40 bg-[#F6F7F8] transition-colors hover:border-black hover:bg-white">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleUploadBackground}
+                        className="hidden"
+                        disabled={isUploading}
+                      />
+                      {isUploading ? (
+                        <div className="h-5 w-5 animate-spin rounded-full border-2 border-black border-t-transparent" />
+                      ) : (
+                        <Plus className="h-5 w-5" />
+                      )}
+                    </label>
+
+                    {allBgs.map((bg) => {
+                      const isCustom = customBackgrounds.some(c => c.id === bg.id);
+                      return (
+                        <div key={bg.id} className="relative group">
+                          <button
+                            onClick={() => handleBackgroundSelect(bg.id)}
+                            className={`relative aspect-video w-full overflow-hidden rounded-[14px] transition-all ${
+                              selectedBackground === bg.id
+                                ? 'border-[3px] border-black shadow-[0_3px_0_0_#000]'
+                                : 'border-[1.5px] border-black/15 hover:border-black'
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element -- background URL in aspect-video box; next/image needs remote-domain config */}
+                            <img src={bg.url} alt={bg.name} className="w-full h-full object-cover" />
+                            {selectedBackground === bg.id && (
+                              <div className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-black bg-[#C7F000]">
+                                <svg className="h-3 w-3 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                </svg>
+                              </div>
+                            )}
+                          </button>
+                          {isCustom && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleDeleteBackground(bg.id); }}
+                              className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-cue-danger rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity shadow-lg z-10"
+                            >
+                              <X className="w-3 h-3 text-white" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                </>)}
+
+                {/* Green screen (chroma key) */}
+                {support.chroma && (
+                <section>
+                  <div className="overflow-hidden rounded-[18px] border-[1.5px] border-black bg-white">
+                    <button
+                      onClick={handleChromaToggle}
+                      className="flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-[#F6F7F8]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-black bg-[#C7F000]">
+                          <Wand2 className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="text-[15px] font-semibold">Green screen</p>
+                          <p className="text-[13px] text-[#4A4E55]">Removes a real green backdrop behind you</p>
+                        </div>
+                      </div>
+                      {/* toggle */}
+                      <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors border-[1.5px] border-black ${chromaOn ? 'bg-[#C7F000]' : 'bg-[#E3E5E8]'}`}>
+                        <span className={`inline-block h-4 w-4 transform rounded-full border-[1.5px] border-black bg-white transition-transform ${chromaOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                      </span>
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {chromaOn && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="space-y-4 border-t border-black/10 px-4 pb-4 pt-3">
+                            <Slider
+                              label="Tolerance"
+                              hint="How much green is removed"
+                              value={chroma.similarity ?? DEFAULT_CHROMA.similarity}
+                              min={0.1} max={0.7} step={0.01}
+                              onChange={(v) => updateChroma({ similarity: v })}
+                            />
+                            <Slider
+                              label="Edge smoothness"
+                              hint="Feather the cut-out edge"
+                              value={chroma.smoothness ?? DEFAULT_CHROMA.smoothness}
+                              min={0} max={0.3} step={0.005}
+                              onChange={(v) => updateChroma({ smoothness: v })}
+                            />
+                            <p className="text-[12px] leading-relaxed text-[#6B6F76]">
+                              Tip: green screen needs even lighting and a real green backdrop for clean edges. No backdrop? Use Blur or a Background above instead.
+                            </p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </section>
+                )}
+
+                {support.grade && <AutoFrameRow />}
+
+                {support.grade && <CameraLookSection look={look} onChange={setLook} />}
+
+                {(support.ai !== 'none' || support.chroma || support.grade) && <RecordOriginalToggle locked={recordingLocked} />}
+              </div>
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </div>
+    </Modal>
+  );
+}
+
+function Slider({
+  label, hint, value, min, max, step, onChange,
+}: {
+  label: string; hint: string; value: number; min: number; max: number; step: number;
+  onChange: (v: number) => void;
+}) {
+  const pct = ((value - min) / (max - min)) * 100;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between mb-1.5">
+        <span className="text-[13px] font-medium">{label}</span>
+        <span className="text-[12px] text-[#6B6F76]">{hint}</span>
+      </div>
+      <input
+        type="range"
+        min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full accent-black"
+        style={{ background: `linear-gradient(to right, #C7F000 ${pct}%, rgba(255,255,255,0.12) ${pct}%)` }}
+      />
+    </div>
   );
 }

@@ -349,7 +349,9 @@ Track every bug found here. Don't keep them in your head.
 
 | ID | Severity | Description | Status |
 |----|----------|-------------|--------|
-| _none yet_ |  |  |  |
+| KI-14 | Blocker | Socket.io handshake auth was cookie-order-dependent: frontend set a client-readable `accessToken` cookie (`AuthContext.tsx`) with the SAME name as the backend's httpOnly `accessToken`; `socketService.ts` matched the *first* `accessToken=` in the header, non-deterministically picking the wrong one → `Authentication required` → socket never connects → `useHostSession` autoJoin gated on `isConnected` never runs → studio hangs silently on "Joining…" with no user-facing error. | **FIXED** (2026-07-20): frontend now passes `auth: { token }` explicitly in the `io()` handshake (`SocketContext.tsx`); backend prefers `handshake.auth.token` over the cookie (`socketService.ts`). Verified via headless E2E: signaling + LiveKit join now succeed. |
+| KI-15 | Blocker | LiveKit `--dev` advertised its internal Docker network IP (`172.23.0.2`) as the ICE candidate address; the host browser can't route to it, so the WebRTC peer connection never establishes (`could not establish pc connection`). Signaling over `localhost:7880` works, media doesn't. User-visible symptom: session won't start, full-screen "Reconnecting — Attempting to restore your connection / Attempt N of 10" popup. | **FIXED** (2026-07-20): `docker-compose.dev.yml` livekit now runs `--node-ip 127.0.0.1` and pins RTC UDP to the single mapped port 7882. Verified via E2E: media connects, no popup, recording starts, blob (1.48 MB .webm) lands in R2, Recording+Track docs `status:ready`. |
+| KI-16 | Minor | After a recording uploads, the "Saving your recording" pill (`RecordingSafetyOverlays.tsx`) never transitions to "Recording saved" even though the upload + server-side processing cascade complete (Recording `status:ready`, blob in R2). The client-side completion signal (`uploadStats.completed` / upload worker `onComplete` → pill) isn't reaching the UI. | Open. Cosmetic but confusing — user can't tell the recording is safely saved. |
 
 Severity:
 - **Blocker:** users cannot use the app

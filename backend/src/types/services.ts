@@ -7,6 +7,8 @@ export interface TranscriptWord {
   end: number;
   text: string;
   confidence?: number;
+  /** Who said it, when a take is transcribed person by person. */
+  speaker?: string;
 }
 
 export interface Transcript {
@@ -14,6 +16,8 @@ export interface Transcript {
   words: TranscriptWord[];
   fullText: string;
   duration: number;
+  /** Where the speaker labels came from (Transcript.speakerSource). */
+  speakerSource?: 'tracks' | 'model' | 'none';
 }
 
 // ─── Media / FFmpeg ───────────────────────────────────────────────────────────
@@ -84,12 +88,32 @@ export interface InitiateUploadParams {
   sessionId?: string;
   /** Client-generated recordingId; groups uploads from the same recording session across participants. */
   recordingClientId?: string;
+  /**
+   * Set only for studio take segments. A take is recorded as one or more
+   * segments per stream (a new segment starts whenever a track dies and comes
+   * back), and the server stitches them once the client declares the take
+   * complete. File uploads leave these unset and keep the one-file-one-Recording
+   * path. See docs/STUDIO_FUNCTIONAL_GAPS.md S-1.
+   */
+  streamType?: TakeStreamType;
+  segmentIndex?: number;
+  /** Where this segment starts, in ms from the start of the take. */
+  segmentStartMs?: number;
+  /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/). */
+  multitrack?: string;
   fileName: string;
   fileSize: number;
   fileType: 'video' | 'audio' | 'image';
   mimeType: string;
   totalParts: number;
+  /** Library files only: what the browser matches a re-picked file against to resume ("lm:<ms>;h:<sha256 of first+last MB>"). */
+  fingerprint?: string;
+  /** Library files only: bytes per part, so a resumed upload cuts the file the same way. */
+  partSize?: number;
 }
+
+/** 'wav' = a person's mic again as lossless WAV (frontend lib/recording/PcmRecorder). */
+export type TakeStreamType = 'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music';
 
 export interface UploadResult {
   success: boolean;
@@ -134,6 +158,10 @@ export interface GenerateVoiceInput {
   projectId: string;
   speed?: number;
   format?: 'mp3' | 'opus' | 'aac' | 'flac';
+  /** Who asked: the file is named for them so only they can play it back (utils/uploadsAccess.ts). */
+  ownerId?: string;
+  /** Language of the text (ISO 639-1); hosted voices pick their accent from it. */
+  language?: string;
 }
 
 export interface GenerateVoiceResult {

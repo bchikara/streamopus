@@ -1,129 +1,39 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import { adminEnv, type AdminEnv } from './envGroups/admin';
+import { aiEnv, type AiEnv } from './envGroups/ai';
+import { coreEnv, type CoreEnv } from './envGroups/core';
+import { domainsEnv, type DomainsEnv } from './envGroups/domains';
+import { emailEnv, type EmailEnv } from './envGroups/email';
+import { mediaEnv, type MediaEnv } from './envGroups/media';
+import { signInEnv, type SignInEnv } from './envGroups/signIn';
+import { socialEnv, type SocialEnv } from './envGroups/social';
+import { ssoEnv, type SsoEnv } from './envGroups/sso';
+import { storageEnv, type StorageEnv } from './envGroups/storage';
+import { tokensEnv, type TokensEnv } from './envGroups/tokens';
+import { webEnv, type WebEnv } from './envGroups/web';
+export type { ProcessRole } from './envReaders';
 
-type NodeEnv = 'development' | 'production' | 'test';
-
-interface Env {
-  NODE_ENV: NodeEnv;
-  PORT: number;
-  USE_HTTPS: boolean;
-  DEBUG: boolean;
-
-  MONGODB_URI: string;
-  REDIS_HOST: string;
-  REDIS_PORT: number;
-
-  JWT_SECRET: string;
-  JWT_REFRESH_SECRET: string;
-  JWT_EXPIRE: string;
-  JWT_REFRESH_EXPIRE: string;
-
-  FRONTEND_URL: string;
-
-  R2_ENDPOINT: string;
-  R2_ACCESS_KEY_ID: string;
-  R2_SECRET_ACCESS_KEY: string;
-  R2_BUCKET_NAME: string;
-  CDN_URL: string;
-
-  LIVEKIT_API_KEY: string;
-  LIVEKIT_API_SECRET: string;
-  LIVEKIT_WS_URL: string;
-
-  EMAIL_USER: string;
-  EMAIL_APP_PASSWORD: string;
-  EMAIL_FROM: string;
-
-  GOOGLE_CLIENT_ID: string;
-  GITHUB_CLIENT_ID: string;
-  GITHUB_CLIENT_SECRET: string;
-
-  TRANSCRIPTION_API_URL: string;
-  TRANSCRIPTION_WEBHOOK_SECRET: string;
-  TRANSLATION_SERVICE_URL: string;
-  TRANSLATION_HEALTH_URL: string;
-  TTS_SERVICE_URL: string;
-
-  ADMIN_USER_ID: string;
-  CHUNK_RETENTION_DAYS: number;
-}
-
-function required(key: string, fallback?: string): string {
-  const value = process.env[key] ?? fallback;
-  if (value === undefined || value === '') {
-    throw new Error(`Missing required env var: ${key}`);
-  }
-  return value;
-}
-
-function optional(key: string, fallback: string): string {
-  return process.env[key] ?? fallback;
-}
-
-function num(key: string, fallback: number): number {
-  const raw = process.env[key];
-  if (raw === undefined || raw === '') return fallback;
-  const parsed = Number(raw);
-  if (Number.isNaN(parsed)) throw new Error(`Env var ${key} must be a number, got "${raw}"`);
-  return parsed;
-}
-
-function bool(key: string, fallback: boolean): boolean {
-  const raw = process.env[key];
-  if (raw === undefined) return fallback;
-  return raw === 'true' || raw === '1';
-}
-
-function nodeEnv(): NodeEnv {
-  const v = process.env.NODE_ENV;
-  if (v === 'production' || v === 'test') return v;
-  return 'development';
-}
-
-const NODE_ENV = nodeEnv();
-const IS_PROD = NODE_ENV === 'production';
+/**
+ * Every server setting, read once at start-up from the environment (and
+ * backend/.env). Callers import `env` from here only. The settings live in
+ * one module per area under config/envGroups/ (a doc comment per variable);
+ * a new setting goes in its area's interface and value object, then
+ * `node scripts/deploy/env-doc.mjs --write`. The spread order below is the
+ * order of the generated table in docs/DEPLOY.md (env-doc.mjs reads it).
+ * A required variable throws here, at start-up (config/envReaders.ts).
+ */
+export type Env = CoreEnv & TokensEnv & WebEnv & StorageEnv & MediaEnv & EmailEnv & SocialEnv & SignInEnv & SsoEnv & DomainsEnv & AiEnv & AdminEnv;
 
 export const env: Env = {
-  NODE_ENV,
-  PORT: num('PORT', 8000),
-  USE_HTTPS: bool('USE_HTTPS', false),
-  DEBUG: bool('DEBUG', !IS_PROD),
-
-  MONGODB_URI: required('MONGODB_URI'),
-  REDIS_HOST: optional('REDIS_HOST', '127.0.0.1'),
-  REDIS_PORT: num('REDIS_PORT', 6379),
-
-  JWT_SECRET: required('JWT_SECRET'),
-  JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),
-  JWT_EXPIRE: optional('JWT_EXPIRE', '15m'),
-  JWT_REFRESH_EXPIRE: optional('JWT_REFRESH_EXPIRE', '30d'),
-
-  FRONTEND_URL: optional('FRONTEND_URL', 'http://localhost:3000'),
-
-  R2_ENDPOINT: IS_PROD ? required('R2_ENDPOINT') : optional('R2_ENDPOINT', ''),
-  R2_ACCESS_KEY_ID: IS_PROD ? required('R2_ACCESS_KEY_ID') : optional('R2_ACCESS_KEY_ID', ''),
-  R2_SECRET_ACCESS_KEY: IS_PROD ? required('R2_SECRET_ACCESS_KEY') : optional('R2_SECRET_ACCESS_KEY', ''),
-  R2_BUCKET_NAME: optional('R2_BUCKET_NAME', 'opus-recordings'),
-  CDN_URL: optional('CDN_URL', ''),
-
-  LIVEKIT_API_KEY: optional('LIVEKIT_API_KEY', 'devkey'),
-  LIVEKIT_API_SECRET: optional('LIVEKIT_API_SECRET', 'secret'),
-  LIVEKIT_WS_URL: optional('LIVEKIT_WS_URL', 'ws://localhost:7880'),
-
-  EMAIL_USER: optional('EMAIL_USER', ''),
-  EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
-  EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@streamopus.local'),
-
-  GOOGLE_CLIENT_ID: optional('GOOGLE_CLIENT_ID', ''),
-  GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),
-  GITHUB_CLIENT_SECRET: optional('GITHUB_CLIENT_SECRET', ''),
-
-  TRANSCRIPTION_API_URL: optional('TRANSCRIPTION_API_URL', 'http://localhost:5002'),
-  TRANSCRIPTION_WEBHOOK_SECRET: optional('TRANSCRIPTION_WEBHOOK_SECRET', ''),
-  TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
-  TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
-  TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
-
-  ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),
-  CHUNK_RETENTION_DAYS: num('CHUNK_RETENTION_DAYS', 30),
+  ...coreEnv,
+  ...tokensEnv,
+  ...webEnv,
+  ...storageEnv,
+  ...mediaEnv,
+  ...emailEnv,
+  ...socialEnv,
+  ...signInEnv,
+  ...ssoEnv,
+  ...domainsEnv,
+  ...aiEnv,
+  ...adminEnv,
 };

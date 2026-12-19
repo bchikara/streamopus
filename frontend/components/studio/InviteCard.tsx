@@ -1,131 +1,88 @@
 'use client';
-import { Users } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, Loader2, Mail, UserPlus, X } from 'lucide-react';
+import { InviteLinks } from '@/components/studio/InviteLinks';
+import { InviteSheet } from '@/components/tape/invite/InviteSheet';
+import { StudioLinksSection, useStudioInviteSession } from '@/components/studio/modals/InvitePeopleModal';
+import { useSession } from '@/contexts/SessionContext';
+import { API_BASE_URL } from '@/lib/api-config';
 
 interface InviteCardProps {
   sessionId: string;
   onClose: () => void;
-  selectedRole: 'guest' | 'producer' | 'host';
-  onRoleChange: (role: 'guest' | 'producer' | 'host') => void;
-  copiedLink: boolean;
-  onCopy: () => void;
 }
 
-export function InviteCard({
-  sessionId,
-  onClose,
-  selectedRole,
-  onRoleChange,
-  copiedLink,
-  onCopy,
-}: InviteCardProps) {
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const SECONDARY = `inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`;
+
+/**
+ * The empty seat next to you while nobody has joined (Meet's "Your meeting's
+ * ready": one short card with the link and "add others", not a form). One
+ * email box, the link and a ready message; producers, roles and who is
+ * invited are under "More options" (the full invite panel).
+ */
+export function InviteCard({ sessionId, onClose }: InviteCardProps) {
+  const { sessions, refetchSessions } = useSession();
+  const session = sessions.find((s) => s.id === sessionId);
+  const [email, setEmail] = useState('');
+  const [state, setState] = useState<{ kind: 'idle' | 'sending' | 'sent' | 'error'; text?: string }>({ kind: 'idle' });
+  const [copied, setCopied] = useState<'link' | 'message' | null>(null);
+  const [more, setMore] = useState(false);
+  const sheet = useStudioInviteSession(sessionId, more);
+  const link = session?.shareToken && typeof window !== 'undefined' ? `${window.location.origin}/join/${session.shareToken}` : null;
+
+  const copy = (what: 'link' | 'message') => {
+    if (!link || !session) return;
+    const text = what === 'link' ? link : `You're invited to ${session.name}.\nJoin from your browser (no download, no account): ${link}\nBefore you join: wear headphones and find a quiet room.`;
+    void navigator.clipboard.writeText(text).then(() => { setCopied(what); window.setTimeout(() => setCopied(null), 2000); });
+  };
+  const send = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    const to = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setState({ kind: 'error', text: 'Enter an email address.' }); return; }
+    setState({ kind: 'sending' });
+    const token = localStorage.getItem('token');
+    try {
+      const r = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}/invites`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ emails: [to], role: 'guest' }) });
+      if (!r.ok) throw new Error(((await r.json()) as { message?: string }).message || 'Could not send it.');
+      setEmail(''); setState({ kind: 'sent', text: `Invite sent to ${to}.` }); void refetchSessions();
+    } catch (err) { setState({ kind: 'error', text: err instanceof Error ? err.message : 'Could not send it.' }); }
+  };
+
   return (
-    <div className="w-full h-full bg-white/5 backdrop-blur-xl rounded-2xl shadow-2xl flex flex-col border border-white/10 overflow-hidden relative">
-      {/* Close button */}
-      <button
-        onClick={onClose}
-        className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center text-gray-500 hover:text-white transition-colors rounded-full hover:bg-white/5 z-10"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-        </svg>
+    <div className="relative flex h-full w-full overflow-y-auto rounded-[28px] bg-[#F6F7F8] p-6 text-black">
+      <button type="button" onClick={onClose} aria-label="Hide" title="Hide until someone joins" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-black/5 hover:text-black ${FOCUS}`}>
+        <X size={16} />
       </button>
-
-      <div className="p-4 md:p-6 overflow-y-auto h-full flex items-center justify-center">
-        <div className="space-y-4 md:space-y-6 text-center max-w-lg w-full">
-          {/* Heading */}
-          <div>
-            <h2 className="text-white text-2xl font-bold mb-2">Invite people</h2>
-            <p className="text-gray-400 text-sm">
-              Invite people to join you for a recording session.
-            </p>
+      {/* m-auto rather than flex centering: when the tile is short the card scrolls instead of losing its top. */}
+      <div className="m-auto w-full max-w-[420px] py-2">
+        <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-black bg-[#C7F000]"><UserPlus size={20} /></span>
+        <h2 className="mt-4 font-tape-display text-[26px] font-medium leading-tight">Invite people</h2>
+        <p className="mt-1 text-[15px] text-[#4A4E55]">They join from the browser and wait backstage until you bring them on.</p>
+        {session ? (
+          <>
+            <form onSubmit={send} className="mt-5 flex gap-2">
+              <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setState({ kind: 'idle' }); }} placeholder="Guest's email" aria-label="Guest's email"
+                className="min-w-0 flex-1 rounded-full border-[1.5px] border-black bg-white px-4 py-2.5 text-[15px] outline-none placeholder:text-[#9AA0A8] focus-visible:shadow-[0_0_0_3px_#C7F000]" />
+              <button type="submit" disabled={state.kind === 'sending'} className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2.5 text-[14px] font-semibold shadow-[0_3px_0_0_#000] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`}>
+                {state.kind === 'sending' ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />} Send invite
+              </button>
+            </form>
+            {state.text && <p role={state.kind === 'error' ? 'alert' : 'status'} className={`mt-2 text-[14px] ${state.kind === 'error' ? 'text-[#C42A14]' : 'font-medium'}`}>{state.text}</p>}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => copy('link')} disabled={!link} className={SECONDARY}>{copied === 'link' ? <Check size={15} /> : <Copy size={15} />} {copied === 'link' ? 'Copied' : 'Copy link'}</button>
+              <button type="button" onClick={() => copy('message')} disabled={!link} className={SECONDARY}>{copied === 'message' ? <Check size={15} /> : <Copy size={15} />} {copied === 'message' ? 'Copied' : 'Copy message'}</button>
+              <button type="button" onClick={() => setMore(true)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>More options</button>
+            </div>
+          </>
+        ) : (
+          <div className="mt-5 space-y-3">
+            <InviteLinks sessionId={sessionId} compact />
+            <button type="button" onClick={() => setMore(true)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>Email an invite</button>
           </div>
-
-          {/* Icon placeholder */}
-          <div className="w-32 h-32 md:w-48 md:h-48 mx-auto bg-gradient-to-br from-opus-purple-600/20 to-opus-gold-500/20 rounded-full flex items-center justify-center">
-            <Users className="w-16 h-16 md:w-24 md:h-24 text-opus-purple-400" strokeWidth={1.5} />
-          </div>
-
-          {/* Share Link Section */}
-          <div className="space-y-3 text-left">
-            <div className="flex items-center gap-2 text-white">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-              </svg>
-              <span className="font-semibold text-sm">Share a link</span>
-            </div>
-            <p className="text-gray-400 text-xs">
-              Copy the link below and share with others.
-            </p>
-
-            <div className="bg-white/5 backdrop-blur-xl rounded-xl p-3 border border-white/10">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={`${window.location.origin}/studio/${sessionId}?role=${selectedRole}`}
-                  readOnly
-                  className="flex-1 bg-transparent text-gray-300 text-xs outline-none font-mono"
-                />
-                <select
-                  value={selectedRole}
-                  onChange={(e) => onRoleChange(e.target.value as 'guest' | 'producer' | 'host')}
-                  className="bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer"
-                >
-                  <option value="guest">Guest</option>
-                  <option value="producer">Producer</option>
-                  <option value="host">Host</option>
-                </select>
-                <button
-                  onClick={onCopy}
-                  className="px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white text-xs font-semibold rounded-lg transition-all shadow-lg shadow-opus-purple-600/20 whitespace-nowrap"
-                >
-                  {copiedLink ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-white/10"></div>
-            </div>
-            <div className="relative flex justify-center">
-              <span className="px-3 bg-white/5 text-gray-500 text-xs">Or</span>
-            </div>
-          </div>
-
-          {/* Invite via Email Section */}
-          <div className="space-y-3 text-left">
-            <div className="flex items-center gap-2 text-white">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-              <span className="font-semibold text-sm">Invite via email</span>
-            </div>
-            <p className="text-gray-400 text-xs">
-              An email with instructions on how to join will be sent to all invitees.
-            </p>
-
-            <div className="bg-white/5 backdrop-blur-xl rounded-xl p-3 border border-white/10">
-              <div className="flex items-center gap-2">
-                <input
-                  type="email"
-                  placeholder="example@email.com"
-                  className="flex-1 bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors placeholder:text-gray-500"
-                />
-                <select className="bg-white/5 text-white text-xs px-3 py-2 rounded-lg border border-white/10 outline-none focus:border-opus-purple-600 transition-colors backdrop-blur-xl hover:bg-white/10 cursor-pointer">
-                  <option value="guest">Guest</option>
-                  <option value="producer">Producer</option>
-                  <option value="host">Host</option>
-                </select>
-                <button className="px-4 py-2 bg-opus-purple-600 hover:bg-opus-purple-700 text-white text-xs font-semibold rounded-lg transition-all shadow-lg shadow-opus-purple-600/20 whitespace-nowrap">
-                  Send invite
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
+      {more && sheet.session && <InviteSheet session={sheet.session} onClose={() => setMore(false)} onChanged={sheet.reload} extra={<StudioLinksSection sessionId={sessionId} />} />}
     </div>
   );
 }

@@ -52,13 +52,6 @@ export interface SessionStatePayload {
   };
 }
 
-export interface JoinRequestPayload {
-  socketId: string;
-  userId: string;
-  userName: string;
-  role: 'guest' | 'producer';
-}
-
 export interface ParticipantMediaStatePayload {
   socketId: string;
   participantId: string;
@@ -101,7 +94,13 @@ export interface RecordingStartedPayload {
   recordingId: string;
   recordingStartTime?: number;
   sessionStartTime?: number;
+  /** The server's clock as it sent this, so a device can place recordingStartTime on its own clock. */
+  serverNow?: number;
   recommendedQuality?: RecordingQualityHint;
+  /** The take records mics only (audio-only mode). Set by the server from the session. */
+  audioOnly?: boolean;
+  /** False: the webinar's recording policy keeps guests from recording a local copy. */
+  guestLocal?: boolean;
 }
 
 export interface RecordingStoppedPayload {
@@ -110,26 +109,20 @@ export interface RecordingStoppedPayload {
   recordingId: string;
 }
 
-export interface HostMigrationPayload {
-  sessionId: string;
-  reason: string;
-  shouldFinalizeRecording?: boolean;
-  recordingId?: string;
-  message?: string;
-}
-
 /** Events the server emits to clients. */
 export interface ServerToClientEvents {
   'session-state': (payload: SessionStatePayload) => void;
   'session-started': (payload: { sessionId: string }) => void;
-  'session-ended': (payload: { sessionId: string }) => void;
+  'session-ended': (payload: { sessionId: string; reason?: 'host-ended' | 'host-left' }) => void;
+  /** The host dropped out; the show waits for them until endsAt (backend services/hostPresence.ts). */
+  'host-away': (payload: { sessionId: string; endsAt: number }) => void;
+  'host-back': (payload: { sessionId: string }) => void;
 
   'existing-participants': (payload: ParticipantDescriptor[]) => void;
   'participant-joined': (payload: ParticipantDescriptor) => void;
   'participant-left': (payload: ParticipantLeftPayload) => void;
   'participant-reconnecting': (payload: { socketId: string; userId?: string; userName?: string }) => void;
   'participant-timeout-removed': (payload: ParticipantTimeoutPayload) => void;
-  'promoted-to-host': (payload: HostMigrationPayload) => void;
 
   'participant-camera-changed': (payload: ParticipantMediaStatePayload) => void;
   'participant-mic-changed': (payload: ParticipantMediaStatePayload) => void;
@@ -138,10 +131,6 @@ export interface ServerToClientEvents {
   'participant-screen-share-stopped': (payload: ScreenShareStatePayload) => void;
   'participant-reaction': (payload: ReactionPayload) => void;
 
-  'join-request': (payload: JoinRequestPayload) => void;
-  'join-request-removed': (payload: { socketId: string }) => void;
-  'join-approved': (payload: { sessionId: string }) => void;
-  'join-rejected': (payload: { sessionId: string; reason?: string }) => void;
   'join-error': (payload: { sessionId: string; error: string }) => void;
 
   'recording-started': (payload: RecordingStartedPayload) => void;
@@ -155,19 +144,14 @@ export interface ServerToClientEvents {
     recordingId: string | null;
     participantJoinTime: number;
     recommendedQuality: RecordingQualityHint;
+    audioOnly?: boolean;
+    guestLocal?: boolean;
   }) => void;
+  'recording-mode': (payload: { sessionId: string; audioOnly: boolean }) => void;
 }
 
 /** Events the client emits to the server. */
 export interface ClientToServerEvents {
-  'request-join-studio': (payload: {
-    sessionId: string;
-    userId: string;
-    userName: string;
-    role: 'guest' | 'producer';
-  }) => void;
-  'approve-join-request': (payload: { sessionId: string; socketId: string }) => void;
-  'reject-join-request': (payload: { sessionId: string; socketId: string }) => void;
   'check-session-state': (payload: { sessionId: string; userId: string }) => void;
 
   'start-session': (sessionId: string) => void;
@@ -180,11 +164,11 @@ export interface ClientToServerEvents {
   'screen-share-started': (payload: { sessionId: string | null }) => void;
   'screen-share-stopped': (payload: { sessionId: string | null }) => void;
 
+  /** The server makes the take and answers its id (lib/recording/requestTake.ts); a browser never names one. */
   'start-recording': (payload: {
     sessionId: string;
-    recordingId: string;
     recommendedQuality: RecordingQualityHint;
-  }) => void;
+  }, ack: (answer: unknown) => void) => void;
   'stop-recording': (payload: { sessionId: string; recordingId: string }) => void;
   'query-recording-state': (payload: { sessionId: string }) => void;
 

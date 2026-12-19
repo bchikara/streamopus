@@ -8,29 +8,37 @@ import { getIO } from '../services/socketService';
 import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { WaveformJob } from '../types/jobs';
+import { emitToRecordingOwner } from '../services/ownerEmit';
+import { ffArgs } from '../utils/ffmpegInput';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { WaveformJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const STALL_THRESHOLD_MS = 30_000;
 const CHUNK_TTL_MS = 60 * 60 * 1000;
 const VIDEO_EXTENSIONS = /\.(webm|mp4|mkv|mov|avi)$/i;
 const R2_KEY_PREFIXES = ['uploads/', 'processed/'];
 
 export const waveformQueue = new Queue<WaveformJob>('waveform-generation', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
 });
+const watch = monitorQueue(waveformQueue);
 
-waveformQueue.process(async (job) => {
+workOn(waveformQueue).process(watch(async (job) => {
   const { recordingId, trackId, audioFilePath } = job.data;
-  const io = getIO();
+  // Best-effort io — getIO() can throw "Socket.io not initialized"; a UI emit
+  // must never fail waveform generation.
+  let io: ReturnType<typeof getIO> | null = null;
+  try { io = getIO(); } catch { io = null; }
   let localAudioPath: string | null = null;
   let extractedAudioPath: string | null = null;
   let downloadedFromR2Path: string | null = null;
 
-  const emitProgress = (progress: number, status: string) =>
-    io.emit('waveform-progress', { recordingId, trackId, progress, status });
+  const emitProgress = (progress: number, status: string) => {
+    try { io?.emit('waveform-progress', { recordingId, trackId, progress, status }); } catch { /* non-critical */ }
+  };
 
   try {
     emitProgress(0, 'Starting waveform generation...');
@@ -56,11 +64,11 @@ waveformQueue.process(async (job) => {
       extractedAudioPath = pathModule.join(os.tmpdir(), `waveform-audio-${trackId}-${Date.now()}.wav`);
 
       await new Promise<void>((resolve, reject) => {
-        const ffmpeg = spawn('ffmpeg', [
+        const ffmpeg = spawn('ffmpeg', ffArgs('ffmpeg', [
           '-i', localAudioPath!,
           '-vn', '-acodec', 'pcm_s16le', '-ar', '44100', '-ac', '2', '-y',
           extractedAudioPath!,
-        ]);
+        ]));
 
         let stderr = '';
         ffmpeg.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
@@ -115,12 +123,12 @@ waveformQueue.process(async (job) => {
       throw new Error(`Track ${trackId} not found in Track collection or Recording.tracks`);
     }
 
-    io.emit('waveform-complete', { recordingId, trackId, waveformData });
+    try { io?.emit('waveform-complete', { recordingId, trackId, waveformData }); } catch { /* non-critical */ }
 
     return { success: true, waveformDataLength: waveformData.length };
   } catch (error) {
     logger.error('Waveform generation failed', { recordingId, trackId, error: (error as Error).message });
-    io.emit('waveform-error', { recordingId, trackId, error: (error as Error).message });
+    try { io?.emit('waveform-error', { recordingId, trackId, error: (error as Error).message }); } catch { /* non-critical */ }
     throw error;
   } finally {
     const fs = await import('fs');
@@ -131,7 +139,7 @@ waveformQueue.process(async (job) => {
       try { await R2FileManager.deleteTempFile(downloadedFromR2Path); } catch { /* best-effort cleanup */ }
     }
   }
-});
+}));
 
 waveformQueue.on('completed', async (job) => {
   logger.debug('Waveform job completed', { jobId: job.id });
@@ -141,9 +149,8 @@ waveformQueue.on('completed', async (job) => {
 
 waveformQueue.on('failed', async (job, err) => {
   logger.error('Waveform job failed', { jobId: job?.id, error: err.message });
-  const io = getIO();
   if (job?.data) {
-    io.emit('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message });
+    try { emitToRecordingOwner('waveform-error', { recordingId: job.data.recordingId, trackId: job.data.trackId, error: err.message }); } catch { /* non-critical */ }
   }
   try { await job.remove(); } catch { /* best-effort */ }
   const { QueueManagementService } = await import('../services/queueManagementService');
@@ -152,11 +159,12 @@ waveformQueue.on('failed', async (job, err) => {
 
 waveformQueue.on('stalled', async (job) => {
   logger.warn('Waveform job stalled', { jobId: job.id });
-  const io = getIO();
-  io.emit('waveform-progress', {
-    recordingId: job.data.recordingId, trackId: job.data.trackId,
-    progress: 0, status: 'Retrying waveform generation...',
-  });
+  try {
+    emitToRecordingOwner('waveform-progress', {
+      recordingId: job.data.recordingId, trackId: job.data.trackId,
+      progress: 0, status: 'Retrying waveform generation...',
+    });
+  } catch { /* non-critical */ }
 });
 
 waveformQueue.on('active', async (job) => {

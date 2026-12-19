@@ -1,0 +1,12 @@
+# Build context is the repository root; send only what the backend image needs.
+*
+!package.json
+!package-lock.json
+!frontend/package.json
+!backend/package.json
+!backend/tsconfig.json
+!backend/tsconfig.build.json
+!backend/src
+!backend/assets
+backend/src/**/__checks__
+**/.DS_Store
