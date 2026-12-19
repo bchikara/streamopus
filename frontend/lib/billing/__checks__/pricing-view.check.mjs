@@ -32,6 +32,7 @@ t('every paid plan in plans.ts makes a card with its own numbers', () => {
     assert.equal(text.includes('Autopilot'), p.autopilot, `${p.id} autopilot`);
     assert.equal(text.includes('Webinars'), p.webinars, `${p.id} webinars`);
     assert.equal(text.includes('Large meetings'), p.largeMeetings, `${p.id} large meetings`);
+    assert.ok(text.includes(`up to ${p.meetingMaxParticipants} people`), `${p.id} meeting size from plans.ts`);
     assert.ok(!/AI hour|streaming hour/.test(text), 'the old labels are gone');
   }
 });

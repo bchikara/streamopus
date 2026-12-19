@@ -114,10 +114,13 @@ const FEATURE_WORDS: Record<PlanFeature, string> = {
   largeMeetings: 'Large meetings are part of the Business plan.',
 };
 
+/** The words of a plan-feature refusal. */
+export const featureMessage = (feature: PlanFeature): string => `${FEATURE_WORDS[feature]} Choose a plan to turn it on.`;
+
 /** A feature only some plans have (autopilot, webinars, large meetings), or null when the plan includes it. */
 export function featureRefusal(plan: Plan, feature: PlanFeature, enforced: boolean): Refusal | null {
   if (!enforced || plan[feature]) return null;
-  return { status: 402, code: 'plan-feature', feature, message: `${FEATURE_WORDS[feature]} Choose a plan to turn it on.` };
+  return { status: 402, code: 'plan-feature', feature, message: featureMessage(feature) };
 }
 
 /** The "Made with Cue" end card and badge: always on the trial and read-only; a paid plan may turn it off. */

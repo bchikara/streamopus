@@ -1,6 +1,7 @@
 import { asNumber, asRecord, asString } from '../types';
 import { guard, revokeEndpoint, startGuard, tokenEndpoint } from './fakeTokens';
 import { nextNumber, notFound, onReset, reply, type Req } from './fakeState';
+import { xUsers } from './fakeXUsers';
 
 /**
  * Fake LinkedIn (OAuth, /v2/userinfo, Videos API initializeUpload -> ranged
@@ -121,6 +122,8 @@ export function xApi(req: Req): Response {
   if (req.method === 'POST' && p === '/2/oauth2/revoke') return revokeEndpoint('x', req);
   const denied = guard('x', req);
   if (denied) return denied;
+  const users = xUsers(req, STUB_X);
+  if (users) return users;
   if (req.method === 'GET' && p === '/2/users/me') {
     return reply(200, { data: { id: STUB_X.id, name: STUB_X.name, username: STUB_X.username, profile_image_url: 'https://pbs.twimg.com/stub-avatar.jpg', subscription_type: 'None' } });
   }

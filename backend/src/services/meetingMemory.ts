@@ -11,6 +11,7 @@ import { autoNotes, notesFromLines, notesOf } from './meetingNotesStore';
 import { isMeetingCrew, meetingReader, type MeetingFacts } from './meetingReaders';
 import { hidesAny, mayRead as mayReadLine } from '../utils/meetingRoomLines';
 import { llmUnder, policyFor } from './meetingPolicy';
+import { meetingAutomationOf } from './billing/meetingSeats';
 
 /**
  * Meeting memory (tracker mtg-memory): what Cue keeps for a person across
@@ -101,6 +102,21 @@ export interface SyncOptions {
   only?: string;
   /** For checks: a fake client. */
   llm?: LlmClient;
+  /**
+   * The automatic build when the meeting ends: follows the meeting's payer
+   * (services/billing/meetingSeats.ts). Read-only or no payer keeps nothing;
+   * a plan without autopilot keeps the notes and rules but asks no model.
+   */
+  auto?: boolean;
+}
+
+/** The options an automatic build may use, or null when nothing automatic runs for this meeting's payer. */
+async function autoOptions(m: MemoryMeeting, opts: SyncOptions): Promise<SyncOptions | null> {
+  if (!opts.auto) return opts;
+  const level = await meetingAutomationOf(m);
+  if (level === 'full') return opts;
+  logger.info('Meeting memory: automatic build limited by the plan', { meetingId: String(m._id), level });
+  return level === 'none' ? null : { ...opts, ai: false };
 }
 
 async function aiFacts(m: MemoryMeeting, lines: MemoryMeeting['lines'], aiWriting: boolean, opts: SyncOptions): Promise<MemoryItem[] | null> {
@@ -132,10 +148,12 @@ function rememberedNotes(m: MemoryMeeting, lines: MemoryMeeting['lines']) {
 }
 
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
-export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
+export async function syncMeetingMemory(meetingId: string, asked: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
   const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered crew').lean<MemoryMeeting>();
   if (!m || m.status !== 'ended') return 0;
+  const opts = await autoOptions(m, asked);
+  if (!opts) return 0;
   // The workspace's meeting rules (utils/meetingPolicy.ts): memory off keeps nothing new; AI writing off keeps the model out.
   const { policy } = await policyFor(m);
   if (!policy.memory) return 0;

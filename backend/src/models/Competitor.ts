@@ -2,19 +2,25 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 /**
  * Public channels a workspace follows next to its own (social-demographics-
- * competitors; Metricool / vidIQ competitors). YouTube channel ids only for
- * now; up to 10 per workspace (services/social/competitors/). Only public
- * numbers are kept (subscribers when the channel shows them, uploads, total
- * views, average views of the latest uploads), read once a day into
+ * competitors; Metricool / vidIQ competitors). YouTube channels, Instagram
+ * Business or Creator accounts (Business Discovery) and X accounts (users
+ * lookup); up to 10 per platform per workspace (services/social/competitors/).
+ * Instagram ids are stored `ig:<id>` and X ids `x:<id>` so they never collide
+ * with each other or a YouTube id. Only public numbers are kept (subscribers
+ * or followers when shown, uploads or posts, YouTube's total views, average
+ * views or engagement of the latest uploads), read once a day into
  * ChannelStat, also for the workspace's own connected channels (`own`).
  * Deleted with the workspace; the person who added one is forgotten (not the
  * row) when their account goes.
  */
 
+export const COMPETITOR_PLATFORMS = ['youtube', 'instagram', 'x'] as const;
+export type CompetitorPlatform = typeof COMPETITOR_PLATFORMS[number];
+
 export interface ICompetitor extends Document {
   workspaceId: mongoose.Types.ObjectId;
-  platform: 'youtube';
-  /** The platform's channel id (UC + 22). */
+  platform: CompetitorPlatform;
+  /** YouTube's channel id (UC + 22), `ig:<Instagram user id>` or `x:<X user id>`. */
   channelId: string;
   title: string;
   handle?: string;
@@ -29,7 +35,7 @@ export interface ICompetitor extends Document {
 
 const CompetitorSchema = new Schema<ICompetitor>({
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
-  platform: { type: String, enum: ['youtube'], default: 'youtube' },
+  platform: { type: String, enum: COMPETITOR_PLATFORMS, default: 'youtube' },
   channelId: { type: String, required: true, maxlength: 40 },
   title: { type: String, default: '', maxlength: 200 },
   handle: { type: String, maxlength: 100 },
@@ -57,6 +63,8 @@ export interface IChannelStat extends Document {
   views: number;
   /** Average views of the latest uploads (up to 10), when it has any. */
   avgViews?: number;
+  /** Instagram: average likes plus comments of the latest posts (up to 10). */
+  avgEngagement?: number;
   /** How many of those uploads came out in the last 30 days. */
   recentUploads: number;
   takenAt: Date;
@@ -72,6 +80,7 @@ const ChannelStatSchema = new Schema<IChannelStat>({
   videos: { type: Number, default: 0 },
   views: { type: Number, default: 0 },
   avgViews: { type: Number },
+  avgEngagement: { type: Number },
   recentUploads: { type: Number, default: 0 },
   takenAt: { type: Date, required: true },
   expiresAt: { type: Date, required: true },

@@ -13,7 +13,7 @@ import type { Share } from '../../../models/AudienceSnapshot';
  * screen, never filled in.
  */
 
-export interface AudienceRead { from: string; to: string; age: Share[]; gender: Share[]; country: Share[]; device: Share[]; views?: number }
+export interface AudienceRead { from: string; to: string; age: Share[]; gender: Share[]; country: Share[]; device: Share[]; city: Share[]; hours: Share[]; followers?: number; views?: number }
 
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const num = (v: unknown): number => (typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN);
@@ -66,7 +66,7 @@ export async function readYoutubeAudience(http: Http, token: string, now: number
   return {
     from: window.startDate, to: window.endDate,
     age: sharesBy(ageGender, 'ageGroup', 'viewerPercentage', 100), gender: sharesBy(ageGender, 'gender', 'viewerPercentage', 100),
-    country: sharesBy(country, 'country', 'views').slice(0, 10), device: sharesBy(device, 'deviceType', 'views'),
+    country: sharesBy(country, 'country', 'views').slice(0, 10), device: sharesBy(device, 'deviceType', 'views'), city: [], hours: [],
     ...(views !== undefined ? { views } : {}),
   };
 }

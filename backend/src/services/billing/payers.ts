@@ -56,6 +56,16 @@ export async function sessionPayerOf(id: unknown): Promise<string | null> {
   return (s.projectId ? await showPayerId(s.projectId) : null) ?? (s.userId ? String(s.userId) : null);
 }
 
+/**
+ * A meeting's payer (its notes, connector autopilot, memory): the owner of the
+ * workspace the meeting was stamped with, else its session's payer. Null when
+ * neither is found, which every caller treats as "not allowed".
+ */
+export async function meetingPayerOf(m: { workspaceId?: unknown; sessionId?: unknown } | null): Promise<string | null> {
+  if (!m) return null;
+  return (await workspaceOwner(m.workspaceId)) ?? (await sessionPayerOf(m.sessionId == null ? null : String(m.sessionId)));
+}
+
 async function ownerOfDocWorkspace(found: { workspaceId?: Id } | null): Promise<string | null> {
   return found ? workspaceOwner(found.workspaceId) : null;
 }

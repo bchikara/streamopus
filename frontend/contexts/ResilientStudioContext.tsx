@@ -28,7 +28,7 @@ import { createKeyedStore } from '@/lib/studio/keyedStore';
 import { useLocalDevices } from '@/hooks/useLocalDevices';
 import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
-import { identityDecision, IdentityChangedError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
+import { identityDecision, IdentityChangedError, MeetingFullError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
 import { cookieSessionUser } from '@/lib/auth/session';
 import { asCaptureQuality, defaultMetrics, deriveConnectionState, managerCallbacks, useManagerControls, useStudioAudio, whileCurrent } from './studioProviderParts';
 import {
@@ -211,6 +211,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       socket.emit('query-recording-state', { sessionId: sid });
     } catch (err) {
       if (err instanceof IdentityChangedError) { stopStudio('identity-changed'); setLivekitState('disconnected'); return; }
+      if (err instanceof MeetingFullError) { stopStudio('meeting-full'); setLivekitState('disconnected'); return; }
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }

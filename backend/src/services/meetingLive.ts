@@ -244,7 +244,8 @@ export async function endMeetingOf(sessionId: string): Promise<string | null> {
     getIOSafe()?.to(room(sessionId)).emit('meeting:ended', { sessionId, meetingId: id });
     // A plain call whose notes were never turned on has nothing to remember or act on.
     if (meeting.notesOn !== false) {
-      rememberLater(id, { ai: true });
+      // Both follow the meeting's payer's plan, asked at their start (services/billing/meetingSeats.ts meetingAutomationOf).
+      rememberLater(id, { ai: true, auto: true });
       autopilotLater(id);
     }
     return id;

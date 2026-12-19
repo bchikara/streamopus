@@ -29,10 +29,11 @@ export const getCompetitors = async (req: Request, res: Response): Promise<void>
   try { res.json({ success: true, ...(await listCompetitors(userIdOf(req), competitorDeps())) }); } catch (error) { fail(res, error, 'load the channels you follow'); }
 };
 
-/** POST /api/social/competitors {channel}: a channel id, @handle or YouTube link. */
+/** POST /api/social/competitors {channel, platform?}: YouTube (default) channel id, @handle or link; Instagram or X username or link. */
 export const postCompetitor = async (req: Request, res: Response): Promise<void> => {
   try {
-    const channel = await addCompetitor(userIdOf(req), (req.body as { channel?: unknown } | undefined)?.channel, competitorDeps());
+    const body = req.body as { channel?: unknown; platform?: unknown } | undefined;
+    const channel = await addCompetitor(userIdOf(req), body?.channel, competitorDeps(), body?.platform);
     res.status(201).json({ success: true, channel });
   } catch (error) { fail(res, error, 'add the channel'); }
 };
