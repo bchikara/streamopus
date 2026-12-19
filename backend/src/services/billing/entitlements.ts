@@ -67,6 +67,12 @@ export async function payerAllows(payerId: string, feature: PlanFeature): Promis
   return !(await refuseFeature(payerId, feature));
 }
 
+/** Background autopilot (Publisher, Engager): fail closed, a missing payer (no workspace, or it was deleted) never runs. */
+export async function autopilotAllowed(payerId: string | null | undefined): Promise<boolean> {
+  if (!payerId) return false;
+  return payerAllows(payerId, 'autopilot');
+}
+
 export function sendRefusal(res: Response, r: Refusal): void {
   res.status(r.status).json({ success: false, code: r.code, ...(r.action ? { action: r.action } : {}), ...(r.feature ? { feature: r.feature } : {}), message: r.message, error: r.message });
 }

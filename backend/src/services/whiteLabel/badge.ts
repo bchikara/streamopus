@@ -43,5 +43,6 @@ export async function clipWatermarked(projectId: unknown, makerId: unknown): Pro
   const home = await showHome(projectId, makerId);
   if (await whiteLabelOfHome(home)) return false;
   const payer = await payerOfHome(home);
-  return mongoose.Types.ObjectId.isValid(String(payer)) && (await planFor(String(payer))).watermark;
+  // Fail closed: a show whose payer cannot be told is marked.
+  return !mongoose.Types.ObjectId.isValid(String(payer)) || (await planFor(String(payer))).watermark;
 }

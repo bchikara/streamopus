@@ -10,9 +10,12 @@ import { logger } from '../utils/logger';
  * names the resource's payer (services/billing/payers.ts PAYER): a recording,
  * clip or edit pays by its show, a post or draft by its workspace, a session
  * by its show or host. Never the caller's current workspace for a resource
- * that lives elsewhere (security review 2026-12-19). A resolver that finds
- * nothing lets the handler answer its own 404. Refuse only with USAGE_ENFORCE.
+ * that lives elsewhere (security review 2026-12-19). Fail closed: a resolver
+ * that finds no resource or no payer answers 404 here (never "allowed").
+ * Refuse only with USAGE_ENFORCE.
  */
+
+const notFound = (res: Response): void => { res.status(404).json({ success: false, message: 'Not found' }); };
 
 /** Refuses `action` (402 read-only) when the resource's payer is read-only. */
 export function requireActive(action: GatedAction, payerOf: PayerResolver) {
@@ -20,7 +23,9 @@ export function requireActive(action: GatedAction, payerOf: PayerResolver) {
     try {
       if (!req.user?.userId || !env.USAGE_ENFORCE) { next(); return; }
       const payer = await payerOf(req);
-      const refused = payer ? await refuseReadOnly(payer, action) : null;
+      // Fail closed: no resource, or no account that pays for it, is never allowed through.
+      if (!payer) { notFound(res); return; }
+      const refused = await refuseReadOnly(payer, action);
       if (refused) { sendRefusal(res, refused); return; }
       next();
     } catch (e) {
@@ -40,7 +45,8 @@ export function requireFeature(feature: PlanFeature, payerOf: PayerResolver, whe
     try {
       if (!req.user?.userId || !env.USAGE_ENFORCE || !when(req)) { next(); return; }
       const payer = await payerOf(req);
-      const refused = payer ? await refuseFeature(payer, feature) : null;
+      if (!payer) { notFound(res); return; }
+      const refused = await refuseFeature(payer, feature);
       if (refused) { sendRefusal(res, refused); return; }
       next();
     } catch (e) {

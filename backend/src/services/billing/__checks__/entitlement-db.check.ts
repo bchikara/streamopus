@@ -66,6 +66,7 @@ async function load() {
     LifecycleSend: (await import('../../../models/LifecycleSend')).LifecycleSend,
     gate: await import('../../../middleware/planGate'),
     payers: await import('../payers'),
+    entitlements: await import('../entitlements'),
     session: await import('../sessionGate'),
     usage: await import('../../usage'),
     badge: await import('../../whiteLabel/badge'),
@@ -137,7 +138,22 @@ async function resourceGates(m: M): Promise<void> {
     check(current === P.ws ? allowed(post) : refused(post), `${where}: a new post follows the workspace it lands in`);
   }
   check(refused(await run(requireActive('schedule', PAYER.self), ended.id)) && allowed(await run(requireActive('schedule', PAYER.self), paid.id)), 'a new session follows the caller');
-  check(allowed(await run(requireActive('export', PAYER.editParam), member.id, { id: String(oid()) })), 'an unknown resource goes on to the handler (its own 404)');
+  // Fail closed: no resource, or no account that pays for it, is never let through.
+  const unknown = await run(requireActive('export', PAYER.editParam), member.id, { id: String(oid()) });
+  check(unknown.status === 404 && !unknown.next, 'an unknown resource is refused (404), never let through', unknown);
+  const orphanWs = oid(); const orphanShow = oid(); const orphanEdit = oid(); const orphanAcc = oid();
+  await m.Workspace.collection.insertOne({ _id: orphanWs, name: 'No owner', members: [{ userId: member.id, role: 'editor', joinedAt: new Date() }] });
+  await m.Project.collection.insertOne({ _id: orphanShow, userId: member.id, workspaceId: orphanWs, name: 'Orphan' });
+  await m.Edit.collection.insertOne({ _id: orphanEdit, projectId: orphanShow });
+  await m.SocialAccount.collection.insertOne({ _id: orphanAcc, workspaceId: orphanWs, platform: 'youtube', externalId: String(orphanAcc) });
+  const orphan = await run(requireActive('export', PAYER.editParam), member.id, { id: String(orphanEdit) });
+  check(orphan.status === 404 && !orphan.next, 'a show whose workspace has no owner: refused (no payer)', orphan);
+  const orphanAuto = await run(requireFeature('autopilot', PAYER.socialAccountParam, () => true), member.id, { id: String(orphanAcc) });
+  check(!orphanAuto.next, 'autopilot on an account whose workspace has no owner: refused', orphanAuto);
+  check(!(await m.entitlements.autopilotAllowed(null)) && !(await m.entitlements.autopilotAllowed(undefined)), 'background autopilot without a payer never runs');
+  check(await m.entitlements.autopilotAllowed(String(paid.id)) && !(await m.entitlements.autopilotAllowed(String(ended.id))), 'background autopilot follows the payer');
+  check(await m.badge.clipWatermarked(orphanShow, member.id), 'a clip of a show without a payer is marked');
+  check((await m.session.refuseForSession({}, 'record'))?.code === 'read-only', 'a session without a host or show records nothing');
 
   // Sessions: the show's payer, never the guest.
   // A guest's own trial ended long ago; the gate never reads it (it asks the show's payer).
