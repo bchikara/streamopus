@@ -3,15 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
 import { firstName, type Peer } from '@/lib/edit/collab';
-import { followed, needsSeek } from '@/lib/edit/collabView';
+import { followed, needsSeek, stopsFollowing } from '@/lib/edit/collabView';
 
 /**
  * Following another editor (collab-coediting phase 2). Figma's observation
  * mode: a click on someone's avatar and this editor goes where they are
  * (their playhead, the side panel they have open) and keeps up as they move;
- * a coloured frame round the editor says so. Any action of one's own (a
- * click, a key, a scroll anywhere outside the follow controls) stops
- * following at once, as in Figma, so following never fights the person. It
+ * a coloured frame round the editor says so. Any action of one's own stops
+ * following at once, as in Figma, so following never fights the person: a
+ * click or scroll outside the follow controls, and any key (Escape always;
+ * Enter or Space on an avatar or Stop is left to that button's click,
+ * lib/edit/collabView.ts stopsFollowing). It
  * also stops when the person leaves. The player stays paused while
  * following; their playhead moves it.
  */
@@ -55,9 +57,8 @@ export function useFollow({ peers, player, panels, setPanel, say }: Ins): Follow
     if (!cid) return;
     const own = (e: Event) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest(`[${FOLLOW_UI}]`)) return;
-      if (e instanceof KeyboardEvent && ['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
-      setCid(null);
+      const key = e instanceof KeyboardEvent ? e.key : undefined;
+      if (stopsFollowing({ type: e.type, key, inFollowUi: Boolean(el?.closest(`[${FOLLOW_UI}]`)) })) setCid(null);
     };
     for (const ev of STOP_EVENTS) window.addEventListener(ev, own, { capture: true, passive: true });
     return () => { for (const ev of STOP_EVENTS) window.removeEventListener(ev, own, { capture: true }); };

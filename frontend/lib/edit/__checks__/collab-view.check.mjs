@@ -38,5 +38,11 @@ t('someone with no place has no hint', !hints.some((h) => h.cid === 's3'));
 
 t('following finds the person while here', V.followed(peers, 's2')?.name === 'Olive Owner' && V.followed(peers, 'gone') === null && V.followed(peers, null) === null);
 t('a follower seeks only when off by more than the slack', V.needsSeek(10, 10.2) === false && V.needsSeek(10, 11) === true && V.needsSeek(10, undefined) === false);
+const S = (type, key, inFollowUi) => V.stopsFollowing({ type, key, inFollowUi });
+t('Escape stops following, even with focus on the avatar', S('keydown', 'Escape', true) && S('keydown', 'Escape', false));
+t('any other key stops following, also on the avatar', S('keydown', 'ArrowLeft', true) && S('keydown', 'j', false));
+t('Enter or Space on a follow control is left to its click (switch person, Stop)', !S('keydown', 'Enter', true) && !S('keydown', ' ', true) && S('keydown', 'Enter', false));
+t('modifier keys alone do nothing', !S('keydown', 'Shift', false));
+t('a click or scroll on the follow controls is theirs; elsewhere it stops', !S('pointerdown', undefined, true) && !S('wheel', undefined, true) && S('pointerdown', undefined, false) && S('wheel', undefined, false));
 if (fail) { console.log(`${fail} failed`); process.exit(1); }
 console.log('collab-view: all passed');

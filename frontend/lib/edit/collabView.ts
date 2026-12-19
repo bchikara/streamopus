@@ -78,3 +78,17 @@ export const followed = (peers: Peer[], cid: string | null): Peer | null => (cid
 /** A follower's player catches up when it is this far from the leader's playhead (playback moves a little between updates). */
 export const FOLLOW_SLACK_SEC = 0.35;
 export const needsSeek = (mine: number, theirs: number | undefined): boolean => typeof theirs === 'number' && Math.abs(mine - theirs) > FOLLOW_SLACK_SEC;
+
+/**
+ * Whether an event of one's own stops following (Figma: any own action does).
+ * Pointer and wheel on the follow controls (avatars, Stop) are left to them.
+ * Keys always stop, Escape first of all; only Enter or Space on a follow
+ * control is left to its click, so a keyboard user can switch to another
+ * person or press Stop. Modifier keys alone do nothing.
+ */
+export function stopsFollowing(e: { type: string; key?: string; inFollowUi: boolean }): boolean {
+  if (e.type !== 'keydown') return !e.inFollowUi;
+  if (e.key === 'Escape') return true;
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key ?? '')) return false;
+  return !(e.inFollowUi && (e.key === 'Enter' || e.key === ' '));
+}
