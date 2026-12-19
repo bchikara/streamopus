@@ -53,6 +53,8 @@ interface LobbySession {
   audioOnly?: boolean;
   /** A meeting: transcribed, never recorded. */
   kind?: 'show' | 'meeting';
+  /** A meeting's starting state (mtg-plain-call): 'off' = just a call; unset on older sessions (notes on). */
+  meetingNotes?: 'off' | 'on';
 }
 
 /* Live mic level (0..1) from a stream — proves the mic works, the #1 job of a
@@ -401,7 +403,9 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             <GuestPhoto name={userName} />
             {isMeeting && (
               <p role="note" data-testid="green-room-meeting" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
-                <span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.
+                {sessionData?.session.meetingNotes === 'off'
+                  ? <><span className="font-semibold">Just a call — nothing is transcribed.</span> If the host turns on notes, everyone is told in the call.</>
+                  : <><span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.</>}
                 {quietEntry.quiet && <span data-testid="green-room-quiet"> This is a big meeting, so your mic and camera start off. Turn them on if you like; you join as you leave them.</span>}
               </p>
             )}

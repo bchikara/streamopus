@@ -9,6 +9,7 @@ import { logger } from '../../utils/logger';
 import { fillSeries } from './occurrences';
 import { slotOn } from './seriesIcs';
 import { bumpSeriesSequence, seriesEmailed, sendSeriesCancel, sendSeriesInvites, shapeOf, type Person } from './seriesInvites';
+import { readNotesChoice } from '../../utils/meetingRules';
 
 /**
  * Booking, changing and calling off a repeating booking. Google Calendar's
@@ -76,6 +77,7 @@ export async function createSeries(userId: string, projectId: string, body: Reco
   const invitees = readInvitees(body.invitees);
   const series = await SessionSeries.create({
     userId, projectId, ...fields, kind: body.kind === 'meeting' ? 'meeting' : 'show', rule, invitees,
+    ...(body.kind === 'meeting' ? { meetingNotes: readNotesChoice(body.meetingNotes) } : {}),
   });
   const people = guestsOf(invitees);
   if (people.length) await sendSeriesInvites(series, people);
@@ -166,7 +168,7 @@ export async function editFollowing(series: ISessionSeries, from: ISession, body
     return series;
   }
   const next = await SessionSeries.create({
-    userId: series.userId, projectId: series.projectId, kind: series.kind, ...change.fields,
+    userId: series.userId, projectId: series.projectId, kind: series.kind, ...(series.meetingNotes ? { meetingNotes: series.meetingNotes } : {}), ...change.fields,
     rule: change.rule ?? ruleFrom(shapeOf(series).rule, from.seriesIndex, series.rule.freq, from.seriesDate),
     invitees: mergeInvitees(change.invitees ?? series.invitees.map((i) => ({ email: i.email, role: i.role })), series.invitees).map((i) => ({ email: i.email, role: i.role })),
     splitFrom: series._id,

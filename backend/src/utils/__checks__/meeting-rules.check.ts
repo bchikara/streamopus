@@ -5,9 +5,10 @@
 // Asserts: speaker attribution comes from the caller's seat (host's account name, a guest's seat
 // name), never from anything the request says; opt-out refuses that person's chunks only and can be
 // undone; pause/resume refuses chunks while paused and any chunk that overlaps a pause; an ended
-// meeting takes nothing; chunk timing maps the browser's clock to the meeting's.
+// meeting takes nothing; chunk timing maps the browser's clock to the meeting's; a plain call
+// (mtg-plain-call, notes off) takes nobody's chunk until notes are on, and its starting state is read safely.
 
-import { chunkVerdict, chunkWindow, setOptOut, setPaused, speakerName, type MeetingGate } from '../meetingRules';
+import { chunkVerdict, chunkWindow, notesOnAtStart, readNotesChoice, setOptOut, setPaused, speakerName, type MeetingGate } from '../meetingRules';
 
 let failed = 0;
 const t = (name: string, ok: boolean, got?: unknown): void => {
@@ -50,6 +51,21 @@ t('a client clock hours off still lands in meeting time', w?.startMs === 10_100 
 t('a too long chunk is refused', chunkWindow({ start: 0, dur: 60_000, sent: 60_000 }, 1, 0) === null);
 t('a start after the send is refused', chunkWindow({ start: 10, dur: 8000, sent: 5 }, 1, 0) === null);
 t('nonsense numbers are refused', chunkWindow({ start: Number.NaN, dur: 8000, sent: 1 }, 1, 0) === null);
+
+// A plain call (mtg-plain-call): nothing is taken until notes are on; ended still wins.
+const plain: MeetingGate = { ...live, notesOn: false };
+t('a plain call takes no chunk', chunkVerdict(plain, 'host1', 0, 8000) === 'notes-off');
+t('a plain call refuses even someone who opted in', chunkVerdict({ ...plain, optedOut: [] }, 'g1', 0, 8000) === 'notes-off');
+t('an ended plain call says ended', chunkVerdict({ ...plain, status: 'ended' }, 'g1', 0, 8000) === 'ended');
+t('notes turned on take chunks again', chunkVerdict({ ...plain, notesOn: true }, 'g1', 0, 8000) === 'ok');
+t('a meeting from before the choice (unset) takes chunks', chunkVerdict(live, 'g1', 0, 8000) === 'ok');
+t('opting out still wins once notes are on', chunkVerdict({ ...plain, notesOn: true, optedOut: ['g1'] }, 'g1', 0, 8000) === 'opted-out');
+t('only on means notes from the start', readNotesChoice('on') === 'on');
+t('a booking that says nothing is a plain call', readNotesChoice(undefined) === 'off');
+t('anything else is a plain call', readNotesChoice('ON') === 'off' && readNotesChoice(true) === 'off' && readNotesChoice({ on: 1 }) === 'off');
+t('a session marked off starts plain', notesOnAtStart({ meetingNotes: 'off' }) === false);
+t('a session marked on starts with notes', notesOnAtStart({ meetingNotes: 'on' }) === true);
+t('an older session (unset) keeps notes on', notesOnAtStart({}) === true && notesOnAtStart({ meetingNotes: null }) === true);
 
 process.stdout.write(`\n${failed ? `${failed} failed` : 'all passed'}\n`);
 process.exit(failed ? 1 : 0);

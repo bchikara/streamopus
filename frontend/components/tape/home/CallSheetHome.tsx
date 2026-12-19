@@ -64,7 +64,8 @@ export function CallSheetHome() {
   const commands: Command[] = [
     { id: 'rec', label: 'Start a take', hint: 'R', run: actions.record, keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: actions.invite, keywords: 'invite guest join' },
-    { id: 'meeting', label: 'Start a meeting', run: actions.meeting, keywords: 'meeting team transcript call notes' },
+    { id: 'call', label: 'Start a call', run: () => void actions.meeting(false), keywords: 'call meeting plain talk no transcript' },
+    { id: 'meeting', label: 'Start a meeting with notes', run: () => void actions.meeting(true), keywords: 'meeting team transcript notes assistant' },
     { id: 'live', label: 'Go live', hint: 'L', run: () => setGoLive(true), keywords: 'stream broadcast twitch youtube' },
     { id: 'book', label: 'Book a session', hint: 'B', href: '/dashboard/schedule?book=1', keywords: 'schedule calendar' },
     { id: 'library', label: 'Library', hint: 'G L', href: '/dashboard/library', keywords: 'shows recordings sessions meeting notes' },

@@ -55,13 +55,14 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
     }
   }, [busy, createQuickSession, nextBooking, openLink, showToast]);
 
-  // A team meeting: people and chat with a live transcript, nothing recorded (components/studio/meeting).
-  const meeting = useCallback(async () => {
+  // A team meeting (components/studio/meeting): "Just a call" (notes off, the default) or "With notes"
+  // (live transcript and assistant from the start); nothing is recorded either way (mtg-plain-call).
+  const meeting = useCallback(async (notes = false) => {
     if (busy) return;
     setBusy('meeting');
     try {
       const day = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-      const s = await createSession({ name: `Meeting – ${day}`, kind: 'meeting', ...defaultSessionFields() });
+      const s = await createSession({ name: notes ? `Meeting – ${day}` : `Call – ${day}`, kind: 'meeting', meetingNotes: notes ? 'on' : 'off', ...defaultSessionFields() });
       router.push(`/studio/${s.id}`);
     } catch (err) {
       logger.error('Could not start a meeting', err);

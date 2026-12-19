@@ -40,11 +40,15 @@ async function gate(req: Request, res: Response) {
   const signedIn = await isSignedIn(caller(req));
   const { policy } = await policyFor(meeting);
   const hostSet = settingsOf(meeting);
-  const settings = clampAssistant(policy, hostSet);
-  return { ...access, meeting, signedIn, policy, hostSet, settings, canAsk: mayAsk(settings, access.role, signedIn) };
+  // A plain call (mtg-plain-call): no assistant until notes are turned on, whatever the host set.
+  const notesOff = meeting.notesOn === false;
+  const clamped = clampAssistant(policy, hostSet);
+  const settings = notesOff ? { ...clamped, enabled: false } : clamped;
+  return { ...access, meeting, signedIn, policy, hostSet, settings, notesOff, canAsk: mayAsk(settings, access.role, signedIn) };
 }
 
-function refuse(res: Response, g: { settings: { enabled: boolean }; signedIn: boolean; policy: { assistant: string } }): void {
+function refuse(res: Response, g: { settings: { enabled: boolean }; signedIn: boolean; policy: { assistant: string }; notesOff: boolean }): void {
+  if (g.notesOff) { res.status(409).json({ success: false, code: 'notes-off', message: 'Notes are off in this call. The host can turn them on.' }); return; }
   if (g.policy.assistant === 'off') { res.status(403).json({ success: false, code: 'policy', message: 'An admin turned the assistant off for meetings in this workspace' }); return; }
   const message = !g.settings.enabled ? 'The host turned the assistant off for this meeting'
     : !g.signedIn ? 'Sign in to Cue to ask the assistant' : 'The host lets only the host ask the assistant';
@@ -70,6 +74,7 @@ export const putAssistant = async (req: Request, res: Response): Promise<void> =
     const g = await gate(req, res);
     if (!g) return;
     if (g.role !== 'host' && g.role !== 'producer') { res.status(403).json({ success: false, message: 'Only the host can change the assistant' }); return; }
+    if (g.notesOff) { refuse(res, g); return; }
     const next = readSettings(req.body, g.hostSet);
     if (!next) { res.status(400).json({ success: false, message: 'Send enabled (true or false) or who (host or everyone)' }); return; }
     const blocked = assistantChangeAllowed(g.policy, next);

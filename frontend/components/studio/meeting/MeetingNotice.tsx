@@ -20,6 +20,31 @@ import { chipText, selfLine, type LivePolicy } from '@/lib/meeting/policy';
  * for as long as anyone may ask it.
  */
 
+/**
+ * Turn on notes in a plain call (mtg-plain-call, docs/proposals/mtg-plain-call.md). Google Meet's
+ * "Take notes for me", Zoom's AI Companion and Teams' transcription all start off and are turned on by
+ * the host from the call's top bar; everyone is then told. Same here: one click for the host or a
+ * producer, no confirm dialog (it is not destructive), and the server tells the whole room (the join
+ * card opens for everyone, the chip appears, a chat line says who did it). Never shown to guests.
+ */
+export function TurnOnNotes({ onTurnOn }: { onTurnOn: () => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const press = () => {
+    setBusy(true); setFailed(false);
+    void onTurnOn().then((ok) => { setBusy(false); if (!ok) setFailed(true); });
+  };
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" onClick={press} disabled={busy} className={`${BTN_SECONDARY} !py-1 !text-[13px]`} data-testid="meeting-notes-on">
+        <FileText size={14} aria-hidden />
+        {busy ? 'Turning on notes' : 'Turn on notes'}
+      </button>
+      {failed && <span role="status" className="text-[13px] text-[#C42A14]">Could not turn on notes. Try again.</span>}
+    </span>
+  );
+}
+
 export const NOTICE_TEXT = 'Transcribing this meeting — no audio or video is saved';
 
 /** The lasting chip in the top bar, with the assistant's pill while anyone may ask it. */

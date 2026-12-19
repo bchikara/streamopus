@@ -4,7 +4,7 @@ import Meeting from '../models/Meeting';
 import type { IMeeting } from '../models/Meeting';
 import type { ISession } from '../models/Session';
 import { findSessionRole } from '../services/sessionAccess';
-import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting, setUnremembered } from '../services/meetingLive';
+import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting, setUnremembered, turnOnNotes } from '../services/meetingLive';
 import { hostIsAdmin, insideWorkspace, isGuestAccount, policyFor, speakerVerdict } from '../services/meetingPolicy';
 import { deleteMeetingData } from '../services/meetingPolicyAdmin';
 import { settingsOf } from '../services/meetingAssistant';
@@ -40,15 +40,22 @@ export async function meetingSession(req: Request, res: Response) {
  * the assistant as it stands, memory, AI writing, retention, and the notice
  * lines everyone is shown.
  */
+/** Whether the workspace lets this host's meetings be transcribed at all (utils/meetingPolicy.ts). */
+async function transcribable(ctx: Awaited<ReturnType<typeof policyFor>>, host: string): Promise<boolean> {
+  const p = ctx.policy;
+  return p.transcribe === 'everyone' || (p.transcribe === 'admins' && (await hostIsAdmin(ctx, host)));
+}
+
 async function livePolicy(m: IMeeting, session: ISession, userId: string) {
   const ctx = await policyFor(m);
   const host = String(session.userId);
   const verdict = await speakerVerdict(ctx, host, userId);
-  const assistantOn = clampAssistant(ctx.policy, settingsOf(m)).enabled;
+  // A plain call (mtg-plain-call) has no assistant until notes are on.
+  const assistantOn = m.notesOn !== false && clampAssistant(ctx.policy, settingsOf(m)).enabled;
   const accountGuest = await isGuestAccount(userId);
   const p = ctx.policy;
   return {
-    transcribe: p.transcribe === 'everyone' || (p.transcribe === 'admins' && (await hostIsAdmin(ctx, host))),
+    transcribe: await transcribable(ctx, host),
     guestsSkipped: p.guests === 'skip',
     you: { transcribed: verdict === 'ok', reason: verdict === 'ok' ? null : POLICY_MESSAGES[verdict], outside: !(await insideWorkspace(ctx, host, userId)), guest: accountGuest },
     assistant: p.assistant, assistantOn, memory: p.memory, aiWriting: p.aiWriting, retentionDays: p.retentionDays,
@@ -84,6 +91,31 @@ export const postPause = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+/**
+ * POST /api/meetings/session/:sessionId/notes {on: true}: turns notes on in a plain call (mtg-plain-call).
+ * Host or producer only (the people who pause); the workspace policy still wins. Never turns them off:
+ * that is Pause. Everyone in the room is told (state push, join card, chat line).
+ */
+export const postNotes = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if ((req.body as { on?: unknown })?.on !== true) { res.status(400).json({ success: false, message: 'Send on: true. To stop the transcript, pause it.' }); return; }
+    const access = await meetingSession(req, res);
+    if (!access) return;
+    if (access.role !== 'host' && access.role !== 'producer') { res.status(403).json({ success: false, message: 'Only the host can turn on notes' }); return; }
+    const m = await liveMeetingOf(access.session);
+    if (m.status !== 'live') { res.status(410).json({ success: false, code: 'ended', message: 'This meeting has ended' }); return; }
+    if (!(await transcribable(await policyFor(m), String(access.session.userId)))) {
+      res.status(403).json({ success: false, code: 'policy', message: 'Notes are off for meetings in this workspace' });
+      return;
+    }
+    const next = (await turnOnNotes(m, String(caller(req)))) ?? m;
+    res.json({ success: true, meeting: meetingState(next) });
+  } catch (error) {
+    logger.error('Turn on meeting notes failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not turn on notes' });
+  }
+};
+
 export const postOptOut = async (req: Request, res: Response): Promise<void> => {
   try {
     const optOut = (req.body as { optOut?: unknown })?.optOut;
@@ -113,7 +145,7 @@ export const postRememberMe = async (req: Request, res: Response): Promise<void>
   }
 };
 
-const VERDICT_STATUS = { ended: 410, paused: 409, 'opted-out': 409 } as const;
+const VERDICT_STATUS = { ended: 410, paused: 409, 'opted-out': 409, 'notes-off': 409 } as const;
 
 /** One window of the caller's own mic (raw audio body). Answers 202 once transcribed and added. */
 export const postChunk = async (req: Request, res: Response): Promise<void> => {
@@ -149,7 +181,8 @@ export const listMeetings = async (req: Request, res: Response): Promise<void> =
   try {
     const me = String(caller(req));
     // Hosted, and shared with the caller by link (meetingNotesController postOpenShared).
-    const rows = await Meeting.find({ $or: [{ userId: me }, { sharedWith: me }] }).sort({ startedAt: -1 }).limit(200)
+    // A plain call whose notes were never turned on (mtg-plain-call) kept nothing, so it is not listed.
+    const rows = await Meeting.find({ $or: [{ userId: me }, { sharedWith: me }], notesOn: { $ne: false } }).sort({ startedAt: -1 }).limit(200)
       .select('userId name status startedAt endedAt people lines.endMs').lean();
     const meetings = rows.map((m) => ({
       id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, shared: String(m.userId) !== me,

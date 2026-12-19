@@ -28,6 +28,8 @@ interface JoinSession {
   meetingNotice?: string[];
   /** False when the workspace's rules do not transcribe someone joining this way. */
   meetingTranscribed?: boolean;
+  /** False: just a call (mtg-plain-call), nothing transcribed unless the host turns on notes. */
+  meetingNotes?: boolean;
   /** Opened through the producer link: they run the show off camera. */
   asProducer?: boolean;
 }
@@ -179,7 +181,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">You help run the show.</span> Scenes, guests and recording, from off stage. You are not seen by viewers and not recorded.</p>}
               {session.kind === 'meeting' && (
                 <div role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]" data-testid="join-meeting-notice">
-                  {session.meetingTranscribed === false
+                  {session.meetingNotes === false
+                    ? <p><span className="font-semibold">Just a call — nothing is transcribed.</span> If the host turns on notes, everyone is told in the call.</p>
+                    : session.meetingTranscribed === false
                     ? <p><span className="font-semibold">You are not transcribed in this meeting — no audio or video is saved.</span></p>
                     : <p><span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host.</p>}
                   {session.meetingNotice && session.meetingNotice.length > 0 && (

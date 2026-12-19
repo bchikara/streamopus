@@ -283,6 +283,11 @@ Status-color normalization (cause 2) and purple removal (cause 3) are mechanical
 - One banner (`components/studio/notice/RecordingNotice.tsx`, words per role and place in `lib/studio/recordingNotice.ts`): host, producer, guest on stage, guest backstage, meeting attendee, view-only audience. Driven by the server's state (recording-started / recording-state-sync / recording-stopped, the meeting room's `recording`, the watch page's `audience:recording`), so arrivals and reloads see it. Waits its turn behind the consent prompt and the meeting's join card. Red indicator stays in the top bar (backstage now reads "Recording on stage · you're not recorded"); the waiting room says "This meeting is being recorded".
 - The chat line is saved by the server (`backend/src/services/recordingAnnounce.ts`, ChatMessage type `system`), so it is in the history for late joiners.
 
+## Just a call (2026-12-18, tracker mtg-plain-call, docs/proposals/mtg-plain-call.md)
+
+- **References: Google Meet** "Take notes for me", **Zoom** AI Companion summary and **Teams** "Record and transcribe automatically": all off by default, the switch beside the meeting (schedule form, the call's top bar), only hosts turn it on, and everyone is told when it starts. **Rejected: Zoom's accept-or-leave consent dialog** (blocks the call for a routine event).
+- Home's meeting key has "Just a call / With notes" (remembered per device); the command menu has "Start a call" and "Start a meeting with notes"; booking has "Notes: Off / On". In a plain call there is no chip, no join card, no Transcript/Assistant tab and no "Transcribed" switch; the host and producers get "Turn on notes" in the top bar (no confirm: not destructive). Turning it on opens the existing join card for everyone, shows the chip and writes "<name> turned on notes" in the chat.
+
 ---
 
 ## Standards this pass must not break

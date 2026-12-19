@@ -7,6 +7,8 @@ export interface ISession extends Document {
   name: string;
   /** 'meeting': a team meeting with a live transcript and nothing recorded (services/meetingLive.ts). Missing means 'show'. */
   kind?: 'show' | 'meeting';
+  /** A meeting's starting state (mtg-plain-call, utils/meetingRules.ts): 'off' = a plain call until the host turns notes on; unset (older sessions) = notes on. */
+  meetingNotes?: 'off' | 'on';
   date: Date;
   startTime: string;
   endTime: string;
@@ -223,6 +225,7 @@ const SessionSchema = new Schema<ISession>(
       trim: true,
     },
     kind: { type: String, enum: ['show', 'meeting'], default: 'show' },
+    meetingNotes: { type: String, enum: ['off', 'on'] },
     date: {
       type: Date,
       required: true,
