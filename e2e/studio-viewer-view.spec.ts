@@ -50,7 +50,7 @@ test('guest: What viewers see is offered only on air, off by default, and draws 
     // A plain take is not on air either.
     await host.getByRole('button', { name: /^Record$/ }).click();
     await expect(host.getByText(/Recording · \d+:\d\d/)).toBeVisible({ timeout: 30_000 });
-    await expect(guest.getByText('You’re being recorded', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(guest.getByTestId('recording-notice').getByText('You’re being recorded', { exact: true })).toBeVisible({ timeout: 30_000 });
     await guest.waitForTimeout(3_000);
     await expect(viewerToggle(guest)).toHaveCount(0);
     await host.getByRole('button', { name: /^Stop/ }).first().click();
