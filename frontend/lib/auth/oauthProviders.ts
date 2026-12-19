@@ -9,16 +9,20 @@ import { oauthApi } from '@/lib/api';
  * here. Unknown or unreachable: nothing extra is shown, no error.
  */
 
-export interface OAuthProviders { google: boolean; github: boolean }
+/**
+ * `google`: Google sign-in is set up (One Tap, and the button Google draws as a fallback); `googleCode`: the
+ * server can also run the code flow, so "Continue with Google" is our own button, the same as GitHub's.
+ */
+export interface OAuthProviders { google: boolean; googleCode: boolean; github: boolean }
 
-const NONE: OAuthProviders = { google: false, github: false };
+const NONE: OAuthProviders = { google: false, googleCode: false, github: false };
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
 let cached: Promise<OAuthProviders> | null = null;
 
 function loadProviders(): Promise<OAuthProviders> {
   cached ??= oauthApi.providers().then((r) => {
     if (!r.success || !r.data) { cached = null; return NONE; }
-    return { google: Boolean(r.data.google && GOOGLE_CLIENT_ID), github: Boolean(r.data.github) };
+    return { google: Boolean(r.data.google && GOOGLE_CLIENT_ID), googleCode: Boolean(r.data.googleCode), github: Boolean(r.data.github) };
   });
   return cached;
 }

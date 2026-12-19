@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Request, Response } from 'express';
-import { OAuth2Client } from 'google-auth-library';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import axios from 'axios';
 import User, { IUser } from '../models/User';
 import { DEACTIVATED_ANSWER, finishSignIn, SSO_REQUIRED_ANSWER, TWO_STEP_ANSWER } from '../services/twoStep/gate';
@@ -30,9 +30,15 @@ const GH_COOKIE = 'ghOauth';
 const GH_STATE_MS = 10 * 60 * 1000;
 const GOOGLE_NONCE_COOKIE = 'gNonce';
 const GOOGLE_NONCE_MS = 30 * 60 * 1000;
+const G_COOKIE = 'gOauth';
+const G_STATE_MS = 10 * 60 * 1000;
 const cookieOptions = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: OAUTH_COOKIE_PATH };
 
 const githubConfigured = () => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+/** Our own "Continue with Google" button (code flow) needs the client secret; One Tap needs only the id. */
+const googleCodeConfigured = () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+/** Google sends the person back here (register it as an authorised redirect URI of the web client). */
+const googleCallbackUrl = () => `${env.FRONTEND_URL}/oauth/google/callback`;
 /** GitHub sends the person back here (register it as the OAuth app's callback URL). */
 const githubCallbackUrl = () => `${env.FRONTEND_URL}/oauth/github/callback`;
 
@@ -129,7 +135,7 @@ const b64url = (buf: Buffer) => buf.toString('base64url');
 
 /** Which sign-in buttons to show; a provider without its keys is simply not offered. */
 export const oauthProviders = (_req: Request, res: Response) => {
-  res.status(200).json({ success: true, data: { google: Boolean(env.GOOGLE_CLIENT_ID), github: githubConfigured() } });
+  res.status(200).json({ success: true, data: { google: Boolean(env.GOOGLE_CLIENT_ID), googleCode: googleCodeConfigured(), github: githubConfigured() } });
 };
 
 /**
@@ -144,15 +150,20 @@ export const googleNonce = (_req: Request, res: Response) => {
   res.status(200).json({ success: true, data: { nonce } });
 };
 
-async function verifiedGoogleProfile(req: Request, credential: string): Promise<SocialProfile> {
-  const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: env.GOOGLE_CLIENT_ID });
-  const payload = ticket.getPayload();
-  if (!payload?.sub) throw new OAuthRefusal(400, 'Invalid Google token');
-  const body = req.body as { g_csrf_token?: unknown };
-  const verdict = googleTokenVerdict({
-    tokenNonce: payload.nonce, keptNonce: req.cookies?.[GOOGLE_NONCE_COOKIE],
-    bodyCsrf: body.g_csrf_token, cookieCsrf: req.cookies?.g_csrf_token,
-  });
+/**
+ * The one check every Google sign-in passes (the button Google draws, One Tap and our own button's code flow):
+ * the ID token's signature and audience (our client id: a token issued to any other Google app is refused),
+ * then its nonce against the one this browser was given, and the g_csrf_token double submit when sent.
+ */
+async function verifiedGoogleIdToken(idToken: string, keptNonce: unknown, csrf?: { body: unknown; cookie: unknown }): Promise<SocialProfile> {
+  let payload: TokenPayload | undefined;
+  try {
+    payload = (await googleClient.verifyIdToken({ idToken, audience: env.GOOGLE_CLIENT_ID })).getPayload();
+  } catch {
+    throw new OAuthRefusal(400, 'Invalid Google token', 'token');
+  }
+  if (!payload?.sub) throw new OAuthRefusal(400, 'Invalid Google token', 'token');
+  const verdict = googleTokenVerdict({ tokenNonce: payload.nonce, keptNonce, bodyCsrf: csrf?.body, cookieCsrf: csrf?.cookie });
   if (!verdict.ok) throw new OAuthRefusal(400, verdict.message, verdict.reason);
   return {
     provider: 'google', providerId: payload.sub, email: payload.email ?? '',
@@ -173,7 +184,59 @@ export const googleAuth = async (req: Request, res: Response) => {
     if (!env.GOOGLE_CLIENT_ID) {
       return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
     }
-    await finishSocial(req, res, await verifiedGoogleProfile(req, credential), 'Google');
+    const body = req.body as { g_csrf_token?: unknown };
+    const profile = await verifiedGoogleIdToken(credential, req.cookies?.[GOOGLE_NONCE_COOKIE], { body: body.g_csrf_token, cookie: req.cookies?.g_csrf_token });
+    await finishSocial(req, res, profile, 'Google');
+  } catch (error: unknown) {
+    oauthFailed(res, error, 'Google');
+  }
+};
+
+/**
+ * Starts Google sign-in from our own button (OpenID Connect code flow, as GitHub's below): a random `state`
+ * (CSRF), a `nonce` the ID token must carry, and a PKCE verifier (S256), kept in an HTTP-only cookie for
+ * 10 minutes. Google returns to <FRONTEND_URL>/oauth/google/callback, which posts the code and state to /google/code.
+ */
+export const getGoogleAuthUrl = (_req: Request, res: Response) => {
+  if (!googleCodeConfigured()) return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
+  const state = b64url(crypto.randomBytes(24));
+  const nonce = b64url(crypto.randomBytes(24));
+  const verifier = b64url(crypto.randomBytes(32));
+  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  res.cookie(G_COOKIE, `${state}.${nonce}.${verifier}`, { ...cookieOptions, maxAge: G_STATE_MS });
+  const params = new URLSearchParams({
+    client_id: env.GOOGLE_CLIENT_ID, redirect_uri: googleCallbackUrl(), response_type: 'code', scope: 'openid email profile',
+    state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
+  });
+  res.status(200).json({ success: true, data: { url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` } });
+};
+
+/** Trades the code for Google's ID token (the PKCE verifier proves this browser started it). */
+async function googleIdTokenFor(code: string, verifier: string): Promise<string> {
+  const form = new URLSearchParams({
+    code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: googleCallbackUrl(),
+    grant_type: 'authorization_code', code_verifier: verifier,
+  });
+  const r = await axios.post('https://oauth2.googleapis.com/token', form.toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, timeout: 10_000, validateStatus: () => true,
+  });
+  const idToken: unknown = r.data?.id_token;
+  if (r.status !== 200 || typeof idToken !== 'string' || !idToken) throw new OAuthRefusal(400, 'Google did not accept the sign-in. Try again.', 'exchange');
+  return idToken;
+}
+
+export const googleCodeAuth = async (req: Request, res: Response) => {
+  try {
+    const { code, state } = req.body as { code?: unknown; state?: unknown };
+    const kept = typeof req.cookies?.[G_COOKIE] === 'string' ? String(req.cookies[G_COOKIE]).split('.') : [];
+    res.clearCookie(G_COOKIE, cookieOptions);
+    if (!googleCodeConfigured()) return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
+    if (typeof code !== 'string' || !code) return res.status(400).json({ success: false, message: 'Google authorization code is required' });
+    if (kept.length !== 3 || !stateMatches(state, kept[0])) {
+      return res.status(400).json({ success: false, code: 'state', message: 'This Google sign-in expired or was started elsewhere. Start again.' });
+    }
+    const profile = await verifiedGoogleIdToken(await googleIdTokenFor(code, kept[2]), kept[1]);
+    await finishSocial(req, res, profile, 'Google');
   } catch (error: unknown) {
     oauthFailed(res, error, 'Google');
   }

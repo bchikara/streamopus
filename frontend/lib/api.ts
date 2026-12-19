@@ -149,12 +149,15 @@ export interface SignInMethods {
 // OAuth API
 export const oauthApi = {
   /** Which sign-in buttons the server can serve (keys configured). */
-  providers: () => api.get<{ google: boolean; github: boolean }>('/api/oauth/providers'),
+  providers: () => api.get<{ google: boolean; googleCode?: boolean; github: boolean }>('/api/oauth/providers'),
 
   /** A nonce for Google Identity Services; the server keeps it in an HTTP-only cookie and checks the ID token. */
   googleNonce: () => api.get<{ nonce: string }>('/api/oauth/google/nonce'),
 
   getGithubUrl: () => api.get<{ url: string }>('/api/oauth/github/url'),
+
+  /** Google sign-in from our own button: the server builds the URL (state, nonce, PKCE kept in its cookie). */
+  getGoogleUrl: () => api.get<{ url: string }>('/api/oauth/google/url'),
 };
 
 // User Profile API

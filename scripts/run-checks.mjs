@@ -139,6 +139,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/middleware/__checks__/auth-codes.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/identity-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/google-nonce.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/controllers/__checks__/google-code.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/cookie-domain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/return-path.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/invite-legacy.check.ts']],

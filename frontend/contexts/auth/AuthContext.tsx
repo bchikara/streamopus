@@ -116,6 +116,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const googleLogin = useCallback((credential: string) => socialLogin('/api/oauth/google', { credential }, 'Google'), [socialLogin]);
   const githubLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/github', { code, state }, 'GitHub'), [socialLogin]);
+  const googleCodeLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/google/code', { code, state }, 'Google'), [socialLogin]);
   // Workspace single sign-on: the provider's return page posts its code and state (backend services/sso/signIn.ts).
   const ssoLogin = useCallback((code: string, state: string) => socialLogin('/api/auth/sso/callback', { code, state }, 'Single sign-on'), [socialLogin]);
 
@@ -208,6 +209,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     logout,
     googleLogin,
     githubLogin,
+    googleCodeLogin,
     ssoLogin,
     forgotPassword,
     resetPassword,

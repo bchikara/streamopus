@@ -36,6 +36,8 @@ export interface AuthContextType extends AuthState {
   googleLogin: (credential: string) => Promise<AuthResponse>;
   /** Finishes GitHub sign-in from the callback page (state checked by the server's cookie). */
   githubLogin: (code: string, state: string) => Promise<AuthResponse>;
+  /** Finishes Google sign-in from our own button's callback page (state and nonce checked by the server). */
+  googleCodeLogin: (code: string, state: string) => Promise<AuthResponse>;
   ssoLogin: (code: string, state: string) => Promise<AuthResponse>;
   forgotPassword: (email: string) => Promise<AuthResponse>;
   resetPassword: (token: string, password: string) => Promise<AuthResponse>;

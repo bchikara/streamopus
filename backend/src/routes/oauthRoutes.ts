@@ -1,6 +1,8 @@
 import express from 'express';
 import {
   googleAuth,
+  googleCodeAuth,
+  getGoogleAuthUrl,
   googleNonce,
   githubAuth,
   getGithubAuthUrl,
@@ -14,6 +16,8 @@ const router = express.Router();
 router.get('/providers', oauthProviders);
 router.get('/google/nonce', googleNonce);
 router.post('/google', signinIpLimiter, googleAuth);
+router.get('/google/url', getGoogleAuthUrl);
+router.post('/google/code', signinIpLimiter, googleCodeAuth);
 router.post('/github', signinIpLimiter, githubAuth);
 router.get('/github/url', getGithubAuthUrl);
 
