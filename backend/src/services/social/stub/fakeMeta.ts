@@ -1,6 +1,7 @@
 import { asString, type MetaPlatform, type PublishPlatform } from '../types';
 import { apiDenied, refreshDenied } from './fakeFaults';
 import { guard, startGuard } from './fakeTokens';
+import { metaData } from './fakeMetaData';
 import { authFault, clearAuthFault, CODE_PREFIX, mint, nextNumber, notePartnership, notFound, onReset, platformOfToken, reply, tokenOk, useCode, type Req } from './fakeState';
 
 /**
@@ -107,6 +108,8 @@ function fbReelPhase(req: Req, pageId: string): Response {
 
 function graphGet(req: Req, p: MetaPlatform, parts: string[]): Response {
   const [id, edge] = parts;
+  const data = metaData(req, parts, STUB_META);
+  if (data) return data;
   if (id === 'me' && !edge) return reply(200, { id: STUB_META.userId, name: STUB_META.userName });
   if (id === 'me' && edge === 'accounts') return reply(200, { data: [pageRow(p)], paging: {} });
   if (edge === 'content_publishing_limit') return reply(200, { data: [{ config: { quota_total: 50, quota_duration: 86400 }, quota_usage: igPosts }] });

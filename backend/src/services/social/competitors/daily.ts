@@ -6,6 +6,7 @@ import { nextReset } from '../quota';
 import { isSocialError } from '../types';
 import { CompetitorError, ownYoutube, withYoutubeAuth, type CompetitorDeps } from './access';
 import { channelsById, latestUploads, videoViews, type ChannelInfo, type YtAuth } from './youtubeChannels';
+import { readOtherPlatform } from './otherCompetitors';
 
 /**
  * The daily read of followed channels (part of the hourly loop
@@ -62,9 +63,16 @@ async function saveStats(workspaceId: Id, channels: ChannelInfo[], uploads: Map<
   }
 }
 
-/** Reads one workspace now (the daily pass, and the dev hook for browser tests). */
+/** Reads one workspace now (the daily pass, and the dev hook for browser tests): YouTube within its budget, then Instagram and X. */
 export async function readWorkspace(workspaceId: Id, deps: CompetitorDeps): Promise<ReadResult> {
-  const comps = await Competitor.find({ workspaceId }).select('_id channelId').lean<Array<{ _id: Id; channelId: string }>>();
+  const yt = await readYoutubeWorkspace(workspaceId, deps);
+  let others = 0;
+  for (const p of ['instagram', 'x'] as const) others += await readOtherPlatform(workspaceId, p, deps.http, deps.now);
+  return { ...yt, channels: yt.channels + others };
+}
+
+async function readYoutubeWorkspace(workspaceId: Id, deps: CompetitorDeps): Promise<ReadResult> {
+  const comps = await Competitor.find({ workspaceId, platform: { $in: ['youtube', null] } }).select('_id channelId').lean<Array<{ _id: Id; channelId: string }>>();
   const own = new Set((await ownYoutube(workspaceId)).map((a) => a.externalId).filter(Boolean));
   const ids = [...new Set([...own, ...comps.map((c) => c.channelId)])];
   if (!comps.length || !ids.length) return { channels: 0, units: 0 };

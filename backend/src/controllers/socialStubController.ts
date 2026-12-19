@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env';
-import { fakeBroadcasts, resetStub, setStubFault, stubAuthorizeRedirect, stubCaptions, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
+import { fakeBroadcasts, resetStub, setStubFault, setStubMetaFollowers, stubAuthorizeRedirect, stubCaptions, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
 import { isPublishPlatform } from '../services/social/types';
 
 /**
@@ -51,4 +51,13 @@ export const stubCaptionList = (req: Request, res: Response): void => {
   if (!env.SOCIAL_STUB) { res.status(404).end(); return; }
   const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : undefined;
   res.json({ success: true, captions: stubCaptions(videoId) });
+};
+
+/** POST /api/social/stub/meta-followers {count}: followers of the fake Instagram account and Page (the 100-follower privacy floor in e2e). */
+export const stubMetaFollowers = (req: Request, res: Response): void => {
+  if (!env.SOCIAL_STUB) { res.status(404).end(); return; }
+  const count = Number((req.body as { count?: unknown } | undefined)?.count);
+  if (!Number.isInteger(count) || count < 0) { res.status(400).json({ success: false, message: 'count is required' }); return; }
+  setStubMetaFollowers(count);
+  res.json({ success: true, count });
 };
