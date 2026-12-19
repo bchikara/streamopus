@@ -209,7 +209,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           ? <button type="button" onClick={studio.onClose} className={`${BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px] font-semibold`}>Back to the show</button>
           : <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>}
       </header>
-      {studio && <StudioBanner studio={studio} sceneId={scene.id} sceneName={scene.name} saving={doc.save !== 'saved'} />}
+      {studio && <StudioBanner studio={studio} sceneId={scene.id} sceneName={scene.name} />}
       {doc.save === 'refused' && <p role="alert" data-testid="scene-save-refused" className="border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">{doc.refusal ?? 'This change cannot be saved here. Undo it to keep saving.'}</p>}
       {doc.save === 'conflict' && (
         <div role="alert" className="flex items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">

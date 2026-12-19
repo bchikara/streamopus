@@ -11,7 +11,9 @@ import Session from '../models/Session';
 import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
-import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
+import { dropLayerSwitches } from '../services/showControl';
+import { visibilityChanges } from '../utils/showState';
+import { defaultScenes, sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { keepOwnPackRefs } from '../services/packs/setupLayers';
 import { repairListed } from '../services/packs/useRepair';
 import { applyScenes } from '../services/setupScenes';
@@ -55,15 +57,21 @@ const brief = (s: ISetup, caller: string) => ({ id: String(s._id), name: s.name,
 
 export const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 
-/** Scenes edited while live: sessions showing this setup pick up the change at once. */
-export async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {
-  const io = getIOSafe();
-  if (!io) return;
+/**
+ * Scenes edited while live: sessions showing this setup pick up the change at
+ * once (on air too, services/stageState.ts onAirVersion). `shownOrHidden`: layer
+ * ids the save showed, hid or removed; their Show panel switches are dropped
+ * first so the saved choice is what the stage draws (utils/showState.ts afterSceneEdit).
+ */
+export async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean, shownOrHidden: readonly string[] = []): Promise<void> {
   const sessions = await Session.find({
     userId,
     $or: [{ 'live.setupId': setupId }, ...(isDefault ? [{ 'live.setupId': { $exists: false } }] : [])],
     status: { $in: ['active', 'waiting', 'scheduled'] },
   }).select('_id').limit(20);
+  await Promise.all(sessions.map((x) => dropLayerSwitches(String(x._id), shownOrHidden)));
+  const io = getIOSafe();
+  if (!io) return;
   await Promise.all(sessions.map((x) => broadcastStage(io, String(x._id))));
 }
 
@@ -146,6 +154,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     const setup = await owned(req);
     if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     const before = setupSnapshot(setup);
+    const scenesBefore = JSON.parse(JSON.stringify(setup.scenes ?? [])) as Scene[];
     if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
     if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
     // true/false: the creator's choice; null: back to the default from the destinations.
@@ -171,7 +180,8 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     // Version history (services/docVersions.ts): saves of one person within a minute fold into one version.
     void versionAfterChange(setupRef(setup), before, setupSnapshot(setup), String(req.user?.userId));
     if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) {
-      await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+      const shownOrHidden = req.body?.scenes !== undefined ? visibilityChanges(scenesBefore, setup.scenes as Scene[]) : [];
+      await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault, shownOrHidden);
       if (setup.overlayHash) await refreshOverlay(String(setup._id));
     }
     logSetup(req, 'setup.changed', setup);

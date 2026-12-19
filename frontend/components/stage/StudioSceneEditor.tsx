@@ -18,9 +18,10 @@ import { BTN_SECONDARY, DIALOG } from '@/components/tape/ui';
  * edits overlays in the studio's own side panel and OBS edits in place with
  * Studio Mode's Preview; Cue used to open the Setups editor in a new tab,
  * which never said the scene was on air. The same editor now opens over the
- * studio (the call keeps running underneath), saves through the session
- * (host or producer, the Look card's rule) and says "On air: changes wait for
- * Send to air" while a stream or the finished show is being made.
+ * studio (the call keeps running underneath) and saves through the session
+ * (host or producer, the Look card's rule). A save shows on stage at once, as
+ * in StreamYard and OBS; one line says where this scene's edits show
+ * (lib/stage/whereEditsGo.ts).
  */
 
 const SceneEditor = dynamic(() => import('@/components/tape/setups/scenes/SceneEditor').then((m) => m.SceneEditor), {
@@ -49,17 +50,18 @@ export interface StudioSceneEditorProps {
   /** A stream is going out (useLiveStatus). */
   liveNow: boolean;
   isRecording: boolean;
+  /** Studio Mode's lined-up next scene (components/stage/useStudioMode.ts), if any. */
+  nextId?: string | null;
   onClose: () => void;
 }
 
-export function StudioSceneEditor({ sessionId, socket, scene, liveNow, isRecording, onClose }: StudioSceneEditorProps) {
+export function StudioSceneEditor({ sessionId, scene, liveNow, isRecording, nextId = null, onClose }: StudioSceneEditorProps) {
   const { setup, error, retry } = useSessionScenes(sessionId);
   const programOn = useProgramRecordingOn(sessionId);
   const audioOnly = useAudioOnly();
-  // Same rule as the server's pin (services/stageState.ts sessionOnAir): a stream, or a take making the finished show.
+  // Same rule as the server (services/stageState.ts sessionOnAir): a stream, or a take making the finished show.
   // The server says so on the stage state (`held`); the local signals cover the moment before it arrives.
   const onAir = Boolean(scene.held) || liveNow || (isRecording && programOn && !audioOnly);
-  const onSend = useCallback(() => { socket?.emit('scene:publish', { sessionId }); }, [socket, sessionId]);
   useEffect(() => {
     if (!error) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -81,7 +83,7 @@ export function StudioSceneEditor({ sessionId, socket, scene, liveNow, isRecordi
     <div className={`${tapeFontVars} font-tape antialiased`}>
       <SceneEditor
         setupId={setup.id} setupName={setup.name} initial={setup.scenes} firstScene={scene.sceneId} rev={setup.scenesRev} brand={scene.brand}
-        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, onAir, pending: Boolean(scene.pending), onSend, onClose, limited: setup.full === false }}
+        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, nextSceneId: nextId, onAir, onClose, limited: setup.full === false }}
       />
     </div>
   );

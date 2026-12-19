@@ -219,7 +219,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     started.forEach((one, i) => watchStream(room, one.egressId, targets[i].format, plans[i].urls, targets[i].quality, plans[i].metas));
     // Viewer numbers per destination from here on (services/viewers/collector.ts).
     void ensureViewerRun(room, hostId).catch((e: Error) => logger.warn('Viewer count not started', { error: e.message }));
-    // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
+    // Now on air: the studio's scene chip and editor learn it.
     const io = getIOSafe();
     if (io) {
       await broadcastStage(io, room).catch(() => undefined);

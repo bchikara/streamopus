@@ -150,9 +150,8 @@ export interface ISession extends Document {
   seats?: { order: mongoose.Types.ObjectId[]; look: Array<{ userId: mongoose.Types.ObjectId; fit: 'fill' | 'fit'; fx: number; fy: number; flip?: boolean }> };
   /** What the stream shows right now: a setup and one of its scenes. */
   /**
-   * The setup and scene on screen. `pinned` freezes the on-air scene while
-   * streaming or recording, so edits in the scene editor reach viewers only
-   * when the host sends them to air (services/stageState.ts).
+   * The setup and scene on screen. `pinned` is no longer written: saved scene
+   * edits show at once, and a leftover pin is dropped (services/stageState.ts onAirVersion).
    */
   live?: { setupId?: mongoose.Types.ObjectId; sceneId?: string; pinned?: { sceneId: string; scene: unknown; at: Date };
     /** Server time (ms) this scene went on air, so every renderer starts its in animations together. */

@@ -8,7 +8,7 @@ import Setup from '../models/Setup';
 import { broadcastStage, liveSetup, mirrorStageToRoom, readStageState } from './stageState';
 import type { SavedBanner } from '../utils/showBanners';
 import { emitOverlayMoment } from './overlayFeed';
-import { afterPackSwitch, normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowResult, type ShowState } from '../utils/showState';
+import { afterPackSwitch, afterSceneEdit, normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowResult, type ShowState } from '../utils/showState';
 
 /**
  * Runs one Show panel action on a session (docs/research/STREAM_CONTROL_PANEL.md
@@ -55,6 +55,15 @@ async function sendCue(sessionId: string, cue: ShowCue): Promise<void> {
 export async function clearPackShow(sessionId: string): Promise<boolean> {
   const out = await writeShow(sessionId, (prev, now) => ({ ok: true, show: afterPackSwitch(prev, now), cue: null }));
   return out.ok;
+}
+
+/** A saved scene edit that showed or hid layers drops the Show panel's switches for them (utils/showState.ts afterSceneEdit). The caller broadcasts. */
+export async function dropLayerSwitches(sessionId: string, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const doc = await Session.findById(sessionId).select('show').lean();
+  if (!doc || !afterSceneEdit(normalizeShow(doc.show), ids)) return;
+  const out = await writeShow(sessionId, (prev) => ({ ok: true, show: afterSceneEdit(prev, ids) ?? { ...prev, rev: prev.rev + 1 }, cue: null }));
+  if (!out.ok) logger.warn('Show switches not cleared after a scene edit', { sessionId, message: out.message });
 }
 
 export async function runShowAction(sessionId: string, action: ShowAction): Promise<ShowOutcome> {

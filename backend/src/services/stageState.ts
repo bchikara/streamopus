@@ -60,9 +60,7 @@ export interface LiveScene {
   active: Scene;
   /** The setup's brand kit (colours, fonts, name tags, frames) that the scene's tokens resolve to. */
   brand: BrandKit;
-  /** The on-air scene was edited while on air; viewers still see the pinned version until it is sent to air. */
-  pending?: boolean;
-  /** On air (a stream, or the finished show being made): edits to the on-air scene wait for Send to air. */
+  /** On air (a stream, or the finished show being made). Saved edits to the scene still show at once (onAirVersion). */
   held?: boolean;
   /** The host picked this setup for the session (session.live), i.e. a stream is being prepared; false when it is only the default setup. */
   chosen?: boolean;
@@ -137,7 +135,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const current = picked && live ? withNested(picked, scenes) : null;
   const onAir = await onAirVersion(sessionId, s, current);
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
-  const { pending, held } = onAir;
+  const { held } = onAir;
   keepActive(activeScenes, sessionId, active ?? null, s.status === 'ended');
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const asked = (s.stageAsk ?? []).map(String);
@@ -185,33 +183,22 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     mixMinus: s.mixMinus === true,
     liveAudio: liveAudioView(readReports(s.audioReports), s.voiceFx?.guests === true, true),
     ...attendeeViewOf(s, hostId, stage),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
 }
 
 /**
- * Off-air editing (OBS Studio Mode, Restream's preview/edit mode): while a
- * session is on air (the finished-show recording, or a stream going out) the scene viewers see
- * is pinned at the version they first saw. Editing it in the scene editor
- * changes the setup but not what goes out; `pending` tells the studio, and
- * "Send to air" (socket scene:publish) clears the pin so the edited version
- * is pinned instead. Off air, edits show at once and the pin is dropped.
+ * A saved scene edit shows on stage at once, on air or not (owner, 2026-12-18):
+ * StreamYard applies overlay edits live and OBS edits the Program scene in
+ * place; Studio Mode's lined-up next scene follows its saved edits too. The
+ * on-air pin of live-offair-scene-edit (2026-11-16) held edits back until a
+ * "Send to air" nobody found, so a hidden logo stayed on the stream. A pin
+ * left on a session from before is dropped here.
  */
-async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean; held: boolean }> {
-  if (!current) return { active: null, pending: false, held: false };
-  const onAir = await sessionOnAir(sessionId, s);
-  const pin = s.live?.pinned;
-  if (!onAir) {
-    if (pin) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
-    return { active: current, pending: false, held: false };
-  }
-  if (pin && pin.sceneId === current.id && pin.scene) {
-    const pinned = pin.scene as Scene;
-    return { active: pinned, pending: JSON.stringify(pinned) !== JSON.stringify(current), held: true };
-  }
-  // Just went on air, or switched scenes on air: what is on screen now is what goes out.
-  await Session.updateOne({ _id: sessionId }, { $set: { 'live.pinned': { sceneId: current.id, scene: JSON.parse(JSON.stringify(current)), at: new Date() } } });
-  return { active: current, pending: false, held: true };
+async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: unknown } }, current: Scene | null): Promise<{ active: Scene | null; held: boolean }> {
+  if (s.live?.pinned) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
+  if (!current) return { active: null, held: false };
+  return { active: current, held: await sessionOnAir(sessionId, s) };
 }
 
 /** A scene is on air: a stream is going out, or the finished-show recording is composing it. A plain take records each person's own tracks, not the scene. */

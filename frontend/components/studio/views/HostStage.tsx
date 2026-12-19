@@ -40,11 +40,10 @@ export interface HostStageProps {
   backstage: Backstage;
   stageView: StageView;
   setStageView: Dispatch<SetStateAction<StageView>>;
-  /** Scenes matter now (the People / Stream switch), and an on-air edit waits to be sent. */
+  /** Scenes matter now (the People / Stream switch). */
   streamToggle: boolean;
   /** The scene is really going out (lib/studio/sceneVisibility.ts onAir). */
   sceneOnAir: boolean;
-  sendToAir: boolean;
   programOn: boolean;
   onAirScene: Scene | null;
   programSources: Map<string, MediaStream> | undefined;
@@ -75,13 +74,12 @@ export interface HostStageProps {
   nextUp?: { scene: Scene; by: string | null; onTransition: () => void } | null;
 }
 
-/** The header over the stage: scene name, People / Stream, a pending on-air edit, my private talk. */
+/** The header over the stage: scene name, People / Stream, my private talk. */
 function Header(p: HostStageProps & { canRun: boolean }) {
-  const { backstage: b, socket, sessionId } = p;
+  const { backstage: b, sessionId } = p;
   const isHost = p.role === 'host';
   // A host's private talk while live is allowed but kept off the stream (egress page mutes them); tell the host so.
   const hostTalkLive = useLiveStatus(sessionId, isHost && Boolean(b.talk?.mine)).live;
-  const onSend = useCallback(() => { socket?.emit('scene:publish', { sessionId }); }, [socket, sessionId]);
   const live = b.liveScene;
   return (
     <StageHeader
@@ -90,7 +88,6 @@ function Header(p: HostStageProps & { canRun: boolean }) {
       onStageCount={b.onStage.size + (b.place === 'stage' ? 1 : 0)}
       view={p.stageView}
       onView={p.setStageView}
-      pending={p.sendToAir ? { onSend } : undefined}
       talk={b.talk?.mine ? { name: b.talk.name, onEnd: b.endTalk, offAir: isHost && hostTalkLive } : undefined}
       self={p.producerTalk ? <ProducerSelf name={p.myName} talking={p.producerTalk.talking} to={p.producerTalk.to} micStream={p.producerTalk.micStream} /> : undefined}
     />

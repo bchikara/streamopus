@@ -7,7 +7,7 @@
 // one-off cue that remembers its text; the goal clamps; clean feed toggles; every write bumps `rev`; only the
 // host and producers may run the show.
 
-import { DEFAULT_SHOW, SHOW_LIMITS, canReadShow, canRunShow, countdownLeft, lowerThirdVisible, normalizeShow, parseShowAction, reduceShow, type ShowAction, type ShowState } from '../showState';
+import { DEFAULT_SHOW, SHOW_LIMITS, afterSceneEdit, visibilityChanges, canReadShow, canRunShow, countdownLeft, lowerThirdVisible, normalizeShow, parseShowAction, reduceShow, type ShowAction, type ShowState } from '../showState';
 import { BANNER_LIMITS, normalizeBanners, parseBanners } from '../showBanners';
 
 let failed = 0;
@@ -157,6 +157,20 @@ t('stored banners are read back clean', normalizeBanners([{ title: 'A' }, null, 
 t('host and producer run the show', canRunShow('host') && canRunShow('producer'));
 t('guests and strangers cannot', !canRunShow('guest') && !canRunShow(null));
 t('everyone in the session may read it', canReadShow('guest') && !canReadShow(null));
+
+// A saved scene edit wins over the Show panel's switch for each layer it shows, hides or removes (owner bug 2026-12-18).
+{
+  const before = [{ layers: [{ id: 'logo', visible: true }, { id: 'title', visible: true }, { id: 'gone', visible: false }] }, { layers: [{ id: 'bg' }] }];
+  const after = [{ layers: [{ id: 'logo', visible: false }, { id: 'title', visible: true }] }, { layers: [{ id: 'bg', visible: true }] }];
+  const changed = visibilityChanges(before, after);
+  t('hidden and removed layers are named, unchanged ones are not', changed.sort().join(',') === 'gone,logo', changed.join(','));
+  t('a moved layer is not a visibility change', visibilityChanges([{ layers: [{ id: 'a', visible: true }] }], [{ layers: [{ id: 'a', visible: true }] }]).length === 0);
+  const running = act(act(DEFAULT_SHOW, { type: 'layer', id: 'logo', on: true }, 10), { type: 'layer', id: 'title', on: false }, 20);
+  const edited = afterSceneEdit(running, ['logo']);
+  t('the edited layer loses its switch, others keep theirs', Boolean(edited && !('logo' in edited.layers) && edited.layers.title?.on === false));
+  t('the write bumps rev', edited?.rev === running.rev + 1);
+  t('nothing to drop: no write', afterSceneEdit(running, ['other']) === null && afterSceneEdit(DEFAULT_SHOW, ['logo']) === null);
+}
 
 if (failed) {
   process.stdout.write(`\n${failed} check(s) failed\n`);

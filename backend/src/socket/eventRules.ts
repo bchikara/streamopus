@@ -88,7 +88,6 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'talk:end': session,
   'stage:swap': bySession({ a: 'str:64', b: 'str:64' }),
   'stage:look': bySession({ userId: 'id' }),
-  'scene:publish': session,
   'scene:set': bySession({ setupId: 'str?:64', sceneId: 'str?:64' }),
   'slide:set': session,
   'stage:take-seat': bySession({ userId: 'id?' }),

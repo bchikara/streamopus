@@ -97,7 +97,7 @@ function StreamPanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }
   const closeEditor = useCallback(() => setEditing(false), []);
   return (
     <>
-    {editing && live && createPortal(<StudioSceneEditor sessionId={p.sessionId} socket={p.socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} onClose={closeEditor} />, document.body)}
+    {editing && live && createPortal(<StudioSceneEditor sessionId={p.sessionId} socket={p.socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} nextId={studio.next} onClose={closeEditor} />, document.body)}
     <StreamPreviewPanel
       isOpen={p.panel === 'stream'} onClose={onClose}
       onStage={b.onStage} stageOrder={b.stageOrder} looks={b.looks} onSwap={b.swapSeats} onLook={b.setLook}

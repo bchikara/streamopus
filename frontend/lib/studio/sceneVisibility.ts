@@ -4,7 +4,7 @@
  * made: a live stream, or the finished-show recording (backend
  * services/programRecording.ts). A plain take saves each person's own tracks and
  * an idle call shows nobody a scene, so the Stream view toggle, the Scenes tab,
- * the scene chip and "Send to air" stay out of the way then. Choosing a setup
+ * and the scene chip stay out of the way then. Choosing a setup
  * to go live with counts as preparing a stream. Guests never see scenes.
  */
 
@@ -24,8 +24,6 @@ export interface SceneVisibilityInput {
   recording: boolean;
   /** "Plan the stream" was opened from More to prepare scenes ahead. */
   planning: boolean;
-  /** The on-air scene was edited while on air. */
-  pending: boolean;
 }
 
 export interface SceneVisibility {
@@ -42,11 +40,9 @@ export interface SceneVisibility {
   scenesTab: boolean;
   /** "Plan the stream" in the More menu, while the tab is hidden. */
   planInMore: boolean;
-  /** The "Send to air" prompt: only when viewers or the finished show really see the scene. */
-  sendToAir: boolean;
 }
 
-const HIDDEN: SceneVisibility = { streamToggle: false, onAir: false, scenesTab: false, planInMore: false, sendToAir: false };
+const HIDDEN: SceneVisibility = { streamToggle: false, onAir: false, scenesTab: false, planInMore: false };
 
 export function sceneVisibility(i: SceneVisibilityInput): SceneVisibility {
   if (i.role === 'guest') return HIDDEN;
@@ -57,6 +53,5 @@ export function sceneVisibility(i: SceneVisibilityInput): SceneVisibility {
     onAir: i.hasScene && (i.live || (i.programRecording && i.recording)),
     scenesTab: matters || i.planning,
     planInMore: !matters && !i.planning,
-    sendToAir: composing && i.hasScene && i.pending,
   };
 }

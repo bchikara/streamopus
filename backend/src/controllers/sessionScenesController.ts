@@ -9,7 +9,8 @@ import { canOnDoc } from '../services/workspaceAccess';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { clearOverlay, overlayOf, sessionScenes, sessionScenesRev, writeOverlay } from '../services/sceneOverlayStore';
-import { canRunShow } from '../utils/showState';
+import { canRunShow, visibilityChanges } from '../utils/showState';
+import { dropLayerSwitches } from '../services/showControl';
 import { defaultScenes, sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { combinedRev } from '../utils/sceneOverlay';
 import { PRODUCER_LIMIT_MESSAGE, producerScenesAllowed } from '../utils/producerSceneRules';
@@ -22,7 +23,8 @@ import { sessionSetup } from './packLookController';
  * the show). `GET|PUT /api/sessions/:id/scenes` read and save the scenes of
  * the setup the session shows, for the host or a producer (canRunShow, the
  * Look card's rule). Only scenes travel here, never destinations or keys.
- * The on-air scene stays pinned until Send to air (services/stageState.ts).
+ * A save shows on stage at once, on air too (services/stageState.ts onAirVersion),
+ * and wins over the Show panel's on/off switch for any layer it shows or hides.
  *
  * Writes (security review 2026-12-04): only while the session is waiting or
  * running. Someone who may edit the setup itself (its owner, or an editor of
@@ -85,13 +87,15 @@ async function writeFull({ setup, session }: Ok, body: Body, by: string): Promis
     return { status: 409, body: { success: false, message: CONFLICT, setup: scenesView(setup, session, true) } };
   }
   const before = setupSnapshot(setup);
+  // What the stage drew until now (a producer's patch included), to find the layers this save shows or hides.
+  const shown = JSON.parse(JSON.stringify(sessionScenes(session, String(setup._id), savedScenes(setup)))) as Scene[];
   const wrote = await applyScenes(setup, { scenes: body.scenes });
   if (!wrote.ok) return { status: wrote.status, body: { success: false, message: wrote.message } };
   await setup.save();
   void versionAfterChange(setupRef(setup), before, setupSnapshot(setup), by);
   await clearOverlay(String(session._id));
   session.sceneOverlay = undefined;
-  await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+  await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault, visibilityChanges(shown, savedScenes(setup)));
   if (setup.overlayHash) await refreshOverlay(String(setup._id));
   return { status: 200, body: { success: true, setup: scenesView(setup, session, true) } };
 }
@@ -113,8 +117,10 @@ async function writeLimited({ setup, session }: Ok, body: Body, by: string | und
   }
   const saved = sanitizeScenes(JSON.parse(JSON.stringify(savedScenes(setup))));
   if (typeof saved === 'string' || !producerScenesAllowed(saved, incoming)) return { status: 403, body: { success: false, message: PRODUCER_LIMIT_MESSAGE } };
+  const shown = sessionScenes(session, setupId, savedScenes(setup));
   const rev = await writeOverlay(sessionId, setupId, overlayOf(session, setupId).rev, saved, incoming, by);
   if (rev === null) return { status: 409, body: { success: false, message: CONFLICT } };
+  await dropLayerSwitches(sessionId, visibilityChanges(shown, incoming));
   const io = getIOSafe();
   if (io) await broadcastStage(io, sessionId);
   return { status: 200, body: { success: true, setup: { id: setupId, name: setup.name, scenes: incoming, scenesRev: combinedRev(setup.scenesRev ?? 0, rev), full: false } } };

@@ -351,6 +351,31 @@ export function afterPackSwitch(prev: ShowState, now: number): ShowState {
   };
 }
 
+type SavedLayers = ReadonlyArray<{ layers?: ReadonlyArray<{ id: string; visible?: boolean }> }>;
+
+/** Layer ids a scene save showed, hid or removed (any scene of the setup), comparing the scenes before and after. */
+export function visibilityChanges(before: SavedLayers, after: SavedLayers): string[] {
+  const now = new Map<string, boolean>();
+  for (const s of after) for (const l of s.layers ?? []) now.set(l.id, l.visible !== false);
+  const out = new Set<string>();
+  for (const s of before) for (const l of s.layers ?? []) if (now.get(l.id) !== (l.visible !== false)) out.add(l.id);
+  return [...out];
+}
+
+/**
+ * A saved scene edit is the newest word on whether a layer shows: the Show
+ * panel's on/off switch for each layer the edit showed, hid or removed is
+ * dropped, so the stage draws the scene as saved (OBS has one eye per source,
+ * StreamYard one switch per overlay; two switches must never disagree, owner
+ * bug 2026-12-18: a logo hidden in the editor stayed on air because the Show
+ * panel had switched it on). Null when nothing changes.
+ */
+export function afterSceneEdit(prev: ShowState, ids: readonly string[]): ShowState | null {
+  const drop = ids.filter((id) => prev.layers[id] !== undefined);
+  if (!drop.length) return null;
+  return { ...prev, rev: prev.rev + 1, layers: Object.fromEntries(Object.entries(prev.layers).filter(([id]) => !drop.includes(id))) };
+}
+
 /** Is the lower third on screen at server time `now`? */
 export function lowerThirdVisible(show: ShowState, now: number): boolean {
   const lt = show.lowerThird;

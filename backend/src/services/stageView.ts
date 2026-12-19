@@ -66,7 +66,7 @@ export function onAirShow(show: ShowState, now: number = Date.now()): ShowState 
   };
 }
 
-/** Only the on-air scene: no setup name or id, no other scenes, no "edited, not sent" flag. */
+/** Only the on-air scene: no setup name or id, no other scenes, no on-air flag. */
 function onAirScene(scene: LiveScene | null): LiveScene | null {
   if (!scene) return null;
   return { setupId: '', setupName: '', sceneId: scene.sceneId, scenes: [], active: scene.active, brand: scene.brand };

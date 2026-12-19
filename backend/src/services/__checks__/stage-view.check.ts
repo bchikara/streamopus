@@ -29,7 +29,7 @@ const full: StageState = {
   producers: [pat],
   talks: [{ by: host, with: ana }],
   talkback: [{ by: pat, to: 'host', on: true }, { by: 'p-2', to: ana, on: true }, { by: 'p-3', to: 'all', on: false }],
-  scene: { setupId: 'setup-secret', setupName: 'Secret setup', sceneId: 'a', scenes: [scene('a'), scene('b'), scene('c')], active: scene('a'), brand, pending: true, chosen: true, banners: [{ title: 'Saved banner secret', subtitle: 'Crew only' }] },
+  scene: { setupId: 'setup-secret', setupName: 'Secret setup', sceneId: 'a', scenes: [scene('a'), scene('b'), scene('c')], active: scene('a'), brand, held: true, chosen: true, banners: [{ title: 'Saved banner secret', subtitle: 'Crew only' }] },
   guestCan: { screen: true, chat: false, unmute: false },
   mayUnmute: [sam, ana],
   show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see', at: 0 }, goal: { on: false, label: 'Secret goal', current: 3, target: 9, at: 0 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false, shownAt: 0, hiddenAt: null }, lastMoment: 'Draft moment', titles: { [sam]: 'Private title secret', [host]: 'Host title secret' } },
@@ -62,7 +62,7 @@ check(JSON.stringify(guestStageView(full, 'g-zed').recordSkip) === '{}', 'a gues
 check(g.mix !== undefined && guestStageView({ ...full, mixMinus: false }, sam).mix === undefined, 'a guest gets the on-stage levels only with mix-minus on');
 check(g.scene !== null && g.scene.scenes.length === 0, 'no scene list for guests', g.scene?.scenes.length);
 check(g.scene?.active.id === 'a' && g.scene?.sceneId === 'a', 'guest gets the on-air scene');
-check(!g.scene?.pending && !g.scene?.chosen && g.scene?.setupName === '' && g.scene?.setupId === '', 'no setup name, id or unsent-edit flag');
+check(!g.scene?.held && !g.scene?.chosen && g.scene?.setupName === '' && g.scene?.setupId === '', 'no setup name, id or on-air flag');
 check(!text.includes('Secret setup') && !text.includes('setup-secret') && !text.includes('Scene b'), 'nothing of the setup leaks', text.length);
 check(!text.includes('Draft ticker') && !text.includes('Secret goal') && !text.includes('Prepared title') && !text.includes('Draft moment'), 'no Show panel internals');
 check(g.talks.length === 1 && g.talks[0].by === host && g.talks[0].with === '', 'another talk shows only who is off air', g.talks);

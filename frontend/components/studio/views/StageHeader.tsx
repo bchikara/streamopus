@@ -1,12 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui';
+import { BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui';
 
 /**
  * The line above the stage, for the host and producers. StreamYard's studio
  * and Riverside's producer mode keep the stage picture clear and put its
- * state beside it (which scene is on air, what is waiting, who you are
+ * state beside it (which scene is on air, who you are
  * talking to); vMix Call and OBS Studio Mode do the same with a label row
  * over the program monitor. Everything here used to float over the video
  * and covered the picture producers watch.
@@ -23,8 +23,6 @@ interface StageHeaderProps {
   onStageCount: number;
   view: StageView;
   onView: (v: StageView) => void;
-  /** The on-air scene was edited while a stream or the finished show is going: send the edit to viewers. */
-  pending?: { onSend: () => void };
   /** A private talk I started; `offAir`: the host is live, and the stream does not carry them meanwhile. */
   talk?: { name: string; onEnd: () => void; offAir?: boolean };
   /** Right side: the producer's own seat. */
@@ -33,7 +31,7 @@ interface StageHeaderProps {
 
 const SEG = `rounded-full px-3 py-1 text-[13px] font-medium max-sm:min-h-11 max-sm:px-4 hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-checked:hover:bg-black ${FOCUS}`;
 
-export function StageHeader({ sceneName, onAir = false, onStageCount, view, onView, pending, talk, self }: StageHeaderProps) {
+export function StageHeader({ sceneName, onAir = false, onStageCount, view, onView, talk, self }: StageHeaderProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-1 pb-2.5">
       {sceneName ? (
@@ -51,12 +49,6 @@ export function StageHeader({ sceneName, onAir = false, onStageCount, view, onVi
       {sceneName && <span className={CHIP} data-testid="scene-chip"><span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${onAir ? 'bg-[#FF3B1F]' : 'bg-black'}`} aria-hidden="true" />{onAir ? 'On air' : 'Ready'} · {sceneName}</span>}
       <span className="text-[13px] text-[#4A4E55]">{onStageCount === 0 ? 'Nobody on stage' : `${onStageCount} on stage`}</span>
 
-      {pending && (
-        <span role="status" className="flex min-w-0 items-center gap-2 text-[13px]">
-          <span className="min-w-0 truncate text-[#4A4E55]">Edited while on air. Viewers still see the earlier version.</span>
-          <button type="button" onClick={pending.onSend} className={`${BTN_PRIMARY_SM} !px-3 !py-1 !text-[13px] max-sm:min-h-11`}>Send to air</button>
-        </span>
-      )}
       {talk && (
         <span role="status" className="flex items-center gap-2 rounded-full bg-[#C7F000] py-0.5 pl-3 pr-0.5 text-[13px] font-semibold">
           Talking privately with {talk.name}

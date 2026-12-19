@@ -36,7 +36,6 @@ export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: 
     setupChosen: Boolean(liveScene?.chosen) || rehearsing,
     hasScene: Boolean(liveScene?.active),
     planning,
-    pending: Boolean(liveScene?.pending),
   });
   return { live, vis, composing: live.live || (programOn && !audioOnly) || rehearsing, plan: () => setPlanning(true) };
 }

@@ -169,7 +169,7 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
           <HostStage
             sessionId={sessionId} role={role} socket={s.socket} sessionName={sessionName} myName={view.myName} backstage={backstage}
             stageView={layout.stageView} setStageView={layout.setStageView} nextUp={view.nextUp}
-            streamToggle={scenes.vis.streamToggle} sceneOnAir={scenes.vis.onAir} sendToAir={scenes.vis.sendToAir} programOn={view.programOn}
+            streamToggle={scenes.vis.streamToggle} sceneOnAir={scenes.vis.onAir} programOn={view.programOn}
             onAirScene={core.onAirScene} programSources={layout.programSources} failedSources={core.sceneSources.failed}
             cameraOffDevice={core.cameraOffDevice} spotlight={attendee.spotlight} me={view.me}
             stageHere={layout.stageHere} showSelf={backstage.place === 'stage' && !layout.selfViewHidden}

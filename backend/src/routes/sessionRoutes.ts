@@ -92,7 +92,7 @@ router.put('/:id/show/banners', protect, putShowBanners);
 router.post('/:id/look', protect, postSessionLook);
 // The packs of the session's setup workspace, never the viewer's (Show panel presets and pack chips).
 router.get('/:id/packs', protect, getSessionPacks);
-// The studio's in-place scene editor: same rule as the Look card (host or producer); the on-air scene waits for Send to air.
+// The studio's in-place scene editor: same rule as the Look card (host or producer); a save shows on stage at once.
 router.get('/:id/scenes', protect, getSessionScenes);
 router.put('/:id/scenes', protect, putSessionScenes);
 // Alerts: the line, a test alert, pause/resume/skip/clear (host and producers); the spoken clip is public by random id for the stream renderer.

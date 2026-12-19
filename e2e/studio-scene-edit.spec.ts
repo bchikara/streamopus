@@ -7,8 +7,8 @@ import { dropSetups, props, rendererToken } from './support/scenes';
 /**
  * Fixes from the studio roles audit (docs/audits/STUDIO_ROLES_AUDIT_2026-12-04.md):
  * - #7: a producer edits the on-air scene inside the studio (no new tab). The
- *   editor says "On air: changes wait for Send to air"; the stream keeps the
- *   earlier version until Send to air from the editor's own banner.
+ *   editor says "On air now. Changes go out right away." and the stream
+ *   has the edit at once (no Send to air since 2026-12-18).
  * - #5: Neon Vice's Live scene with no screen shared draws the people in the
  *   game frame on /egress (what LiveKit egress records), and Go live warns.
  * - #13, #14 and the 390 px green room: a phone guest joins with Join on
@@ -48,7 +48,6 @@ type Scene = { id: string; layers: Array<{ id: string; props: Record<string, unk
 const layerIdByName = (setupId: string, sceneId: string, name: string) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.id==="${sceneId}").layers.find(l=>l.name==="${name}").id)`);
 const savedX = (setupId: string, sceneId: string, layer: string) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.id==="${sceneId}").layers.find(l=>l.id==="${layer}").x)`);
 const overlayX = (sceneId: string, layer: string) => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); const p=s.sceneOverlay&&s.sceneOverlay.patch.scenes["${sceneId}"]; const l=p&&p.layers&&p.layers["${layer}"]; print(l&&l.x!==undefined?l.x:"none")`);
-const pinnedX = (layer: string) => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); const l=s.live&&s.live.pinned&&s.live.pinned.scene.layers.find(x=>x.id==="${layer}"); print(l?l.x:"none")`);
 
 /** GET or PUT /api/sessions/:id/scenes as the person signed in on `page`. */
 async function sceneCall(page: Page, method: 'GET' | 'PUT', scenes?: Scene[]): Promise<{ status: number; body: { message?: string; setup?: { scenes: Scene[] } } }> {
@@ -71,7 +70,7 @@ async function openEgress(browser: Browser): Promise<{ ctx: BrowserContext; page
 test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
 
-test('Live with nothing shared shows the people; a producer edits the on-air scene in the studio and sends it to air', async ({ page: host, browser }) => {
+test('Live with nothing shared shows the people; a producer edits the on-air scene in the studio and the stream has it at once', async ({ page: host, browser }) => {
   test.setTimeout(480_000);
   const since = Date.now();
   try {
@@ -115,12 +114,12 @@ test('Live with nothing shared shows the people; a producer edits the on-air sce
     await expect(editor).toBeVisible({ timeout: 60_000 });
     expect(producer.context().pages().length, 'no new tab').toBe(pages);
     const banner = editor.getByTestId('studio-edit-banner');
-    await expect(banner).toContainText('On air: changes wait for Send to air.', { timeout: 30_000 });
-    await expect(banner.getByRole('button', { name: 'Send to air' })).toBeDisabled();
+    await expect(banner).toContainText('On air now. Changes go out right away.', { timeout: 30_000 });
+    await expect(banner.getByRole('button', { name: 'Send to air' })).toHaveCount(0);
     await shot(producer, 'p01-editor-in-studio-on-air');
 
-    // A producer from another account arranges what is there: move the Live bar. Saved through the session, held back from viewers.
-    await expect(banner).toContainText('Move, resize, hide, reword only');
+    // A producer from another account arranges what is there: move the Live bar. Saved through the session, on the stream at once.
+    await expect(banner.getByTestId('studio-edit-limits')).toBeVisible();
     const bar = layerIdByName(setupId, live, 'Live bar');
     // A limited producer's Properties shows the name, not a rename field (studio leftovers #2).
     await editor.getByRole('region', { name: 'Sources' }).getByRole('button', { name: 'Live bar', exact: true }).first().click();
@@ -131,17 +130,10 @@ test('Live with nothing shared shows the people; a producer edits the on-air sce
     // Kept for this session only (studio leftovers #3): the host's saved setup is not touched.
     await expect.poll(() => overlayX(live, bar), { timeout: 30_000 }).toBe(MOVED_X);
     expect(savedX(setupId, live, bar)).not.toBe(MOVED_X);
-    await expect(banner).toContainText('Viewers still see the earlier Live.', { timeout: 30_000 });
-    expect(pinnedX(bar)).not.toBe(MOVED_X);
-    await shot(producer, 'p02-editor-edit-held');
-
-    // Send to air from the editor: the stream gets the edit.
-    await banner.getByRole('button', { name: 'Send to air' }).click();
-    await expect.poll(() => pinnedX(bar), { timeout: 30_000 }).toBe(MOVED_X);
+    // No Send to air (owner, 2026-12-18): the stream has the edit at once.
     await expect.poll(() => egress.page.locator(`[data-layer="${bar}"]`).first().evaluate((el) => (el as HTMLElement).style.left), { timeout: 30_000 }).toBe(`${MOVED_X}%`);
-    await expect(banner).toContainText('Viewers see the latest Live.', { timeout: 30_000 });
-    await shot(producer, 'p03-editor-sent-to-air');
-    await shot(egress.page, 'e02-stream-after-send');
+    await shot(producer, 'p02-editor-edit-live');
+    await shot(egress.page, 'e02-stream-after-edit');
 
     // Back to the show: the call kept running underneath.
     await editor.getByRole('button', { name: 'Back to the show', exact: true }).click();
