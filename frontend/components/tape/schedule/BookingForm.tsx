@@ -220,7 +220,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
               {kind === 'meeting' && <NotesChoice notes={notes} onChange={setNotes} />}
               {kind === 'meeting' && (
                 <label className="flex w-full items-center gap-2 text-[14px]">
-                  <input type="checkbox" checked={waitingRoom} onChange={(e) => setWaitingRoom(e.target.checked)} className="h-4 w-4 accent-black" />
+                  <input type="checkbox" checked={waitingRoom} onChange={(e) => setWaitingRoom(e.target.checked)} className={CHECKBOX} />
                   Waiting room: you let each person in
                 </label>
               )}
