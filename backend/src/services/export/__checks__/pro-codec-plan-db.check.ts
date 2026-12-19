@@ -28,7 +28,8 @@ async function main(): Promise<void> {
   if (!db) throw new Error('no database');
   const id = () => new mongoose.Types.ObjectId();
   const now = new Date();
-  const user = async (plan: string) => { const _id = id(); await db.collection('users').insertOne({ _id, name: plan, email: `${_id}@check.test`, plan, createdAt: now }); return _id; };
+  // 'free' with an ended trial is the read-only state (no free plan since 2026-12-19); without trialEndsAt it would be a trial.
+  const user = async (plan: string) => { const _id = id(); await db.collection('users').insertOne({ _id, name: plan, email: `${_id}@check.test`, plan, createdAt: now, ...(plan === 'free' ? { trialEndsAt: new Date(0) } : {}) }); return _id; };
 
   const freeOwner = await user('free');
   const proOwner = await user('pro');
