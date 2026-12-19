@@ -5,6 +5,8 @@ import { Track } from '../../models/Track';
 import { Transcript } from '../../models/Transcript';
 import { UserPrefs } from '../../models/UserPrefs';
 import { logger } from '../../utils/logger';
+import { refuseReadOnly } from '../billing/entitlements';
+import { recordingPayer } from '../billing/payers';
 import { startTranscription } from '../transcriptStart';
 import { autoDecision } from './toolRules';
 
@@ -32,6 +34,20 @@ export async function setAutoResults(userId: string, on: boolean): Promise<boole
   return on;
 }
 
+/**
+ * Whether automatic AI work (transcript, clips, chapters) may start on a
+ * recording: its payer (services/billing/payers.ts, the show's) must not be
+ * read-only, the same rule requireActive('ai') applies to the buttons. After
+ * the trial an account gets no AI work until it pays (owner, 2026-12-19).
+ * Fails closed when enforcing: no payer, no automatic work.
+ */
+export async function autoAiAllowed(recordingId: string): Promise<boolean> {
+  if (!env.USAGE_ENFORCE) return true;
+  const payer = await recordingPayer(recordingId);
+  if (!payer) return false;
+  return !(await refuseReadOnly(payer, 'ai'));
+}
+
 export type TakeAutoResult = 'started' | 'skipped' | 'refused' | 'failed';
 
 /**
@@ -57,6 +73,7 @@ export async function maybeAutoResultsForTake(recordingId: string): Promise<Take
       transcriptBusy: rec.transcriptStatus === 'queued' || rec.transcriptStatus === 'processing',
     });
     if (!decision.run) return 'skipped';
+    if (!(await autoAiAllowed(recordingId))) { logger.info('Automatic results skipped: the payer is read-only', { recordingId }); return 'skipped'; }
     const claimed = await Recording.updateOne({ _id: rec._id, transcriptStatus: { $in: ['pending', null] } }, { $set: { transcriptStatus: 'queued' } });
     if (claimed.modifiedCount === 0) return 'skipped';
     const started = await startTranscription(rec, ownerId);

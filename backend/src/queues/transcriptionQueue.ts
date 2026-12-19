@@ -138,6 +138,12 @@ async function nameUntitledShow(io: ReturnType<typeof getIO> | null, userId: str
  * Imported lazily to avoid a circular queue import, and best-effort: neither may fail the transcript itself.
  */
 async function afterTranscript(recordingId: string, userId: string | undefined): Promise<void> {
+  // A payer that went read-only (trial ended) while the transcript ran gets no automatic clips or chapters.
+  const { autoAiAllowed } = await import('../services/tools/autoResults');
+  if (!(await autoAiAllowed(recordingId).catch(() => false))) {
+    logger.info('Automatic clips and chapters skipped: the payer is read-only', { recordingId });
+    return;
+  }
   try {
     const { addClipDetectionJob } = await import('./clipDetectionQueue');
     await addClipDetectionJob(recordingId, userId);

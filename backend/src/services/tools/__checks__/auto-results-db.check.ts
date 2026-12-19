@@ -11,7 +11,10 @@
  * over the plan's AI time (USAGE_ENFORCE on) it is refused, nothing is queued and the take goes back to
  * 'pending'; an added file of an owner with the setting off settles as skipped with the reason, and
  * over the plan as refused; a tool pressed over the plan answers 402 and queues nothing; the
- * setting round-trips (unset = on); the Uploads show is made once and found again.
+ * setting round-trips (unset = on); the Uploads show is made once and found again. After the trial
+ * (a read-only payer) neither a take nor an upload starts any AI work (no transcript job, and
+ * autoAiAllowed, which also guards the automatic clips and chapters, says no), while an account
+ * still in its trial does start.
  */
 import type { Types } from 'mongoose';
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
@@ -37,7 +40,7 @@ async function main(): Promise<void> {
 async function run(): Promise<void> {
   await openCheckDb('auto-results');
   const mongoose = (await import('mongoose')).default;
-  const { maybeAutoResultsForTake, autoResultsOn, setAutoResults } = await import('../autoResults');
+  const { maybeAutoResultsForTake, autoResultsOn, setAutoResults, autoAiAllowed } = await import('../autoResults');
   const { maybeAutoTranscribe } = await import('../../autoTranscript');
   const { runTool } = await import('../runTool');
   const { uploadsShowFor } = await import('../uploadsShow');
@@ -49,9 +52,9 @@ async function run(): Promise<void> {
   const id = () => new mongoose.Types.ObjectId();
   t('transcription provider counts as set up for this check', configured('transcribe'));
 
-  const owner = async (over: boolean): Promise<Types.ObjectId> => {
+  const owner = async (over: boolean, trialEndsAt?: Date): Promise<Types.ObjectId> => {
     const u = id();
-    await db.collection('users').insertOne({ _id: u, email: `${u}@example.test`, name: 'Owner', plan: 'free', createdAt: new Date() });
+    await db.collection('users').insertOne({ _id: u, email: `${u}@example.test`, name: 'Owner', plan: 'free', createdAt: new Date(), ...(trialEndsAt ? { trialEndsAt } : {}) });
     if (over) {
       const limit = (await usageReport(String(u))).ai.limitSeconds;
       await db.collection('usages').insertOne({ userId: u, period: period(), aiSeconds: limit });
@@ -117,6 +120,25 @@ async function run(): Promise<void> {
   const ok = await runTool(r1, String(a), 'clips');
   t('tool while the transcript is written: waits', ok.ok && ok.step === 'wait' && (await jobsFor(r1)) === 1);
   t('tool on another person\'s take: not found', !(await runTool(r1, String(b), 'transcript')).ok);
+
+  // After the trial (read-only payer): no automatic AI work at all; an active trial still gets it.
+  const ended = await owner(false, new Date(Date.now() - 86_400_000));
+  const r8 = await take(ended);
+  t('read-only take: skipped', (await maybeAutoResultsForTake(r8)) === 'skipped');
+  t('read-only take: nothing queued, button stays', (await jobsFor(r8)) === 0 && (await statusOf(r8))?.transcriptStatus === 'pending');
+  const r9 = await take(ended, true);
+  await maybeAutoTranscribe(r9);
+  const s9 = await statusOf(r9);
+  t('read-only upload: skipped quietly with the reason', s9?.prep?.transcript === 'skipped' && /plan/.test(String(s9?.prep?.transcriptNote)) && (await jobsFor(r9)) === 0, JSON.stringify(s9?.prep));
+  t('read-only: automatic clips and chapters not allowed', !(await autoAiAllowed(r9)));
+  const trial = await owner(false, new Date(Date.now() + 5 * 86_400_000));
+  const r10 = await take(trial, true);
+  await maybeAutoTranscribe(r10);
+  t('active trial upload: started', (await statusOf(r10))?.prep?.transcript === 'started' && (await jobsFor(r10)) === 1);
+  const r11 = await take(trial);
+  t('active trial take: started', (await maybeAutoResultsForTake(r11)) === 'started' && (await jobsFor(r11)) === 1);
+  t('active trial: automatic clips and chapters allowed', await autoAiAllowed(r11));
+  t('a recording with no show: not allowed (fails closed)', !(await autoAiAllowed(String(id()))));
 
   // Uploads show.
   const first = await uploadsShowFor(String(a));
