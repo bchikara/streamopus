@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, Shield, type LucideIcon } from 'lucide-react';
+import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, Shield, Wand2, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
 import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
 import { useGlobalSearch } from './GlobalSearch';
+import type { Command } from '../home/CommandK';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
@@ -18,6 +19,7 @@ import { rovingKeyDown } from '@/lib/a11y/roving';
 import { FOCUS, FOCUS_INSET } from '../ui';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { TwoStepRequiredNote } from './TwoStepRequiredNote';
+import { ChecklistLauncher } from '../onboarding/ChecklistLauncher';
 
 /**
  * The bar above every place outside the studio. Four places, not a menu of
@@ -26,19 +28,25 @@ import { TwoStepRequiredNote } from './TwoStepRequiredNote';
  * results: Buffer's Publish / Engage / Analyze, YouTube Studio's top-level
  * Content / Comments / Analytics; owner, 2026-12-01) and Setups (saved
  * go-live kits). Everything else is reached from the thing it belongs to, or
- * with ⌘K.
+ * with ⌘K. Tools (owner, 2026-12-19: features people cannot find; research in
+ * reports/Free tools strategy for creator SaaS.md section 4) is the fifth: every
+ * one-step tool (transcript, clips, captions, clean audio, chapters, translate)
+ * on a new file or a recording, as Descript and Adobe Express give their tools
+ * a place of their own.
  */
 
-export type Place = 'today' | 'library' | 'publish' | 'setups';
+export type Place = 'today' | 'library' | 'publish' | 'tools' | 'setups';
 
 const PLACES: ReadonlyArray<{ place: Place; href: string; label: string; Icon: LucideIcon }> = [
   { place: 'today', href: '/dashboard', label: 'Today', Icon: House },
   { place: 'library', href: '/dashboard/library', label: 'Library', Icon: Library },
   { place: 'publish', href: '/dashboard/publish', label: 'Publish', Icon: Send },
+  { place: 'tools', href: '/dashboard/tools', label: 'Tools', Icon: Wand2 },
   { place: 'setups', href: '/dashboard/setups', label: 'Setups', Icon: Clapperboard },
 ];
 
-export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () => void }) {
+/** `commands`: extra ⌘K entries for this page (a recording's own tools). */
+export function AppBar({ current, onSearch, commands }: { current?: Place; onSearch?: () => void; commands?: Command[] }) {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
@@ -53,7 +61,8 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton />}
+            {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton commands={commands} />}
+            <ChecklistLauncher />
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
             <button type="button" data-testid="appbar-talk-to-person" onClick={openSupportChat} aria-label="Talk to a person" title="Talk to a person"
               className={`grid h-9 w-9 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}><LifeBuoy size={18} aria-hidden /></button>
@@ -78,20 +87,20 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
  * thumb reach, each with a label under its icon; the top bar keeps the logo,
  * search, alerts and account. A hamburger menu was rejected: it hides the
  * places a phone user switches between most. Selected is the tape black pill.
- * Each tab is a quarter of the bar (97 px at 390 px) and 56 px tall (44 px
+ * Each tab is a fifth of the bar (78 px at 390 px) and 56 px tall (44 px
  * minimum).
  * `data-app-tabs` lets globals.css keep page ends and bottom notices clear.
  */
 function PhoneTabs({ current }: { current?: Place }) {
   return (
     <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-5">
         {PLACES.map(({ place, href, label, Icon }) => {
           const on = current === place;
           return (
             <li key={place}>
               <Link href={href} aria-current={on ? 'page' : undefined} className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${on ? 'font-semibold text-black' : 'text-[#4A4E55]'} ${FOCUS_INSET}`}>
-                <span aria-hidden className={`grid h-7 w-12 place-items-center rounded-full ${on ? 'bg-black text-white' : ''}`}><Icon size={18} strokeWidth={on ? 2.25 : 1.75} /></span>
+                <span aria-hidden className={`grid h-7 w-11 place-items-center rounded-full ${on ? 'bg-black text-white' : ''}`}><Icon size={18} strokeWidth={on ? 2.25 : 1.75} /></span>
                 {label}
               </Link>
             </li>
@@ -153,7 +162,7 @@ function SearchButton({ onClick }: { onClick: () => void }) {
 }
 
 /** Pages without their own command list get the app-wide one (places, actions, shows, sessions). */
-function GlobalSearchButton() {
-  const search = useGlobalSearch();
+function GlobalSearchButton({ commands }: { commands?: Command[] }) {
+  const search = useGlobalSearch(commands);
   return <><SearchButton onClick={search.open} />{search.ui}</>;
 }

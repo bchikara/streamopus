@@ -99,8 +99,9 @@ function Start({ takeId, status, note, ready, onStarted }: { takeId: string; sta
   );
 }
 
-export function SessionTranscript({ take, people, showId, onClipMade, onOpenMoments }: {
+export function SessionTranscript({ take, people, showId, onClipMade, onOpenMoments, focusTool }: {
   take: SessionTake; people: number; /** Where an AI voice is kept when added. */ showId: string;
+  /** Opened from a tool (lib/tools/registry.ts resultHref `tool`): captions opens the downloads. */ focusTool?: string;
   /** A clip made from selected words (clips/SelectionClip), and the way to Moments from its confirmation. */
   onClipMade?: (m: Moment) => void; onOpenMoments?: () => void;
 }) {
@@ -112,7 +113,7 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
   const [q, setQ] = useState('');
   const [lang, setLang] = useState('');
   const [copied, setCopied] = useState(false);
-  const [files, setFiles] = useState(false);
+  const [files, setFiles] = useState(focusTool === 'captions');
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.status === 'ready' && (t.type === 'video' || t.type === 'audio'));
 
   const t = data?.transcript;
@@ -145,8 +146,10 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
       <div className="lg:sticky lg:top-24 lg:self-start">
         {player}
         <TakeMarks takeId={take.id} onSeek={seek} />
-        <TakeChapters takeId={take.id} now={now} transcriptStatus={data?.status ?? 'none'} onSeek={seek} />
-        <TakeMetadata takeId={take.id} transcriptStatus={data?.status ?? 'none'} />
+        <div data-tool-target="chapters" className="scroll-mt-24">
+          <TakeChapters takeId={take.id} now={now} transcriptStatus={data?.status ?? 'none'} onSeek={seek} />
+          <TakeMetadata takeId={take.id} transcriptStatus={data?.status ?? 'none'} />
+        </div>
       </div>
       <section aria-label="Transcript" className="min-w-0">
         {!data && !txQ.error && <LinesSkeleton label="Loading the transcript" lines={10} />}
@@ -161,7 +164,7 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
 
         {t && (
           <>
-            <div className="flex flex-wrap items-center gap-2">
+            <div data-tool-target="translate" className="flex scroll-mt-24 flex-wrap items-center gap-2">
               <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] font-medium ${FOCUS}`}>
                 <option value="">{languageName(t.language)} (spoken)</option>
                 {t.translations.map((x) => <option key={x.language} value={x.language}>{languageName(x.language)}</option>)}
@@ -172,7 +175,7 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
               </span>
             </div>
             {!translation && <SpokenLanguageLine takeId={take.id} language={t.language} source={t.languageSource ?? 'detected'} rewriting={busy} onStarted={() => void load()} />}
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div data-tool-target="captions" className="mt-3 flex scroll-mt-24 flex-wrap gap-2">
               {translation
                 ? null
                 : <button type="button" data-testid="take-files-open" aria-expanded={files} onClick={() => setFiles((v) => !v)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Download</button>}

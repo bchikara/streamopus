@@ -35,6 +35,8 @@ import { SessionMake, type MakeTarget } from './SessionMake';
 import { TakeEnhance } from './TakeEnhance';
 import { TakeStreamChat } from './TakeStreamChat';
 import { LoadFailed } from '../states/LoadFailed';
+import { QuickActions } from '../tools/QuickActions';
+import { useTakeTools } from '../tools/useTakeTools';
 import { SessionSkeleton } from '../states/Skeleton';
 
 /**
@@ -92,7 +94,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: Se
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <SessionMake takeId={take.id} video={!take.audioOnly} onJump={onMake} />
         </div>
-        <TakeEnhance key={`enhance-${take.id}`} recordingId={take.id} canEdit={canEdit(take)} />
+        <div data-tool-target="clean-audio" className="scroll-mt-24"><TakeEnhance key={`enhance-${take.id}`} recordingId={take.id} canEdit={canEdit(take)} /></div>
         {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
           <div>
             <h2 className="mb-2 text-[15px] font-semibold">Sync</h2>
@@ -154,10 +156,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'history', label: 'History' },
   ].filter((m) => !boardOnly || m.id === 'overview' || m.id === 'history') as Array<{ id: Mode; label: string }>;
   useEffect(() => { if (boardOnly && mode !== 'overview' && mode !== 'history') setMode('overview'); }, [boardOnly, mode]);
+  // Tools on this take: the header's quick actions and ⌘K's context actions open the result here (?tool= from elsewhere).
+  const tools = useTakeTools(item && take ? { key: item.key, id: take.id, name: item.name } : null, params.get('tool'), (m) => setMode(m as Mode), mode);
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
-      <AppBar current="library" onSearch={() => { window.location.href = '/dashboard/library'; }} />
+      <AppBar current="library" commands={tools.commands} />
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-10">
         <Link href={item ? `/dashboard/library?show=${item.showId}` : '/dashboard/library'} className={`inline-flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
           <ArrowLeft size={16} aria-hidden /> {item ? item.showName : 'Library'}
@@ -170,6 +174,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
               <div className="flex flex-wrap items-start gap-2">
+                {!boardOnly && take && <QuickActions recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
                 {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
                 {!boardOnly && !item.key.startsWith('rec-') && <Link href={`/dashboard/engagement/${encodeURIComponent(item.key)}`} data-testid="session-engagement" className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}
@@ -187,7 +192,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
-                  <SessionTranscript key={take.id} take={take} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} onClipMade={onAddClip} onOpenMoments={() => setMode('moments')} />
+                  <SessionTranscript key={take.id} take={take} focusTool={tools.focus ?? undefined} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} onClipMade={onAddClip} onOpenMoments={() => setMode('moments')} />
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}

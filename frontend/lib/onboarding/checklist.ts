@@ -1,15 +1,19 @@
 import type { Answers } from './defaults';
 
 /**
- * The Getting started list on home: each item ticks itself from what the
- * server says the account has done (GET /api/onboarding `facts`). Pure, for
- * __checks__/onboarding.check.mjs.
+ * Getting started: four items that tick themselves from what the server says
+ * the account has done (GET /api/onboarding `facts`), opened only from the
+ * launcher in the app bar (components/tape/onboarding/ChecklistLauncher.tsx).
+ * Research (reports/Free tools strategy for creator SaaS.md section 4): about
+ * four steps, and a list the person opens completes at 67% against 31% for
+ * one that opens itself (Chameleon), so it never opens on page load.
+ * Pure, for __checks__/onboarding.check.mjs.
  */
 
-export interface Facts { take: boolean; guest: boolean; edit: boolean; clip: boolean; live: boolean; scheduled: boolean }
-export type ItemId = 'test' | 'guest' | 'edit' | 'clip' | 'air';
+export interface Facts { take: boolean; guest: boolean; edit: boolean; clip: boolean; live: boolean; scheduled: boolean; clips?: boolean; posted?: boolean }
+export type ItemId = 'take' | 'clips' | 'post' | 'guest';
 /** What the item's button does: a home action, or a page. */
-export type ItemAction = { kind: 'record' } | { kind: 'invite' } | { kind: 'goLive' } | { kind: 'link'; href: string };
+export type ItemAction = { kind: 'record' } | { kind: 'invite' } | { kind: 'link'; href: string };
 export interface Item { id: ItemId; title: string; body: string; done: boolean; cta: string; action: ItemAction }
 
 export interface OnboardingState {
@@ -21,36 +25,24 @@ export interface OnboardingState {
   facts: Facts;
 }
 
-function airItem(a: Answers | null, f: Facts): Item {
-  const done = f.live || f.scheduled;
-  if (a?.making === 'live') {
-    return { id: 'air', title: 'Go live', body: 'Pick a setup and stream to YouTube, Twitch or anywhere with a stream key.', done, cta: 'Go live', action: { kind: 'goLive' } };
-  }
-  if (a && a.making !== 'webinar' && a.making !== 'video') {
-    return { id: 'air', title: 'Schedule a session', body: 'Pick a time. Guests get the link, a calendar invite and reminders.', done, cta: 'Book a session', action: { kind: 'link', href: '/dashboard/schedule?book=1' } };
-  }
-  return { id: 'air', title: 'Go live or schedule', body: 'Stream now with a setup, or book a time and send the link.', done, cta: 'Book a session', action: { kind: 'link', href: '/dashboard/schedule?book=1' } };
-}
-
-export function checklistFor(a: Answers | null, f: Facts): Item[] {
-  const items: Item[] = [
-    { id: 'test', title: 'Record a test take', body: 'Thirty seconds is enough. The green room checks your camera and mic before you start.', done: f.take, cta: 'Record a test', action: { kind: 'record' } },
+/** The four items, in order. The answers no longer change the list: one short list everyone can finish. */
+export function checklistFor(_a: Answers | null, f: Facts): Item[] {
+  return [
+    { id: 'take', title: 'Record or upload', body: 'Record a take, or drop in a video or audio file you already have.', done: f.take, cta: 'Add a file', action: { kind: 'link', href: '/dashboard/tools?drop=1' } },
+    { id: 'clips', title: 'Get clips', body: 'Cue finds the best moments by itself once the transcript is done.', done: Boolean(f.clips ?? f.clip), cta: 'Make clips', action: { kind: 'link', href: '/dashboard/tools?tool=clips' } },
+    { id: 'post', title: 'Publish one post', body: 'Send a clip to YouTube, TikTok, Instagram, LinkedIn or X, now or later.', done: Boolean(f.posted), cta: 'Open Publish', action: { kind: 'link', href: '/dashboard/publish' } },
+    { id: 'guest', title: 'Invite a guest', body: 'One link. Guests join from the browser, no account needed.', done: f.guest, cta: 'Copy a guest link', action: { kind: 'invite' } },
   ];
-  if (a?.company !== 'solo') {
-    items.push({ id: 'guest', title: 'Invite a guest', body: 'Send one link. Guests join from the browser, no account needed. This ticks when your first guest joins or is invited to a booking.', done: f.guest, cta: 'Copy a guest link', action: { kind: 'invite' } });
-  }
-  items.push({ id: 'edit', title: 'Make an edit', body: 'Open a take in your Library, trim it by its words and export it.', done: f.edit, cta: 'Open Library', action: { kind: 'link', href: '/dashboard/library' } });
-  if (a?.making !== 'meetings') {
-    items.push({ id: 'clip', title: 'Make a clip', body: 'Cut a short, vertical moment from a take, ready to post.', done: f.clip, cta: 'Open Library', action: { kind: 'link', href: '/dashboard/library' } });
-  }
-  items.push(airItem(a, f));
-  return items;
 }
 
-/** Shown until every item is done or it is dismissed; an account from before onboarding only sees it while it has no takes. */
+/** "2 of 4": what the launcher shows. */
+export function progressOf(items: Item[]): { done: number; total: number } {
+  return { done: items.filter((i) => i.done).length, total: items.length };
+}
+
+/** The launcher is in the app bar until the list is dismissed or every item is done. It never opens by itself. */
 export function showChecklist(s: OnboardingState | null | undefined): boolean {
   if (!s || s.checklistDismissed) return false;
-  if (!s.newAccount && s.facts.take) return false;
   return checklistFor(s.answers, s.facts).some((i) => !i.done);
 }
 

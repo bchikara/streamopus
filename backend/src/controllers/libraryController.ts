@@ -25,7 +25,7 @@ import { takeSafety, takeUploadStates } from '../services/takeUploadState';
  */
 
 type Id = mongoose.Types.ObjectId;
-interface RecLean { _id: Id; projectId: Id; sessionId?: Id; tempRecordingId?: string; takeParts?: Record<string, { status?: string; at?: Date }>; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] }; importTags?: ImportTags }
+interface RecLean { _id: Id; projectId: Id; sessionId?: Id; tempRecordingId?: string; takeParts?: Record<string, { status?: string; at?: Date }>; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; audioOnly?: boolean; transcriptStatus?: string; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] }; importTags?: ImportTags }
 interface TrackLean { _id: Id; recordingId: Id; participantId?: Id; type: string; sourceType?: string; status: string; duration?: number; size?: number; format?: string; waveformData?: number[]; width?: number; height?: number; proxy?: { status?: string } }
 
 /** An added file on its way to the editor (services/media/prepare.ts); absent on studio takes. */
@@ -109,7 +109,7 @@ async function loadLibrary(userId: string, showId?: string) {
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
   // Pictures added in the editor (Recording.still) are editor media, not takes.
   const recs = await Recording.find({ projectId: { $in: projectIds }, still: { $exists: false }, ...NOT_TRASHED })
-    .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used')
+    .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey audioOnly transcriptStatus createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used')
     .sort({ createdAt: -1 }).limit(MAX_RECORDINGS).lean<RecLean[]>();
   const recIds = recs.map((r) => r._id);
   const [tracks, clips, sessions] = await Promise.all([
@@ -136,7 +136,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
 
     const items = new Map<string, {
       key: string; sessionId: string | null; name: string; showId: string; showName: string; at: string; durationSec: number;
-      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf>; upload?: ReturnType<typeof uploads.get>; safety?: ReturnType<typeof takeSafety> }>;
+      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; transcript?: string; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf>; upload?: ReturnType<typeof uploads.get>; safety?: ReturnType<typeof takeSafety> }>;
       people: string[]; tracks: number; tracksReady: number; tracksFailed: number; clipsWaiting: number;
     }>();
     for (const r of recs) {
@@ -152,7 +152,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
         };
         items.set(key, item);
       }
-      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r) });
+      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), ...(r.transcriptStatus === 'completed' ? { transcript: 'ready' } : {}), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r) });
       item.durationSec += r.duration ?? 0;
       item.tracks += own.length;
       item.tracksReady += own.filter((t) => t.status === 'ready').length;

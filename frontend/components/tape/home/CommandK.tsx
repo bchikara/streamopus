@@ -5,11 +5,16 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search } from 'lucide-react';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { helpAnswers, matches, searchWords } from '@/lib/tools/registry';
 
 /**
  * ⌘K (Raycast / Linear): every place and action in the studio by typing.
  * Opens with Cmd/Ctrl+K or /, matches every word you type against shows,
  * takes (by show, name and day) and actions; arrows move, Enter goes, Esc closes.
+ * Also the help search: a question ("can Cue add subtitles?") is answered
+ * first with the tools that do it (lib/tools/registry.ts helpAnswers), and the
+ * question's filler words are dropped before matching (Descript asks its
+ * assistant for a tool in plain words; Linear's palette matches any word).
  */
 
 export interface Command { id: string; label: string; hint?: string; href?: string; run?: () => void; keywords?: string }
@@ -76,8 +81,10 @@ export function CommandK({ open, onClose, commands }: { open: boolean; onClose: 
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return commands.filter((c) => { const hay = `${c.label} ${c.hint ?? ''} ${c.keywords ?? ''}`.toLowerCase(); return words.every((w) => hay.includes(w)); }).slice(0, 10);
+    const words = searchWords(q);
+    const answers: Command[] = helpAnswers(q);
+    const hit = commands.filter((c) => matches(`${c.label} ${c.hint ?? ''} ${c.keywords ?? ''}`, words) && !answers.some((a) => a.href === c.href));
+    return [...answers, ...hit].slice(0, 10);
   }, [commands, q]);
   useEffect(() => { if (open) { setQ(''); setI(0); setTimeout(() => input.current?.focus(), 10); } }, [open]);
   const panel = useFocusScope(open, onClose);
@@ -102,7 +109,7 @@ export function CommandK({ open, onClose, commands }: { open: boolean; onClose: 
           >
             <label className="flex items-center gap-3 border-b border-[#E3E5E8] px-5 py-4">
               <Search size={18} aria-hidden className="text-[#6B6F76]" />
-              <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Find a show or a take, or type an action"
+              <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Find a show or a take, or ask what Cue can do"
                 role="combobox" aria-label="Go anywhere in your studio" aria-expanded={list.length > 0} aria-controls="cmdk-list" aria-autocomplete="list" aria-activedescendant={active}
                 className="w-full bg-transparent text-[17px] outline-none placeholder:text-[#6B6F76]" />
               <kbd aria-hidden className="rounded-md border border-[#C9CDD2] px-1.5 text-[12px] text-[#6B6F76]">esc</kbd>

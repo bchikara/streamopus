@@ -74,7 +74,8 @@ export async function discardUpload(uploadId: string): Promise<void> {
 }
 
 /** A file small enough for one request. */
-export async function sendSmallFile(file: File, projectId: string, multitrack?: string): Promise<void> {
+/** Resolves with the new recording's id (null when the server did not say). */
+export async function sendSmallFile(file: File, projectId: string, multitrack?: string): Promise<string | null> {
   const form = new FormData();
   // Text fields before the file, so the server has them when the file arrives.
   form.append('projectId', projectId);
@@ -83,6 +84,8 @@ export async function sendSmallFile(file: File, projectId: string, multitrack?: 
   form.append('file', file);
   const r = await fetch(`${apiOrigin()}/api/upload`, { method: 'POST', credentials: 'include', headers: authHeaders(), body: form });
   if (!r.ok) throw new HttpFailure(((await r.json().catch(() => ({}))) as { message?: string }).message || 'Upload failed', r.status);
+  const body = (await r.json().catch(() => ({}))) as { recordingId?: unknown };
+  return typeof body.recordingId === 'string' ? body.recordingId : null;
 }
 
 /** PUT one part to its presigned address; resolves with its ETag. `track` lets a pause abort it. */

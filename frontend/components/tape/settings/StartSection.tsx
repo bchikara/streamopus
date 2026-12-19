@@ -62,8 +62,8 @@ export function StartSection() {
       <p role="status" className="text-[14px] text-[#4A4E55]">{note ?? ''}</p>
       {hidden && (
         <Group>
-          <Row title="Getting started" hint="The list on home that ticks itself off as you record, invite, edit and go live.">
-            <button type="button" className={BTN_SECONDARY} onClick={() => void saveOnboarding({ showChecklist: true }).then((s) => setNote(s ? (showChecklist(s) ? 'Getting started is back on home.' : 'Every step is already done.') : 'Could not save that. Try again.'))}>Show it again</button>
+          <Row title="Getting started" hint="The four-step list in the top bar that ticks itself off as you record, get clips, publish and invite.">
+            <button type="button" className={BTN_SECONDARY} onClick={() => void saveOnboarding({ showChecklist: true }).then((s) => setNote(s ? (showChecklist(s) ? 'Getting started is back in the top bar.' : 'Every step is already done.') : 'Could not save that. Try again.'))}>Show it again</button>
           </Row>
         </Group>
       )}

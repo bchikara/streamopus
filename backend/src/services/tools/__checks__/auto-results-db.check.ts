@@ -13,6 +13,7 @@
  * over the plan as refused; a tool pressed over the plan answers 402 and queues nothing; the
  * setting round-trips (unset = on); the Uploads show is made once and found again.
  */
+import type { Types } from 'mongoose';
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import { throwawayRedis } from '../../publicApi/__checks__/harness';
 
@@ -48,7 +49,7 @@ async function run(): Promise<void> {
   const id = () => new mongoose.Types.ObjectId();
   t('transcription provider counts as set up for this check', configured('transcribe'));
 
-  const owner = async (over: boolean): Promise<mongoose.Types.ObjectId> => {
+  const owner = async (over: boolean): Promise<Types.ObjectId> => {
     const u = id();
     await db.collection('users').insertOne({ _id: u, email: `${u}@example.test`, name: 'Owner', plan: 'free', createdAt: new Date() });
     if (over) {
@@ -57,7 +58,7 @@ async function run(): Promise<void> {
     }
     return u;
   };
-  const take = async (userId: mongoose.Types.ObjectId, upload = false): Promise<string> => {
+  const take = async (userId: Types.ObjectId, upload = false): Promise<string> => {
     const show = id(); const rec = id();
     await db.collection('projects').insertOne({ _id: show, userId, name: 'Show', recordings: [rec], edits: [], exports: [], createdAt: new Date() });
     await db.collection('recordings').insertOne({

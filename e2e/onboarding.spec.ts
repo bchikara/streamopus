@@ -1,8 +1,8 @@
 /**
  * First-run onboarding (prod-onboarding): a brand-new account is sent to the
- * two start questions, the answers shape home (solo hides the guest link and
- * the guest step), Getting started lists the steps, and recording a test take
- * ticks the first one from server data. Also: Skip, dismiss, and Settings
+ * two start questions, the answers shape home (solo hides the guest link),
+ * Getting started opens only from its app bar launcher with four steps, and
+ * recording a test take ticks the first one from server data. Also: Skip, dismiss, and Settings
  * bringing the list back. Uses a throwaway account, never the test host.
  */
 import { test, expect } from './support/test';
@@ -50,16 +50,20 @@ test('new account: questions, then a checklist that ticks itself after a test ta
     expect(await page.evaluate(() => localStorage.getItem('cue:record-countdown-sec'))).toBe('3');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cue:recording-quality') ?? '{}').videoQuality)).toBe('1080p');
 
-    // Solo: no guest step and no guest link key; podcast: no Go live key.
-    const list = page.getByRole('region', { name: /Welcome|Getting started/ });
-    await expect(list).toBeVisible({ timeout: 60_000 });
+    // Getting started never opens by itself: only its launcher in the app bar (owner, 2026-12-19).
+    await expect(page.getByTestId('checklist-launcher')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('checklist-panel')).toHaveCount(0);
+    await page.getByTestId('checklist-launcher').click();
+    const list = page.getByTestId('checklist-panel');
     await expect(list.getByText('0 of 4 done')).toBeVisible();
-    await expect(list.getByText('Invite a guest')).toHaveCount(0);
+    await expect(list.locator('[data-item]')).toHaveCount(4);
+    await page.getByTestId('checklist-launcher').click();
+    // Solo: no guest link key; podcast: no Go live key.
     await expect(page.getByRole('button', { name: /Copy guest link/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Go live/ })).toHaveCount(0);
 
-    // Record a test take: the step's button goes through the green room into the studio.
-    await list.getByRole('button', { name: 'Record a test' }).click();
+    // Record a test take: home's one action goes through the green room into the studio.
+    await page.getByRole('button', { name: 'Record a test' }).first().click();
     await expect(page).toHaveURL(/\/studio\//, { timeout: 120_000 });
     await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
     await page.getByRole('button', { name: /^Record$/ }).click({ timeout: 120_000 });
@@ -70,18 +74,19 @@ test('new account: questions, then a checklist that ticks itself after a test ta
 
     // Back home: the first step is ticked from server data, and the milestone is stored.
     await page.goto('/dashboard');
-    const after = page.getByRole('region', { name: /Getting started/ });
+    await page.getByTestId('checklist-launcher').click({ timeout: 60_000 });
+    const after = page.getByTestId('checklist-panel');
     await expect(after.getByText('1 of 4 done')).toBeVisible({ timeout: 60_000 });
-    await expect(after.locator('[data-item="test"][data-done]')).toBeVisible();
+    await expect(after.locator('[data-item="take"][data-done]')).toBeVisible();
     expect(mongo(`print(Boolean(db.users.findOne({_id:ObjectId("${id}")}).activation.firstTakeAt))`)).toBe('true');
 
     // Dismiss, then Settings brings it back.
-    await after.getByRole('button', { name: 'Hide getting started' }).click();
-    await expect(page.getByRole('region', { name: /Getting started/ })).toHaveCount(0);
+    await after.getByRole('button', { name: 'Hide this list' }).click();
+    await expect(page.getByTestId('checklist-launcher')).toHaveCount(0);
     await page.goto('/dashboard/settings?s=making');
     await expect(page.getByRole('radio', { name: 'A podcast' })).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
     await page.getByRole('button', { name: 'Show it again' }).click();
-    await expect(page.getByText('Getting started is back on home.')).toBeVisible();
+    await expect(page.getByText('Getting started is back in the top bar.')).toBeVisible();
   } finally {
     await close();
   }
@@ -95,8 +100,7 @@ test('skip keeps every key on home and never asks again', async ({ browser }) =>
     await page.getByRole('button', { name: 'Skip for now' }).click();
     await expect(page).toHaveURL(/\/dashboard$/, { timeout: 60_000 });
     expect(mongo(`print(Boolean(db.users.findOne({_id:ObjectId("${id}")}).onboarding.skippedAt))`)).toBe('true');
-    const list = page.getByRole('region', { name: /Welcome|Getting started/ });
-    await expect(list.getByText('0 of 5 done')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('checklist-launcher')).toContainText('0/4', { timeout: 60_000 });
     await expect(page.getByRole('button', { name: /Copy guest link/ })).toBeVisible();
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard$/);

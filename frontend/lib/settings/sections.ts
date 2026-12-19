@@ -71,7 +71,7 @@ export const GROUPS: readonly GroupDef[] = [
   ] },
   { id: 'privacy-ai', label: 'Privacy & AI', sections: [
     { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete. We never train AI models on your content.', rows: ['No AI training on your content', 'Share product usage', 'Download my data', 'Download all my content', 'Your terms for guests', 'Delete account'] },
-    { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you.', rows: ['Transcription', 'Translation', 'AI voices', 'Audio enhance', 'AI writing'] },
+    { id: 'ai', label: 'AI services', intro: 'Automatic transcripts and clips, and what writes, translates and speaks for you.', rows: ['Automatic transcript and clips', 'Transcription', 'Translation', 'AI voices', 'Audio enhance', 'AI writing'] },
     { id: 'ai-activity', label: 'AI activity', intro: 'Everything the AI workers did in this workspace: clips proposed, posts drafted, replies drafted, what was sent and who approved it.', rows: ['Undo', 'Unschedule a post', 'Delete a published post', 'Dismiss a reply', 'Autopilot'] },
     { id: 'voices', label: 'Voice clones', intro: 'AI copies of a voice, each made only with recorded consent from the person it belongs to.', rows: ['Voice consent', 'Clone my voice', 'Someone else\'s voice'] },
   ] },

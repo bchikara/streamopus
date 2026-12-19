@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types lib/onboarding/__checks__/onboarding.check.mjs
 // The start questions' defaults (lib/onboarding/defaults.ts) and the Getting started list (lib/onboarding/checklist.ts).
 import { EVERYTHING, defaultsFor, isAnswers } from '../defaults.ts';
-import { checklistFor, nextItem, showChecklist } from '../checklist.ts';
+import { checklistFor, nextItem, progressOf, showChecklist } from '../checklist.ts';
 let fail = 0;
 const t = (name, got, want) => {
   const g = JSON.stringify(got);
@@ -23,26 +23,26 @@ t('solo video starts blank', defaultsFor({ making: 'video', company: 'solo' }).s
 t('meetings with guests use the panel', defaultsFor({ making: 'meetings', company: 'guests' }).setupTemplate, 'talk');
 t('answers validated', [isAnswers({ making: 'podcast', company: 'solo' }), isAnswers({ making: 'radio', company: 'solo' }), isAnswers(null)], [true, false, false]);
 
-// Checklist.
-const none = { take: false, guest: false, edit: false, clip: false, live: false, scheduled: false };
-const all = { take: true, guest: true, edit: true, clip: true, live: true, scheduled: true };
-t('skipped: five items', checklistFor(null, none).map((i) => i.id), ['test', 'guest', 'edit', 'clip', 'air']);
-t('solo has no guest item', checklistFor({ making: 'podcast', company: 'solo' }, none).map((i) => i.id), ['test', 'edit', 'clip', 'air']);
-t('meetings have no clip item', checklistFor({ making: 'meetings', company: 'guests' }, none).map((i) => i.id), ['test', 'guest', 'edit', 'air']);
-t('live stream item goes live', checklistFor({ making: 'live', company: 'solo' }, none).at(-1).action, { kind: 'goLive' });
-t('podcast item schedules', checklistFor({ making: 'podcast', company: 'guests' }, none).at(-1).title, 'Schedule a session');
-t('test take ticks the first item', checklistFor(null, { ...none, take: true }).map((i) => i.done), [true, false, false, false, false]);
-t('a booking ticks go live or schedule', checklistFor(null, { ...none, scheduled: true }).at(-1).done, true);
-t('next is the first not done', nextItem(checklistFor(null, { ...none, take: true })), 'guest');
+// Checklist (4 items, opened from the app bar launcher, never by itself).
+const none = { take: false, guest: false, edit: false, clip: false, live: false, scheduled: false, clips: false, posted: false };
+const all = { take: true, guest: true, edit: true, clip: true, live: true, scheduled: true, clips: true, posted: true };
+t('four items, in order', checklistFor(null, none).map((i) => i.id), ['take', 'clips', 'post', 'guest']);
+t('answers do not change the list', checklistFor({ making: 'meetings', company: 'solo' }, none).map((i) => i.id), ['take', 'clips', 'post', 'guest']);
+t('a take or an upload ticks the first item', checklistFor(null, { ...none, take: true }).map((i) => i.done), [true, false, false, false]);
+t('suggested clips tick get clips', checklistFor(null, { ...none, clips: true }).find((i) => i.id === 'clips').done, true);
+t('a published post ticks publish', checklistFor(null, { ...none, posted: true }).find((i) => i.id === 'post').done, true);
+t('an invited or joined guest ticks invite', checklistFor(null, { ...none, guest: true }).find((i) => i.id === 'guest').done, true);
+t('older server without clips falls back to kept clips', checklistFor(null, { take: false, guest: false, edit: false, clip: true, live: false, scheduled: false }).find((i) => i.id === 'clips').done, true);
+t('an edit or a live alone ticks nothing', checklistFor(null, { ...none, edit: true, live: true, scheduled: true }).some((i) => i.done), false);
+t('progress counts', progressOf(checklistFor(null, { ...none, take: true, guest: true })), { done: 2, total: 4 });
+t('next is the first not done', nextItem(checklistFor(null, { ...none, take: true })), 'clips');
 t('nothing next when all done', nextItem(checklistFor(null, all)), undefined);
 
 const state = (over) => ({ ask: false, newAccount: true, answers: null, skipped: false, checklistDismissed: false, facts: none, ...over });
-t('new account sees it', showChecklist(state({})), true);
+t('launcher shows for a new account', showChecklist(state({})), true);
 t('dismissed hides it', showChecklist(state({ checklistDismissed: true })), false);
 t('all done hides it', showChecklist(state({ facts: all })), false);
-t('solo with everything but a guest is done', showChecklist(state({ answers: { making: 'podcast', company: 'solo' }, facts: { ...all, guest: false } })), false);
-t('older account with takes does not see it', showChecklist(state({ newAccount: false, facts: { ...none, take: true } })), false);
-t('older account without takes sees it', showChecklist(state({ newAccount: false })), true);
+t('older account still has the launcher until done', showChecklist(state({ newAccount: false, facts: { ...none, take: true } })), true);
 t('not loaded hides it', showChecklist(null), false);
 
 if (fail) { console.log(`${fail} failed`); process.exit(1); }

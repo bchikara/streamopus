@@ -29,6 +29,8 @@ import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { libraryToPublish } from '@/lib/nav/oldRoutes';
 import { groupUploadLine, safetyLine } from '@/lib/recording/takeUploadView';
+import { QuickActions } from '../tools/QuickActions';
+import { DropFile } from '../tools/DropFile';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -82,10 +84,24 @@ function Meta({ item }: { item: LibraryItem }) {
   );
 }
 
+/** Results that came by themselves (automatic transcript and clips): said on the row, where people land. */
+function Ready({ item }: { item: LibraryItem }) {
+  if (item.clipsWaiting > 0) return <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[13px] font-medium">{item.clipsWaiting} clip{item.clipsWaiting === 1 ? '' : 's'} ready</span>;
+  if (item.takes.some((t) => t.transcript === 'ready')) return <span className="rounded-full bg-[#F6F7F8] px-2.5 py-0.5 text-[13px] font-medium text-[#4A4E55]">Transcript ready</span>;
+  return null;
+}
+
+/** The row's tools (components/tape/tools/QuickActions.tsx) on its latest take; beside the link, never inside it. */
+function RowTools({ item, className = 'absolute right-2 top-2 sm:top-1/2 sm:-translate-y-1/2' }: { item: LibraryItem; className?: string }) {
+  const take = item.takes[item.takes.length - 1];
+  if (!take) return null;
+  return <div className={className}><QuickActions icon recording={{ key: item.key, id: take.id, name: item.name }} /></div>;
+}
+
 function Row({ item, selected }: { item: LibraryItem; selected: boolean }) {
   return (
-    <li>
-      <Link href={`/dashboard/library/${item.key}`} data-selected={selected || undefined} className={`grid grid-cols-[112px_minmax(0,1fr)] items-center gap-4 rounded-[16px] p-2 pr-4 transition-colors hover:bg-[#F5F6F7] data-[selected]:bg-[#F5F6F7] sm:grid-cols-[112px_minmax(0,1fr)_auto] ${FOCUS}`}>
+    <li className="relative">
+      <Link href={`/dashboard/library/${item.key}`} data-selected={selected || undefined} className={`grid grid-cols-[112px_minmax(0,1fr)] items-center gap-4 rounded-[16px] p-2 pr-12 transition-colors sm:pr-14 hover:bg-[#F5F6F7] data-[selected]:bg-[#F5F6F7] sm:grid-cols-[112px_minmax(0,1fr)_auto] ${FOCUS}`}>
         <Frame item={item} className="aspect-video w-[112px]" />
         <span className="min-w-0">
           <span className="block truncate text-[17px] font-medium">{item.name}</span>
@@ -95,22 +111,24 @@ function Row({ item, selected }: { item: LibraryItem; selected: boolean }) {
           {item.takes.length > 0 && <span className="tabular-nums text-[#4A4E55]">{length(item.durationSec)}</span>}
           <ItemNote item={item} />
           <PrepBadge takes={item.takes} />
-          {item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[13px] font-medium">{item.clipsWaiting} moment{item.clipsWaiting === 1 ? '' : 's'}</span>}
+          <Ready item={item} />
         </span>
       </Link>
+      <RowTools item={item} />
     </li>
   );
 }
 
 function Card({ item, selected }: { item: LibraryItem; selected: boolean }) {
   return (
-    <li>
+    <li className="relative">
       <Link href={`/dashboard/library/${item.key}`} data-selected={selected || undefined} className={`block rounded-[18px] p-2 transition-colors hover:bg-[#F5F6F7] data-[selected]:bg-[#F5F6F7] ${FOCUS}`}>
         <Frame item={item} className="aspect-video w-full" />
         <span className="mt-2 block truncate px-1 text-[16px] font-medium">{item.name}</span>
         <span className="block px-1"><Meta item={item} /></span>
-        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><ItemNote item={item} /><PrepBadge takes={item.takes} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
+        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><ItemNote item={item} /><PrepBadge takes={item.takes} /><Ready item={item} /></span>
       </Link>
+      <RowTools item={item} className="absolute right-4 top-4" />
     </li>
   );
 }
@@ -247,6 +265,7 @@ export function LibraryPage() {
             {show && data && <ShowBookends key={show} showId={show} showName={data.shows.find((x) => x.id === show)?.name ?? 'this show'} items={data.items} />}
             {trashed.length > 0 && <TrashedNotice ids={trashed} onUndone={reload} onOpenTrash={() => pickTab('trash')} />}
             {data && libQ.error && libQ.error.kind !== 'offline' && <StaleNote what="your library" onRetry={reload} busy={libQ.busy} />}
+            {data && data.items.length > 0 && <div className="mb-4"><DropFile compact /></div>}
             {failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />
               : !data ? <RowsSkeleton label="Loading your library" rows={6} />
                 : items.length === 0 ? (
@@ -264,8 +283,16 @@ export function LibraryPage() {
   );
 }
 
-/** No takes at all: one action, the same one-click test take as home (straight into the green room's camera and mic check). */
+/**
+ * No takes at all: one action, the same one-click test take as home (straight into the green room's camera and mic
+ * check), and Drop a file for someone who already has a recording (NN/g: an empty state is where a feature is found).
+ */
 function NoTakes() {
   const { record, busy } = useStudioActions();
-  return <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe. Start with a 30 second test." action={<button type="button" onClick={() => void record()} disabled={busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />;
+  return (
+    <div className="space-y-4">
+      <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe, with a transcript and clips made for you. Start with a 30 second test." action={<button type="button" onClick={() => void record()} disabled={busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />
+      <DropFile compact />
+    </div>
+  );
 }

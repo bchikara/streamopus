@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CalendarClock, Droplets, Plus } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import { byDay } from '@/lib/social/postStatus';
@@ -20,6 +21,7 @@ import { DripsPanel } from './DripsPanel';
 import { PlatformChips } from './PlatformChips';
 import { ConnectPrompt } from '../states/Availability';
 import { comingSoonLine } from '@/lib/availability';
+import { toolHref } from '@/lib/tools/registry';
 import { useHealth } from '@/lib/social/health';
 import type { AccountHealth } from '@/lib/social/healthWords';
 import { usePublishLinks } from '@/lib/social/usePublishLinks';
@@ -109,7 +111,14 @@ function PostsList({ highlight, health, onChange }: { highlight: string | null; 
         {none
           ? <p>{comingSoonLine('Publishing', 'Exports and clips can still be downloaded and posted by hand.')}</p>
           : accounts.length
-            ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to your connected platforms now, at a time, or into the queue.</p>
+            ? (
+              // One action plus an example (NN/g empty states): clips first, then the post.
+              <div data-testid="posts-empty-action" className="space-y-3">
+                <p>Nothing posted yet. Make clips from a recording, then send one now, at a time, or into the queue.</p>
+                <p className="text-[14px] text-[#4A4E55]">For example: a 30 second vertical clip of your best answer, on TikTok and YouTube Shorts on Tuesday at 9:00.</p>
+                <Link href={toolHref('clips')} className={BTN_PRIMARY}>Make clips</Link>
+              </div>
+            )
             : <ConnectPrompt message="Connect an account on a platform marked Connect, then press New post." label="Connect an account" href="/dashboard/settings?s=publishing" />}
         <PlatformChips available={available} accounts={accounts} health={health} />
       </div>

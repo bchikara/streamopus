@@ -20,7 +20,7 @@ export interface BackupUsed { person: string; whole: boolean; stretches: Array<{
 /** Read from an added file by the server (backend services/media/importTags.ts). */
 export interface ImportTags { fileDate?: string; type: 'video' | 'audio'; duration: number; resolution?: string; quality?: string; orientation?: 'landscape' | 'portrait' | 'square'; origin: 'upload' | 'phone' | 'link' | 'drive' | 'dropbox' | 'avatar' }
 /** `upload`: where a take still processing really stands (backend services/takeUploadState.ts); absent once it is ready. */
-export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; poster?: string | null; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags; upload?: TakeUpload; safety?: TakeSafety }
+export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; poster?: string | null; audioOnly?: boolean; /** "ready" once its transcript is written. */ transcript?: 'ready'; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags; upload?: TakeUpload; safety?: TakeSafety }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */
 export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep || t.prep.editable);
 export interface LibraryItem {

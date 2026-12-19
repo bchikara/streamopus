@@ -7,7 +7,8 @@ import { FileText, Search, Video } from 'lucide-react';
 import { EmptyState } from '../../states/EmptyState';
 import { LoadFailed } from '../../states/LoadFailed';
 import { RowsSkeleton } from '../../states/Skeleton';
-import { FOCUS, SEGMENT, SEGMENTED } from '../../ui';
+import { BTN_PRIMARY, FOCUS, SEGMENT, SEGMENTED } from '../../ui';
+import { useStudioActions } from '../../home/actions';
 import { meetingLength, useMeetings, type MeetingRow } from './data';
 import { MeetingsAsk } from './MeetingsAsk';
 import { MemoryView } from './MemoryView';
@@ -101,9 +102,18 @@ function MeetingsList() {
         : !q.data ? <RowsSkeleton label="Loading your meetings" rows={4} />
           : rows.length === 0 ? (
             q.data.length === 0
-              ? <EmptyState title="No meetings yet." body="Start a meeting from Today. Meetings with notes and calls you record are kept here." />
+              ? <NoMeetings />
               : <EmptyState title="Nothing matches that." body="Try another word." />
           ) : <ul className="-mx-2 space-y-1">{rows.map((m) => <Row key={m.id} m={m} />)}</ul>}
     </div>
+  );
+}
+
+/** No meetings yet: one action, a meeting with notes, straight from here (the same start as Today's). */
+function NoMeetings() {
+  const { meeting, busy } = useStudioActions();
+  return (
+    <EmptyState title="No meetings yet." body="Cue takes notes, action items and a follow-up email for you. They are kept here."
+      action={<button type="button" onClick={() => void meeting(true)} disabled={busy === 'meeting'} className={BTN_PRIMARY}>Start a meeting with notes</button>} />
   );
 }

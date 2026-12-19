@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { FOCUS, SEGMENT, SEGMENTED, BTN_SECONDARY } from '../ui';
+import { SEGMENT, SEGMENTED, BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import { useApiData, type ApiData } from '@/lib/net/useApiData';
 import { loadOverview, type Overview } from '@/lib/social/insightsApi';
 import { rangeStart, readAgo, shortDay, todayUtc, compact } from '@/lib/social/insightsFormat';
@@ -64,8 +64,8 @@ function Body({ q, onOpen }: { q: ApiData<Overview>; onOpen: (id: string) => voi
       <div data-testid="results-empty" className="space-y-3 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
         {!setUp
           ? <p>{comingSoonLine('Publishing', 'Results show here once your posts go out from Cue.')}</p>
-          : <p>Nothing published yet. Once a post is live, Cue reads its numbers from each platform every hour for the first two days, then less often.</p>}
-        {setUp && <Link href="/dashboard/publish" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
+          : <p>Nothing published yet. Once a post is live, its views, likes and watch time show here, read from each platform every hour for the first two days.</p>}
+        {setUp && <Link href="/dashboard/publish" data-testid="results-empty-action" className={BTN_PRIMARY}>Publish a post</Link>}
         <NotYet platforms={o.platforms} />
       </div>
     );

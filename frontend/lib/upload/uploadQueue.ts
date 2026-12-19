@@ -48,7 +48,7 @@ export interface EnqueueOptions {
   fingerprint?: string;
 }
 
-interface Waiter { resolve: () => void; reject: (e: Error) => void }
+interface Waiter { resolve: (recordingId: string | null) => void; reject: (e: Error) => void }
 interface Entry { job: UploadJob; file: File; opts: EnqueueOptions; uploader: ChunkUploader | null; samples: Sample[]; waiters: Waiter[] }
 
 const entries: Entry[] = [];
@@ -98,15 +98,15 @@ function onLoaded(e: Entry, loaded: number): void {
   emit(false);
 }
 
-function settle(e: Entry, error?: Error): void {
+function settle(e: Entry, error?: Error, recordingId: string | null = null): void {
   const waiters = e.waiters.splice(0);
-  for (const w of waiters) if (error) w.reject(error); else w.resolve();
+  for (const w of waiters) if (error) w.reject(error); else w.resolve(recordingId);
 }
 
-async function sendSmall(e: Entry): Promise<void> {
+async function sendSmall(e: Entry): Promise<string | null> {
   // A repeat of a multitrack file after a lost answer would be refused (its slot is taken): sent once.
   const env = { ...browserRetryEnv(() => e.job.state === 'cancelled'), attempts: e.job.multitrack ? 1 : 4 };
-  await withRetry(() => sendSmallFile(e.file, e.job.projectId, e.job.multitrack), env);
+  return withRetry(() => sendSmallFile(e.file, e.job.projectId, e.job.multitrack), env);
 }
 
 function uploaderFor(e: Entry, fingerprint: string): ChunkUploader {
@@ -126,18 +126,20 @@ async function start(e: Entry): Promise<void> {
   setState(e, 'uploading', { error: undefined });
   e.samples = [];
   try {
+    let recordingId: string | null = null;
     if (e.job.small) {
-      await sendSmall(e);
+      recordingId = await sendSmall(e);
     } else {
       const fp = e.opts.fingerprint ?? (e.opts.fingerprint = await fileFingerprint(e.file));
       const r = await uploaderFor(e, fp).run();
       if (r.kind === 'stopped') return;
+      recordingId = r.recordingId;
     }
     // Cancelled while its one request was on its way: the file arrived anyway, but the tray keeps "cancelled".
     if (e.job.state === 'cancelled') return;
     e.job.loaded = e.job.size;
     setState(e, 'done');
-    settle(e);
+    settle(e, undefined, recordingId);
     finished.forEach((l) => l({ ...e.job }));
   } catch (err) {
     if (e.job.state === 'cancelled' || e.job.state === 'paused') return;
@@ -167,8 +169,8 @@ export const uploadQueue = {
   /** Told when any file is in (the Library reloads its list). */
   onFinished(l: (job: UploadJob) => void) { finished.add(l); return () => { finished.delete(l); }; },
 
-  /** Adds a file; resolves when it is in, rejects when refused or cancelled. */
-  add(file: File, projectId: string, opts: EnqueueOptions = {}): Promise<void> {
+  /** Adds a file; resolves with its recording's id (null when not told) once it is in, rejects when refused or cancelled. */
+  add(file: File, projectId: string, opts: EnqueueOptions = {}): Promise<string | null> {
     const r = opts.resume;
     const job: UploadJob = {
       id: `u${++seq}`, name: file.name, size: file.size, projectId, projectName: opts.projectName ?? r?.projectName ?? '',
@@ -178,7 +180,7 @@ export const uploadQueue = {
       small: !r && !sendingWithLink() && file.size <= DIRECT_LIMIT, reconnecting: false, uploadId: r?.uploadId ?? null,
     };
     if (r) paused = paused.filter((p) => p.uploadId !== r.uploadId);
-    const promise = new Promise<void>((resolve, reject) => {
+    const promise = new Promise<string | null>((resolve, reject) => {
       entries.push({ job, file, opts, uploader: null, samples: [], waiters: [{ resolve, reject }] });
     });
     opts.onState?.('queued');

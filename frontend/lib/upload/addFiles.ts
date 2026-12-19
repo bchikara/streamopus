@@ -46,11 +46,12 @@ export interface AddFileOptions {
 }
 
 /**
- * Sends one file to a show; resolves once it is in, rejects when refused or
+ * Sends one file to a show; resolves with the new recording's id (null when the
+ * server did not say) once it is in, rejects when refused or
  * cancelled. `onProgress` is 0-100. A file paused or stopped in the tray stays
  * pending until it is resumed there.
  */
-export function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined, multitrackOrOptions?: string | AddFileOptions): Promise<void> {
+export function addFileToShow(file: File, projectId: string, onProgress: (percent: number) => void = () => undefined, multitrackOrOptions?: string | AddFileOptions): Promise<string | null> {
   const o: AddFileOptions = typeof multitrackOrOptions === 'string' ? { multitrack: multitrackOrOptions } : multitrackOrOptions ?? {};
   return uploadQueue.add(file, projectId, { ...o, onProgress });
 }

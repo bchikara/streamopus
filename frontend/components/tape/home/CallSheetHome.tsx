@@ -14,11 +14,11 @@ import { CommandK, ShortcutHelp, useStudioKeys, type Command } from './CommandK'
 import { useStudioActions } from './actions';
 import { useHomeMutations } from './mutations';
 import { ReviewDrawer } from './ReviewDrawer';
-import { GettingStarted, type StartHandlers } from '../onboarding/GettingStarted';
+import { DropFile } from '../tools/DropFile';
+import { toolCommands } from '@/lib/tools/registry';
 import { EmptyState } from '../states/EmptyState';
 import { BTN_PRIMARY } from '../ui';
 import { useOnboarding } from '@/lib/onboarding/useOnboarding';
-import { showChecklist, type OnboardingState } from '@/lib/onboarding/checklist';
 import { defaultsFor } from '@/lib/onboarding/defaults';
 import { GoLiveSheet } from '../golive/GoLiveSheet';
 import { LoadFailed } from '../states/LoadFailed';
@@ -53,7 +53,6 @@ export function CallSheetHome() {
   // A new account that has neither answered nor skipped the two start questions goes there first.
   useEffect(() => { if (ob.data?.ask) router.replace('/dashboard/start'); }, [ob.data?.ask, router]);
   const lead = defaultsFor(ob.data?.answers).home;
-  const start: StartHandlers = { record: actions.record, invite: actions.invite, goLive: () => setGoLive(true), busy: actions.busy };
   const keys = useMemo(() => ({ record: actions.record, invite: actions.invite, goLive: () => setGoLive(true), go, openSearch: () => setOpen(true), openHelp: () => setHelp(true) }), [actions.record, actions.invite, go]);
   useStudioKeys(keys);
 
@@ -75,6 +74,8 @@ export function CallSheetHome() {
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts sign out delete data' },
     ...settingsCommands(),
+    { id: 'tools', label: 'Tools', href: '/dashboard/tools', keywords: 'transcribe clips captions subtitles clean audio chapters show notes translate' },
+    ...toolCommands(),
     { id: 'guides', label: 'Help & guides', href: '/help/connect', keywords: 'how to connect guide youtube twitch stream key' },
     ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/library?show=${s.id}`, keywords: 'show' })),
     ...home.takes.slice(0, 60).map((t) => {
@@ -97,12 +98,13 @@ export function CallSheetHome() {
         <div className="mt-2 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           {home.showsQ.error && !home.showsQ.data ? <LoadFailed error={home.showsQ.error} what="your takes and shows" onRetry={home.showsQ.retry} /> : home.loading ? <SheetSkeleton label="Loading your studio" /> : home.takes.length === 0 ? (
             <div className="space-y-10">
-              <FirstSteps onboarding={ob.data} loading={ob.loading} name={user?.name} on={start} />
+              <FirstSteps onRecord={actions.record} busy={actions.busy === 'record'} />
               {upcoming.length > 0 && <Sheet upcoming={upcoming} groups={[]} inFlight={home.inFlight} momentsByTake={home.momentsByTake} onReview={onReview} renames={{ show: m.renameShow, take: m.renameTake }} />}
             </div>
           ) : (
             <div className="space-y-10">
-              {showChecklist(ob.data) && ob.data && <GettingStarted state={ob.data} name={user?.name} on={start} />}
+              {/* Drop a file (owner, 2026-12-19): any audio or video, no show needed, then one click per tool. */}
+              <DropFile compact />
               <div>
               {filterShows.length > 1 && (
                 <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by show">
@@ -133,15 +135,17 @@ export function CallSheetHome() {
 }
 
 /**
- * Before the first take: the Getting started list, or once it is hidden,
- * one calm line with one action.
+ * Before the first take: one calm line with one action (record a test), and
+ * Drop a file for someone who already has a recording (Notion's and Linear's
+ * empty pages: one direct action plus the other way in).
  */
-function FirstSteps({ onboarding, loading, name, on }: { onboarding?: OnboardingState; loading: boolean; name?: string; on: StartHandlers }) {
-  if (!onboarding && loading) return <SheetSkeleton label="Loading your studio" />;
-  if (onboarding && showChecklist(onboarding)) return <GettingStarted state={onboarding} name={name} on={on} />;
+function FirstSteps({ onRecord, busy }: { onRecord: () => void; busy: boolean }) {
   return (
-    <EmptyState title="Nothing recorded yet." body="Record a 30 second test. The green room checks your camera and mic first."
-      action={<button type="button" onClick={on.record} disabled={on.busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />
+    <div className="space-y-4">
+      <EmptyState title="Nothing recorded yet." body="Record a 30 second test. The green room checks your camera and mic first."
+        action={<button type="button" onClick={onRecord} disabled={busy} className={BTN_PRIMARY}>Record a test</button>} />
+      <DropFile compact />
+    </div>
   );
 }
 

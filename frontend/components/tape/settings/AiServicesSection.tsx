@@ -7,6 +7,7 @@ import { LinesSkeleton } from '../states/Skeleton';
 import { notSetUpLine } from '../states/NotSetUp';
 import { AVAILABILITY_LABEL } from '@/lib/availability';
 import { Group, Row } from './parts';
+import { AutoResultsRow } from './AutoResultsRow';
 
 /**
  * Which service runs transcription, translation, AI voices and audio enhance on this server
@@ -47,6 +48,10 @@ export function AiServicesSection() {
   if (!q.data && q.error) return <LoadFailed error={q.error} what="the AI services" onRetry={q.retry} />;
   if (!q.data) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading the AI services" lines={3} /></div>;
   return (
+    <div className="space-y-6">
+    <Group>
+      <AutoResultsRow />
+    </Group>
     <Group>
       {q.data.map((p) => (
         <Row key={p.kind} title={FEATURES[p.kind]?.title ?? p.label} hint={line(p)}>
@@ -56,5 +61,6 @@ export function AiServicesSection() {
         </Row>
       ))}
     </Group>
+    </div>
   );
 }
