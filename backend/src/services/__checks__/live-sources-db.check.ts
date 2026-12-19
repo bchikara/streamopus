@@ -183,7 +183,8 @@ async function guards(userId: string): Promise<Out> {
 async function modelUploads(): Promise<void> {
   const { default: User } = await import('../../models/User');
   const { acceptModel } = await import('../modelAssets');
-  const { libraryBytes, listLibrary } = await import('../assets/registry');
+  const { libraryBytes, listLibrary, registerAsset } = await import('../assets/registry');
+  const { Asset } = await import('../../models/Asset');
   const person = async (name: string, over: Record<string, unknown>) => String((await User.create({ name, email: `${name}-${Date.now()}@cue.check`, emailVerified: true, provider: 'local', ...over }))._id);
   const guest = await person('guest', { provider: 'guest' });
   const ended = await person('ended', { trialEndsAt: new Date(Date.now() - 86_400_000) });
@@ -198,11 +199,30 @@ async function modelUploads(): Promise<void> {
   const before = await libraryBytes(owner);
   const bytes = Buffer.alloc(123_456);
   const url = '/api/setups/assets/m-12345678-1234-4123-8123-0000000000aa.glb';
-  const stored = await acceptModel(owner, bytes, 'cube.glb', { store: async () => ({ ok: true, url }) });
+  const removed: string[] = [];
+  const deps = { store: async () => ({ ok: true as const, url }), remove: async (u: string) => { removed.push(u); }, register: registerAsset };
+  const { usageReport } = await import('../usage');
+  const usedBefore = (await usageReport(active)).storage.usedBytes;
+  const stored = await acceptModel(owner, bytes, 'cube.glb', deps);
   check(stored.ok, 'the model is stored', stored);
   check((await libraryBytes(owner)) - before === bytes.length, 'the storage total grows by the model size');
+  check((await usageReport(active)).storage.usedBytes - usedBefore === bytes.length, 'the enforced usage total grows by the model size too');
   const lib = await listLibrary(owner).catch(() => null);
   check(lib === null || (!lib.assets.some((a) => a.src === url) && lib.storage.libraryBytes === before + bytes.length), 'hidden from the library list, counted in its storage', lib?.storage);
+
+  // An account at its limit (library bytes seeded up to the plan's storage): the next model is refused with 402, nothing stored.
+  const full = await person('full', { trialEndsAt: new Date(Date.now() + 5 * 86_400_000) });
+  const fullOwner = { userId: new mongoose.Types.ObjectId(full) };
+  const limit = (await usageReport(full)).storage.limitBytes;
+  await Asset.create({ userId: fullOwner.userId, name: 'Big picture', kind: 'image', src: '/api/setups/assets/00000000-0000-4000-8000-0000000000ff.png', sizeBytes: limit - 1000, source: 'scene' });
+  let storedFull = false;
+  const atLimit = await acceptModel(fullOwner, bytes, 'cube.glb', { ...deps, store: async () => { storedFull = true; return { ok: true as const, url }; } });
+  check(!atLimit.ok && atLimit.status === 402 && !storedFull, 'an account at its storage limit has its model refused with 402, nothing stored', atLimit);
+
+  // The row cannot be written: the stored file is deleted again, the upload fails.
+  const orphan = '/api/setups/assets/m-12345678-1234-4123-8123-0000000000bb.glb';
+  const lost = await acceptModel(owner, bytes, 'cube.glb', { ...deps, store: async () => ({ ok: true as const, url: orphan }), register: async () => null });
+  check(!lost.ok && lost.status === 500 && removed.includes(orphan), 'a model whose library row fails is deleted, not left uncounted', { lost, removed });
 }
 
 void main().catch((error: unknown) => { process.stdout.write(`live-sources-db crashed: ${(error as Error).stack}\n`); process.exit(1); });

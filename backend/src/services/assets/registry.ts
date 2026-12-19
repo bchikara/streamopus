@@ -7,7 +7,7 @@ import Background from '../../models/Background';
 import { SoundFile } from '../../models/SoundFile';
 import { logger } from '../../utils/logger';
 import { listKeys } from '../r2Service';
-import { planFor, storageBytes } from '../usage';
+import { libraryStorageBytes, planFor, trackStorageBytes } from '../usage';
 import { ownerKey, ownerScope, type AssetOwner } from './owner';
 import { editorSoundSrcOf, kindOfFile, mimeOfFile, sceneSrcOf } from './rules';
 import { forgetUsage, usageMap } from './usage';
@@ -129,18 +129,12 @@ export interface StorageView { libraryBytes: number; accountBytes: number; limit
 /** Library bytes, and everything the account stores (recordings plus library) against the plan's storage. */
 export async function storageOf(owner: AssetOwner, libraryBytes: number): Promise<StorageView> {
   const id = String(owner.userId);
-  const [plan, trackBytes] = await Promise.all([planFor(id), storageBytes(id)]);
+  const [plan, trackBytes] = await Promise.all([planFor(id), trackStorageBytes(id)]);
   return { libraryBytes, accountBytes: trackBytes + libraryBytes, limitBytes: plan.storageGb * 1e9, plan: plan.name };
 }
 
-/** Every library row's bytes, the hidden 3D models included: what the library adds to the account's storage. */
-export async function libraryBytes(owner: AssetOwner): Promise<number> {
-  const [row] = await Asset.aggregate<{ bytes: number }>([
-    { $match: ownerScope(owner) },
-    { $group: { _id: null, bytes: { $sum: { $ifNull: ['$sizeBytes', 0] } } } },
-  ]);
-  return row?.bytes ?? 0;
-}
+/** Every library row's bytes, the hidden 3D models included: what the library adds to the account's storage (services/usage.ts, the same sum the limits read). */
+export const libraryBytes = (owner: AssetOwner): Promise<number> => libraryStorageBytes(String(owner.userId));
 
 const MAX_LIST = 2000;
 

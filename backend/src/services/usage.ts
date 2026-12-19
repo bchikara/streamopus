@@ -5,6 +5,7 @@ import { readOnlyMessage, type GatedAction } from '../utils/billing/entitlement'
 import { accessFor } from './billing/entitlements';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
+import { Asset } from '../models/Asset';
 import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
 import { track } from './analytics/track';
@@ -15,7 +16,8 @@ import { runTick } from './monitoring/jobs';
 /**
  * Metered use per account and month: AI processing (recorded seconds that
  * went through transcription), live streaming (seconds of egress) and
- * storage (bytes of stored tracks, worked out from the files; takes in the
+ * storage (bytes of stored tracks, worked out from the files, plus the asset
+ * library's files; takes in the
  * Trash still count until they are deleted forever, as in Google Drive). Usage is
  * always counted; the limits only refuse work when USAGE_ENFORCE is on
  * (production). A recording in progress is never stopped: storage only
@@ -48,7 +50,7 @@ export const addStreamSeconds = (userId: string, seconds: number) => add(userId,
 const storageCache = new Map<string, { bytes: number; at: number }>();
 
 /** Bytes of every stored track in the account's shows (cached for 5 minutes). */
-export async function storageBytes(userId: string): Promise<number> {
+export async function trackStorageBytes(userId: string): Promise<number> {
   const hit = storageCache.get(userId);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.bytes;
   const projects = await Project.find({ userId: asId(userId) }).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
@@ -60,6 +62,25 @@ export async function storageBytes(userId: string): Promise<number> {
   const bytes = row?.bytes ?? 0;
   storageCache.set(userId, { bytes, at: Date.now() });
   return bytes;
+}
+
+/**
+ * Bytes of the account's asset library (scene pictures, clips, sounds, hidden 3D models), read fresh
+ * each time (one indexed sum), so an upload made a moment ago counts at once (security review 2026-12-19).
+ */
+export async function libraryStorageBytes(userId: string): Promise<number> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return 0;
+  const [row] = await Asset.aggregate<{ bytes: number }>([
+    { $match: { userId: asId(userId) } },
+    { $group: { _id: null, bytes: { $sum: { $ifNull: ['$sizeBytes', 0] } } } },
+  ]);
+  return row?.bytes ?? 0;
+}
+
+/** Everything the account stores against its plan: tracks plus the asset library. The storage line, the limits and usage emails all read this. */
+export async function storageBytes(userId: string): Promise<number> {
+  const [tracks, library] = await Promise.all([trackStorageBytes(userId), libraryStorageBytes(userId)]);
+  return tracks + library;
 }
 
 export interface UsageReport {

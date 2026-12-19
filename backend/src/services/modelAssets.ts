@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { getSmallObject, putBuffer } from './r2Service';
+import { deleteObject, getSmallObject, putBuffer } from './r2Service';
 import { KEY_PREFIX } from './setupAssets';
 import { MAX_MODEL_BYTES, MODEL_MIME, checkModel, type ModelExt } from '../utils/modelFiles';
 import { refuseStorage } from './usage';
@@ -41,15 +41,26 @@ export async function modelFile(file: string): Promise<{ body: Buffer; type: str
   return body ? { body, type: MODEL_MIME[m[1] as ModelExt] } : null;
 }
 
-/** Stores a checked model for `owner` and counts it in their storage (acceptModel). Injectable for checks. */
-export interface ModelDeps { store: (buffer: Buffer) => Promise<StoredModel> }
+/** Stores and removes a model file (acceptModel). Injectable for checks. */
+export interface ModelDeps {
+  store: (buffer: Buffer) => Promise<StoredModel>;
+  remove: (url: string) => Promise<unknown>;
+  register: typeof registerAsset;
+}
+const R2_DEPS: ModelDeps = { store: storeModel, remove: (url) => deleteObject(`${KEY_PREFIX}${url.slice('/api/setups/assets/'.length)}`), register: registerAsset };
 
-/** One upload: refused past the owner's storage, stored, then registered with its size. */
-export async function acceptModel(owner: AssetOwner, buffer: Buffer, name: string, deps: ModelDeps = { store: storeModel }): Promise<StoredModel> {
+/**
+ * One upload: refused when it would take the owner past their plan's storage (tracks plus the
+ * asset library, services/usage.ts storageBytes), stored, then registered with its size. A file
+ * whose library row cannot be written is deleted again: nothing is kept that storage does not count.
+ */
+export async function acceptModel(owner: AssetOwner, buffer: Buffer, name: string, deps: ModelDeps = R2_DEPS): Promise<StoredModel> {
   const full = await refuseStorage(String(owner.userId), buffer.length);
   if (full) return { ok: false, status: 402, message: full };
   const r = await deps.store(buffer);
   if (!r.ok) return r;
-  await registerAsset(owner, { src: r.url, kind: 'model', name, sizeBytes: buffer.length, mime: r.url.endsWith('.glb') ? MODEL_MIME.glb : MODEL_MIME.gltf, source: 'scene' });
-  return r;
+  const row = await deps.register(owner, { src: r.url, kind: 'model', name, sizeBytes: buffer.length, mime: r.url.endsWith('.glb') ? MODEL_MIME.glb : MODEL_MIME.gltf, source: 'scene' });
+  if (row) return r;
+  await deps.remove(r.url).catch(() => undefined);
+  return { ok: false, status: 500, message: 'Could not save that model. Try again.' };
 }
