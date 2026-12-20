@@ -131,16 +131,19 @@ export const STATUS_LABEL: Record<RunStatus, string> = {
   budget: 'Hit its spending limit', refused: 'Declined the task', failed: 'Did not finish',
 };
 
-/** The end line under a finished run. */
-export function endLine(status: RunStatus, reason?: string): string {
+/** Whether it counted, said after an early end (backend budget.ts: a task counts once a tool call worked). */
+const countedTail = (counted: boolean): string => (counted ? ' It was counted as a task because it already did work.' : ' It had not done anything yet, so it was not counted as a task.');
+
+/** The end line under a finished run. `counted` comes from the server. */
+export function endLine(status: RunStatus, reason?: string, counted = false): string {
   if (status === 'done') return 'Done. Nothing leaves Cue until you approve it.';
-  if (status === 'stopped') return 'Stopped. It was not counted as a task.';
-  if (status === 'timeout') return 'It ran out of time (5 minutes) and stopped. It was not counted as a task.';
+  if (status === 'stopped') return counted ? 'Stopped – counted as a task because it already did work. Nothing it prepared can be approved now.' : 'Stopped before it did anything, so it was not counted as a task.';
+  if (status === 'timeout') return `It ran out of time (5 minutes) and stopped.${countedTail(counted)}${counted ? ' Nothing it prepared can be approved now.' : ''}`;
   if (status === 'limit') return 'It reached the most steps one task may take. What it made so far is below.';
   if (status === 'budget') return 'It reached the most AI one task may use. What it made so far is below.';
   if (status === 'refused') return 'Ask Cue would not do this task. Try asking another way.';
-  if (reason === 'interrupted') return 'Cue restarted while it worked, so it stopped. It was not counted as a task.';
-  return 'Something went wrong on Cue’s side and it stopped. It was not counted as a task. Try again.';
+  if (reason === 'interrupted') return `Cue restarted while it worked, so it stopped.${countedTail(counted)}`;
+  return `Something went wrong on Cue’s side and it stopped.${countedTail(counted)} Try again.`;
 }
 
 export const isOver = (s: RunStatus): boolean => s !== 'running';

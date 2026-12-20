@@ -33,7 +33,8 @@ export async function pushStep(runId: string, step: AgentStep): Promise<void> {
 export interface RunView {
   id: string; status: string; task: string; model: string; tools: string[];
   steps: Array<Omit<AgentStep, 'at'> & { at: string }>;
-  drafts: AgentRunDraft[];
+  /** `fromStoppedRun`: the run was stopped or ran out of time, so nothing from it can be approved (its approvals are expired). */
+  drafts: Array<AgentRunDraft & { fromStoppedRun: boolean }>;
   approvals: ConfirmationView[];
   turns: number; toolCalls: number; costUsd: number; estimateUsd: number; counted: boolean;
   /** Plain text: render as text, never as HTML or Markdown. */
@@ -47,7 +48,7 @@ export async function runView(doc: IAgentRun, withApprovals = true): Promise<Run
   const approvals = withApprovals ? await AgentConfirmation.find({ runId: r._id }).sort({ createdAt: 1 }) : [];
   return {
     id: String(r._id), status: r.status, task: r.task, model: r.llmModel, tools: r.tools,
-    steps: r.steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), drafts: r.drafts, approvals: approvals.map(confirmationView),
+    steps: r.steps.map((s) => ({ ...s, at: new Date(s.at).toISOString() })), drafts: r.drafts.map((d) => ({ ...d, fromStoppedRun: r.status === 'stopped' || r.status === 'timeout' || r.reason === 'interrupted' })), approvals: approvals.map(confirmationView),
     turns: r.turns, toolCalls: r.toolCalls, costUsd: r.costUsd, estimateUsd: r.estimateUsd, counted: Boolean(r.counted),
     finalText: r.finalText, ...(r.reason ? { reason: r.reason } : {}), startedAt: r.startedAt.toISOString(), endedAt: r.endedAt ? r.endedAt.toISOString() : null,
   };

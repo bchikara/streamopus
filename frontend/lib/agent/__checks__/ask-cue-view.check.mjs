@@ -59,7 +59,10 @@ t('failed tool step', stepLine({ at: '', kind: 'tool', tool: 'accounts_list', ok
 t('unknown tool', stepLine({ at: '', kind: 'tool', tool: 'x_y' }), 'Used a tool');
 t('approval step', stepLine({ at: '', kind: 'approval', tool: 'posts_schedule' }), 'Prepared a post to schedule: waits for your approval');
 t('text step is the text', stepLine({ at: '', kind: 'text', text: ' <b>hi</b> ' }), '<b>hi</b>');
-t('stopped is refunded', endLine('stopped'), 'Stopped. It was not counted as a task.');
+t('stopped before any work: not counted', endLine('stopped', undefined, false), 'Stopped before it did anything, so it was not counted as a task.');
+t('stopped after work: counted, and says why', endLine('stopped', undefined, true), 'Stopped – counted as a task because it already did work. Nothing it prepared can be approved now.');
+t('timeout after work: counted', endLine('timeout', undefined, true).includes('counted as a task because it already did work'), true);
+t('failed before work: not counted', endLine('failed', undefined, false).includes('not counted'), true);
 t('interrupted', endLine('failed', 'interrupted').startsWith('Cue restarted'), true);
 t('cost in tasks', [runCost({ status: 'done', counted: true }), runCost({ status: 'failed', counted: false }), runCost({ status: 'running', counted: false })], ['1 task', 'Not counted', 'Working']);
 

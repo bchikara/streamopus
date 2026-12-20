@@ -55,6 +55,7 @@ function Drafts({ drafts, accounts }: { drafts: RunDraft[]; accounts: AccountRef
           return (
             <li key={d.id} className="rounded-[12px] bg-white p-2.5 text-[14px]">
               <p className="font-medium">{platformName(d.platform)}{acc ? `: ${acc.name}` : ''}</p>
+              {d.fromStoppedRun && <p className="mt-0.5 text-[13px] text-[#4A4E55]">From a stopped task: it cannot be approved here. Post it from Publish if you still want it.</p>}
               {EDITABLE_TEXT.filter((k) => typeof d.fields[k] === 'string').map((k) => (
                 <p key={k} className="mt-1 whitespace-pre-wrap break-words"><span className="text-[#4A4E55]">{fieldLabel(k)}: </span>{String(d.fields[k])}</p>
               ))}
@@ -85,7 +86,7 @@ export function RunView({ run, stopping, onStop, onChanged }: { run: AgentRun; s
         )}
       </div>
       <Steps run={run} />
-      {over && <p className="text-[14px] text-[#4A4E55]" data-testid="ask-cue-end">{endLine(run.status, run.reason)}</p>}
+      {over && <p className="text-[14px] text-[#4A4E55]" data-testid="ask-cue-end">{endLine(run.status, run.reason, run.counted)}</p>}
       {over && run.finalText && <p className="whitespace-pre-wrap break-words rounded-[16px] border-[1.5px] border-[#E3E5E8] p-3 text-[15px]" data-testid="ask-cue-final">{run.finalText}</p>}
       {run.approvals.length > 0 && (
         <section aria-label="Waiting for your approval" className="space-y-2.5">
