@@ -17,7 +17,7 @@ import { closeLinkSockets } from './commentPush';
  * pass and closes the link's open pages.
  *
  * Guessing (security review 2026-12-20): besides the per-connection limiter
- * (middleware/rateLimit.ts reviewUnlockLimiter), every try RESERVES one unit
+ * (middleware/reviewLimits.ts reviewUnlockLimiter), every try RESERVES one unit
  * on two Redis windows before bcrypt runs, atomically (one Lua script, so
  * concurrent tries cannot all slip past a check): its network group (IPv4
  * /24, IPv6 /48, as an HMAC per link) and the whole link. A try is refused

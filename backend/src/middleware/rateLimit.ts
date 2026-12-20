@@ -604,17 +604,3 @@ export const twoStepPrefLimiter = rateLimit({
   keyGenerator: (req) => `2fapref:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'Too many changes. Wait 15 minutes, then try again.' },
 });
-
-/** Review link password tries (POST /api/review/:token/unlock), per connection and link: each runs bcrypt; 10 in 15 minutes. Appended after twoStepPrefLimiter; never reorder. */
-export const reviewUnlockLimiter = rateLimit({
-  windowMs: FIFTEEN_MINUTES_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
-  keyGenerator: (req) => `rvpass:${perLink(req)}`,
-  message: { success: false, code: 'slow-down', message: 'Too many tries. Wait 15 minutes, then try again.' },
-});
-
-/** Review link downloads (GET /api/review/:token/download), per connection and link: 30 an hour. Appended after reviewUnlockLimiter; never reorder. */
-export const reviewDownloadLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
-  keyGenerator: (req) => `rvdl:${perLink(req)}`,
-  message: { success: false, message: 'Too many downloads from here. Try again later.' },
-});
