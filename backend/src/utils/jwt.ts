@@ -14,6 +14,8 @@ export interface TokenPayload {
   va?: string;
   /** The refresh family this token was issued from: names the sign-in (e.g. whether it came through SSO, services/sso/apiKeyPolicy.ts). */
   fam?: string;
+  /** An "Ask Cue" agent run acting as the person (services/agent/internalApi.ts): its run id. Only accepted from this server itself (middleware/authMiddleware.ts). */
+  agt?: string;
 }
 
 const getJWTSecret = (): string => {
@@ -43,6 +45,19 @@ export const generateViewAsToken = (user: IUser, staffId: string, minutes: numbe
 };
 
 /**
+ * The sign-in an agent run uses to call Cue's own REST API as the person
+ * (services/agent/internalApi.ts), so every gate, limit and role check of
+ * the route applies. Short (2 minutes, minted per call), names the run,
+ * carries the account's token version (signing out everywhere ends it),
+ * accepted only from the loopback address and only on the routes in
+ * utils/agentRoutes.ts. Never sent to a browser or to the model.
+ */
+export const generateAgentToken = (user: { userId: string; email: string; tokenVersion?: number }, runId: string, seconds = 120): string => {
+  const payload: TokenPayload = { userId: user.userId, email: user.email, tv: user.tokenVersion ?? 0, agt: runId };
+  return jwt.sign(payload, getJWTSecret(), { expiresIn: seconds });
+};
+
+/**
  * Only a sign-in token. Tokens with a purpose (older email-link tokens were
  * signed with this secret too) or no user must never open the app.
  */
@@ -51,5 +66,6 @@ export const verifyAccessToken = (token: string): TokenPayload => {
   if (decoded.purpose !== undefined || typeof decoded.userId !== 'string' || !decoded.userId) throw new Error('Not a sign-in token');
   if (decoded.va !== undefined && typeof decoded.va !== 'string') throw new Error('Not a sign-in token');
   if (decoded.fam !== undefined && typeof decoded.fam !== 'string') throw new Error('Not a sign-in token');
+  if (decoded.agt !== undefined && (typeof decoded.agt !== 'string' || decoded.va !== undefined)) throw new Error('Not a sign-in token');
   return decoded as TokenPayload;
 };

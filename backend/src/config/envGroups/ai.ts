@@ -61,6 +61,8 @@ export interface AiEnv {
   TAVUS_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
+  /** Where an "Ask Cue" agent run calls Cue's own REST API as the person (services/agent/internalApi.ts); empty = http://127.0.0.1:<PORT>. Must reach this same process's API on a loopback address (agent sign-ins are refused from anywhere else). */
+  AGENT_INTERNAL_API_URL: string;
   /** Stripe billing (config/billing.ts). Without the secret key, the webhook secret and at least one price, payments are "not set up": everyone stays on their current plan and the Billing page says so. */
   STRIPE_SECRET_KEY: string;
   /** Signing secret of the billing webhook <API>/api/billing/webhook. */
@@ -132,6 +134,7 @@ export const aiEnv: AiEnv = {
   AVATAR_PROVIDER: optional('AVATAR_PROVIDER', 'none'),
   TAVUS_API_KEY: optional('TAVUS_API_KEY', ''),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
+  AGENT_INTERNAL_API_URL: optional('AGENT_INTERNAL_API_URL', ''),
   STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
   STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),
   STRIPE_PRICE_CREATOR_MONTHLY: optional('STRIPE_PRICE_CREATOR_MONTHLY', ''),
