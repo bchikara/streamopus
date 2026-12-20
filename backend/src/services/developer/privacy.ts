@@ -26,7 +26,7 @@ export async function forgetDeveloperOf(userId: string | Id): Promise<void> {
   const keyIds = await ApiKey.find({ createdBy: uid }).distinct('_id');
   const endpointIds = await WebhookEndpoint.find({ createdBy: uid }).distinct('_id');
   await Promise.all([
-    ApiKey.deleteMany({ createdBy: uid }), ApiIdempotency.deleteMany({ keyId: { $in: keyIds } }),
+    ApiKey.deleteMany({ createdBy: uid }), ApiIdempotency.deleteMany({ keyId: { $in: [...keyIds, uid] } }),
     WebhookEndpoint.deleteMany({ createdBy: uid }), WebhookDelivery.deleteMany({ endpointId: { $in: endpointIds } }),
   ]);
 }

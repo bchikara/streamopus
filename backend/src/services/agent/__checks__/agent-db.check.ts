@@ -117,6 +117,34 @@ async function approvals(s: Seed): Promise<void> {
   check((await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${dcl.id}/confirm`, { token: dcl.token })).status === 409 && (await posts()) === before + 1, 'a declined approval acts zero times');
 }
 
+async function idempotentWrites(s: Seed): Promise<void> {
+  const { Clip } = await import('../../../models/Clip');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  const body = { recordingId: String(s.rec), startSec: 1, endSec: 15, title: 'Idem clip' };
+  const key = { 'idempotency-key': 'agent-check-sel-1' };
+  const a = await asPerson(port, s.owner, 'POST', '/api/clips/selection', body, key);
+  const b = await fetch(`http://127.0.0.1:${port}/api/clips/selection`, { method: 'POST', headers: { 'content-type': 'application/json', ...key, authorization: (await bearer(s.owner)) }, body: JSON.stringify(body) });
+  check(a.status === 201 && b.status === 201 && b.headers.get('idempotent-replayed') === 'true', 'same key, same request: the answer is replayed', { a: a.status, b: b.status });
+  check((await Clip.countDocuments({ title: 'Idem clip' })) === 1, 'same key: one clip');
+  const c = await asPerson(port, s.owner, 'POST', '/api/clips/selection', { ...body, title: 'Other' }, key);
+  check(c.status === 422 && (await Clip.countDocuments({ title: 'Other' })) === 0, 'same key, different request: refused, nothing made');
+  const other = await asPerson(port, s.editor, 'POST', '/api/clips/selection', { ...body, startSec: 2, endSec: 16, title: 'Editor idem' }, key);
+  check(other.status === 201, 'keys are per person: another person\'s same key is their own', other.body);
+  const post = { source: { kind: 'clip', id: String(s.clip) }, when: 'at', scheduledAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), targets: [{ accountId: s.acc, youtube: { title: 'Idem post', description: '', tags: [], categoryId: '22', privacy: 'private', madeForKids: false, thumbnail: true, chapters: false } }] };
+  const pk = { 'idempotency-key': 'agent-check-post-1' };
+  const p1 = await asPerson(port, s.owner, 'POST', '/api/social/posts', post, pk);
+  const p2 = await asPerson(port, s.owner, 'POST', '/api/social/posts', post, pk);
+  check(p1.status === 201 && p2.status === 201 && (await SocialPost.countDocuments({ 'youtube.title': 'Idem post' })) === 1, 'a retried post with the same key posts once', { p1: p1.status, p2: p2.status });
+  const plain = await asPerson(port, s.owner, 'POST', '/api/clips/selection', { ...body, startSec: 3, endSec: 17, title: 'No key' });
+  check(plain.status === 201, 'no key: the browser\'s request is unchanged');
+}
+
+async function bearer(userId: string): Promise<string> {
+  const User = (await import('../../../models/User')).default;
+  const { generateAccessToken } = await import('../../../utils/jwt');
+  return `Bearer ${generateAccessToken((await User.findById(userId))!)}`;
+}
+
 async function main(): Promise<void> {
   port = await reservePort();
   const redis = await throwawayRedis();
@@ -128,6 +156,7 @@ async function main(): Promise<void> {
     await tools(s);
     await agentSignIn(s);
     await approvals(s);
+    await idempotentWrites(s);
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);
   } finally {
