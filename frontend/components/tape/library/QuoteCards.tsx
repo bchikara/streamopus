@@ -24,7 +24,7 @@ type Maker =
   | { step: 'pick'; takeId: string; data: QuoteSuggest }
   | { step: 'design'; takeId: string; data: QuoteSuggest; start: QuoteDraft; cardId?: string };
 
-function draftFrom(takeId: string, data: QuoteSuggest, line: PickedLine): QuoteDraft {
+export function draftFrom(takeId: string, data: QuoteSuggest, line: PickedLine): QuoteDraft {
   const photo = Boolean(line.speaker && data.photos[line.speaker]);
   return {
     recordingId: takeId, startSec: line.startSec, endSec: line.endSec, text: line.text.replace(/^[\s"“]+|[\s"”]+$/g, ''),
