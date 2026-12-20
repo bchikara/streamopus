@@ -69,6 +69,8 @@ async function serve(): Promise<{ port: number; close: () => void }> {
   const { registerCommentWatchHandlers } = await import('../../../socket/handlers/commentWatchHandlers');
   const { guardPayloads } = await import('../../../socket/payloadGuard');
   const app = express();
+  // Checks pose as different networks with X-Forwarded-For (call's `ip`).
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '200kb' }));
   app.use(cookieParser());
   app.use('/api/comments', (await import('../../../routes/commentRoutes')).default);
@@ -102,12 +104,13 @@ export async function startReview(name: string): Promise<Harness> {
   return { f, port, done: async () => { close(); await closeCheckDb(); redis.kill(); } };
 }
 
-/** A REST call; `as` signs in with that token, `key` is a reviewer's browser key, `cookie` any cookies. */
-export function call(port: number, method: string, path: string, opts: { as?: string; key?: string; cookie?: string; body?: unknown } = {}): Promise<Answer> {
+/** A REST call; `as` signs in with that token, `key` is a reviewer's browser key, `cookie` any cookies, `ip` the caller's address. */
+export function call(port: number, method: string, path: string, opts: { as?: string; key?: string; cookie?: string; body?: unknown; ip?: string } = {}): Promise<Answer> {
   const headers: Record<string, string> = {};
   if (opts.as) headers.Authorization = `Bearer ${opts.as}`;
   if (opts.key) headers['X-Reviewer-Key'] = opts.key;
   if (opts.cookie) headers.Cookie = opts.cookie;
+  if (opts.ip) headers['X-Forwarded-For'] = opts.ip;
   return request(port, method, path, { headers, body: opts.body });
 }
 

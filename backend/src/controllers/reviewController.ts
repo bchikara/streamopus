@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import User from '../models/User';
 import { MAX_COMMENT_CHARS } from '../models/Comment';
 import { getPresignedDownloadUrl } from '../services/r2Service';
+import { downloadAllowed } from '../services/approvals/gates';
 import { abilities, can, type Actor } from '../services/review/access';
 import { allowed, createComment, deleteComment, editBody, findInStream, loadComments, parseNewComment, setResolved, viewComments } from '../services/review/comments';
 import { notifyComment } from '../services/review/commentNotify';
@@ -77,6 +78,7 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
       ...(await payload(o)), kind: o.share.kind, title: t.title, duration: t.duration, access: o.share.access,
       expiresAt: o.share.expiresAt ? new Date(o.share.expiresAt).toISOString() : null,
       approval: await linkApproval(o.share, o.actor),
+      canDownload: o.share.allowDownload === true || o.actor.kind === 'owner',
       media: { ...(media.video ? { video: `/api/review/${req.params.token}/media/video` } : {}), ...(media.audio ? { audio: `/api/review/${req.params.token}/media/audio` } : {}) },
     });
   } catch (error) {
@@ -112,6 +114,38 @@ export const getReviewMedia = async (req: Request, res: Response): Promise<void>
   } catch (error) {
     logger.error('Review media failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the video' });
+  }
+};
+
+const DOWNLOAD_LINK_SEC = 300;
+
+/**
+ * GET /api/review/:token/download: the file itself, as an attachment, only
+ * when the owner allowed downloads on this link (403 `download-off`
+ * otherwise: no signed link is ever made). An export also follows the
+ * workspace's "Require approval" (403 `approval-required`). A 5-minute link.
+ */
+export const getReviewDownload = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    if (o.share.allowDownload !== true && o.actor.kind !== 'owner') { res.status(403).json({ success: false, code: 'download-off', message: 'Downloads are off for this link' }); return; }
+    let key: string | undefined;
+    if (o.share.kind === 'export') {
+      key = o.target.files?.[0]?.key;
+      const verdict = o.target.exportId ? await downloadAllowed(o.actor.kind === 'reviewer' ? '' : o.actor.userId, { _id: o.target.exportId, projectId: o.target.projectId }) : { ok: true };
+      if (!verdict.ok) { res.status(403).json({ success: false, code: 'approval-required', message: 'This can be downloaded once it is approved' }); return; }
+    } else {
+      const keys = await takeMediaKeys(o.target.recordingId);
+      key = keys.video ?? keys.audio;
+    }
+    if (!key) { res.status(404).json({ success: false, message: 'Nothing to download' }); return; }
+    const ext = (/\.([a-z0-9]{2,4})$/i.exec(key)?.[1] ?? 'mp4').toLowerCase();
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.redirect(302, await getPresignedDownloadUrl(key, DOWNLOAD_LINK_SEC, `${o.target.title || 'Review'}.${ext}`));
+  } catch (error) {
+    logger.error('Review download failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not download the file' });
   }
 };
 
@@ -220,9 +254,9 @@ export const postReviewUnlock = async (req: Request, res: Response): Promise<voi
   try {
     const found = await shareByToken(req.params.token);
     if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return; }
-    const r = await unlockLink(found.share, (req.body as { password?: unknown } | undefined)?.password, res);
+    const r = await unlockLink(found.share, (req.body as { password?: unknown } | undefined)?.password, req.ip ?? '', res);
     if (r === 'ok' || r === 'none') { res.status(204).end(); return; }
-    if (r === 'busy') { res.status(429).json({ success: false, code: 'slow-down', message: 'Too many tries on this link. Try again in an hour.' }); return; }
+    if (r === 'busy') { res.status(429).json({ success: false, code: 'slow-down', message: 'Too many wrong tries from here. Try again in an hour.' }); return; }
     res.status(401).json({ success: false, state: 'password', message: 'That password is not right.' });
   } catch (error) {
     logger.error('Review unlock failed', error as Error);

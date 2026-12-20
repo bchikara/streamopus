@@ -47,12 +47,12 @@ export async function listShares(s: StreamRef): Promise<ShareLinkView[] | Failur
   return b.success !== false && Array.isArray(b.shares) ? (b.shares as ShareLinkView[]) : fail(b, 'The links could not be loaded.');
 }
 
-export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string } = {}): Promise<ShareLinkView | Failure> {
-  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}) })) as Body;
+export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string; allowDownload?: boolean } = {}): Promise<ShareLinkView | Failure> {
+  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true })) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link was not made. Try again.');
 }
 
-export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null; password?: string | null }): Promise<ShareLinkView | Failure> {
+export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null; password?: string | null; allowDownload?: boolean }): Promise<ShareLinkView | Failure> {
   const b = (await api.patch(`/api/shares/${id}`, change)) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link did not change. Try again.');
 }
@@ -69,6 +69,9 @@ export interface ReviewInfo extends CommentSet {
   media: { video?: string; audio?: string }; me: { name: string | null; owner: boolean } | null;
   /** The approval asked for on what is shared, when there is one (backend services/approvals/viaLink.ts). */
   approval: LinkApproval | null;
+  /** The owner allowed downloads on this link (collab-link-download-toggle); `downloadUrl` then fetches the file. */
+  canDownload: boolean;
+  downloadUrl: string;
 }
 
 async function publicCall(token: string, path: string, init: RequestInit, key: string | null): Promise<Body> {
@@ -95,6 +98,8 @@ export async function openReview(token: string, key: string | null): Promise<Rev
     media: { ...(media.video ? { video: `${API_BASE_URL}${media.video}` } : {}), ...(media.audio ? { audio: `${API_BASE_URL}${media.audio}` } : {}) },
     me: (b.me as ReviewInfo['me']) ?? null,
     approval: (b.approval as LinkApproval | null | undefined) ?? null,
+    canDownload: b.canDownload === true,
+    downloadUrl: `${API_BASE_URL}/api/review/${encodeURIComponent(token)}/download`,
   };
 }
 

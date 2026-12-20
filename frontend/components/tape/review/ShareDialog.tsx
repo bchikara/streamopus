@@ -5,7 +5,7 @@ import { Check, Copy, Link2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { changeShare, isFailure, listShares, makeShare, revokeShare, type StreamRef } from '@/lib/review/api';
 import type { ShareAccess, ShareLinkView } from '@/lib/review/types';
-import { BTN_PRIMARY_SM, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY_SM, CHECKBOX, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { LinkPassword, PASS_MIN, PasswordField } from './LinkPassword';
 
 /**
@@ -47,6 +47,7 @@ function LinkRow({ s, onChanged }: { s: ShareLinkView; onChanged: () => void }) 
       {!off && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button type="button" onClick={() => void act(changeShare(s.id, { access: s.access === 'comment' ? 'view' : 'comment' }))} className={`rounded-full px-2 py-1 ring-1 ring-[#E3E5E8] hover:ring-black ${FOCUS}`}>{s.access === 'comment' ? 'Make view only' : 'Allow comments'}</button>
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" className={CHECKBOX} checked={s.allowDownload} data-testid="share-download" onChange={(e) => void act(changeShare(s.id, { allowDownload: e.target.checked }))} /> Allow download</label>
           <span className="text-[#6B6F76]">Opened {s.opens} {s.opens === 1 ? 'time' : 'times'}</span>
           <button type="button" data-testid="share-revoke" onClick={() => void act(revokeShare(s.id))} className={`ml-auto rounded-full px-2 py-1 font-medium text-[#C42A14] hover:bg-[#FFF1EE] ${FOCUS}`}>Turn off</button>
         </div>
@@ -62,6 +63,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
   const [access, setAccess] = useState<ShareAccess>('comment');
   const [days, setDays] = useState<number | null>(null);
   const [password, setPassword] = useState('');
+  const [download, setDownload] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const choice = choices[pick];
@@ -69,7 +71,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
     if (!choice) return;
     if (password && password.length < PASS_MIN) { setProblem(`Use at least ${PASS_MIN} characters for the password, or leave it empty.`); return; }
     setBusy(true);
-    const r = await makeShare(choice.kind, choice.id, access, days, { password });
+    const r = await makeShare(choice.kind, choice.id, access, days, { password, allowDownload: download });
     setBusy(false);
     if (isFailure(r)) setProblem(r.error); else { setProblem(''); setPassword(''); onMade(); }
   };
@@ -92,6 +94,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
           {EXPIRY.map((x) => <option key={x.label} value={x.days ?? ''}>{x.label === 'Never' ? 'Until I turn it off' : x.label}</option>)}
         </select>
       </label>
+      <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" className={CHECKBOX} checked={download} onChange={(e) => setDownload(e.target.checked)} data-testid="share-new-download" /> Allow download <span className="font-normal text-[#6B6F76]">(off: they can watch, not keep the file)</span></label>
       <label className="block text-[13px] font-medium">Password <span className="font-normal text-[#6B6F76]">(optional)</span>
         <div className="mt-1"><PasswordField value={password} onChange={setPassword} testId="share-new-password" /></div>
       </label>

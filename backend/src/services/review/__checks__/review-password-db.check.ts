@@ -9,15 +9,35 @@
  *   a pass for one link does not open another
  * - changing the password ends old passes; clearing it opens the link again
  * - tries are limited per connection and link (11th = 429)
+ * - only FAILED tries count, per link and network group: a flood of wrong
+ *   passwords from one /24 does not block another network's right password;
+ *   successes never count; past the per-link backstop a network that already
+ *   failed waits while a fresh one with the right password still gets in
  *
  *   run (from backend/):  npx tsx src/services/review/__checks__/review-password-db.check.ts
  *   needs: CHECK_MONGO_URI, redis-server on the PATH.
  */
 import { finish } from '../../publicApi/__checks__/harness';
-import { call, check, makeLink, startReview } from './reviewHarness';
+import { call, check, makeLink, startReview, type Harness } from './reviewHarness';
 
 const KEY = 'p'.repeat(32);
 const cookieOf = (h: Record<string, unknown>): string => String((h['set-cookie'] as string[] | undefined)?.[0] ?? '').split(';')[0];
+
+async function groups(h: Harness): Promise<void> {
+  const { token } = await makeLink(h, { kind: 'export', id: h.f.newExport, password: 'other words' });
+  const { setPassLimitsForChecks } = await import('../linkPassword');
+  setPassLimitsForChecks({ group: 3, link: 6 });
+  const tryAs = async (ip: string, password: string) => (await call(h.port, 'POST', `/api/review/${token}/unlock`, { ip, body: { password } })).status;
+  for (let i = 0; i < 3; i++) await tryAs(`10.1.1.${i + 1}`, `wrong ${i}`);
+  check(await tryAs('10.1.1.9', 'other words') === 429, 'a group with 3 failures waits, even with the right password');
+  check(await tryAs('10.2.2.1', 'other words') === 204, "another group's right password passes");
+  for (let i = 0; i < 5; i++) check(await tryAs('10.3.3.1', 'other words') === 204, `success ${i + 1} from one group never counts`);
+  const more = [await tryAs('10.4.4.1', 'nope a'), await tryAs('10.5.5.1', 'nope b'), await tryAs('10.5.5.2', 'nope c')];
+  check(more.every((x) => x === 401), 'more failures from two groups', more);
+  check(await tryAs('10.4.4.2', 'other words') === 429, 'past the per-link backstop a group that failed waits');
+  check(await tryAs('10.6.6.1', 'other words') === 204, 'past the backstop a fresh group with the right password gets in');
+  setPassLimitsForChecks(null);
+}
 
 async function main(): Promise<void> {
   const h = await startReview('review-password');
@@ -59,6 +79,7 @@ async function main(): Promise<void> {
   for (let i = 0; i < 11; i++) last = (await call(port, 'POST', `/api/review/${b.token}/unlock`, { body: { password: `guess ${i}` } })).status;
   check(last === 429, 'tries limited per connection and link', last);
 
+  await groups(h);
   await h.done();
   finish();
 }

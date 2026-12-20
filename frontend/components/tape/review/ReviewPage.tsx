@@ -12,6 +12,8 @@ import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
 import { ReviewApproval } from './ReviewApproval';
 import { LoadFailed } from '../states/LoadFailed';
 import { PasswordGate } from './PasswordGate';
+import { Download } from 'lucide-react';
+import { FOCUS } from '../ui';
 import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
@@ -127,7 +129,11 @@ export function ReviewPage({ token }: { token: string }) {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#E3E5E8] py-3 pl-[max(env(safe-area-inset-left),20px)] pr-[max(env(safe-area-inset-right),20px)] max-sm:pl-[max(env(safe-area-inset-left),16px)] max-sm:pr-[max(env(safe-area-inset-right),16px)]">
         <span className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-bold">Cue</span>
         <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
-        {info && <span className="ml-auto shrink-0 text-[13px] text-[#6B6F76]">{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
+        {info?.canDownload && (
+          // Frame.io and Vimeo: Download sits by the title, only when the sender allowed it.
+          <a href={info.downloadUrl} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</a>
+        )}
+        {info && <span className={`${info.canDownload ? '' : 'ml-auto '}shrink-0 text-[13px] text-[#6B6F76]`}>{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
       </header>
       {!info && !failure && <p className="px-5 py-16 text-center text-[15px] text-[#6B6F76]">Opening the review…</p>}
       {!info && failure && (

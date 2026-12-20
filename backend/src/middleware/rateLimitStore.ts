@@ -73,6 +73,13 @@ export async function redisWindowHit(key: string, windowMs: number): Promise<{ c
   return { count: count + localCount(key), ttlMs: ttl > 0 ? ttl : windowMs };
 }
 
+/** The count on a fixed window without adding a hit (0 when nothing was counted). */
+export async function redisWindowPeek(key: string): Promise<number> {
+  if (!usable()) return localCount(key);
+  const n = Number(await redis().get(key)) || 0;
+  return n + localCount(key);
+}
+
 function localCount(key: string, now = Date.now()): number {
   const w = local.get(key);
   if (!w) return 0;
