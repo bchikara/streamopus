@@ -154,6 +154,27 @@ test.describe('Ask Cue panel (mocked API)', () => {
     });
   }
 
+  // The app bar's backdrop-blur made it the containing block for fixed children, so the panel opened 64 px tall.
+  // It is portalled to body now: full viewport height on desktop and phone, its body scrolls, the box and Start show.
+  for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test(`opens full height at ${size.width}x${size.height}, outside the app bar`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await mockAgent(page, { usage: usage(), available: true, run: runOf(), sent: [] });
+      await signIn(page);
+      await page.goto('/dashboard/library');
+      await page.getByTestId('appbar-ask-cue').click();
+      await expect(panel(page)).toBeVisible();
+      const sheet = page.locator('aside').filter({ has: panel(page) });
+      await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeGreaterThan(size.height - 2);
+      const box = await sheet.boundingBox();
+      expect(box?.y ?? -1).toBeLessThan(1);
+      expect(await sheet.evaluate((el) => !!el.closest('header'))).toBe(false);
+      expect(await panel(page).evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).overflowY)).toBe('auto');
+      await expect(page.getByLabel('What should Cue do?')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('ask-cue-start')).toBeInViewport({ ratio: 1 });
+    });
+  }
+
   test('a refused start says why (busy)', async ({ page }) => {
     const m: Mock = { usage: usage(), available: true, startStatus: 409, startCode: 'busy', run: runOf(), sent: [] };
     await mockAgent(page, m);
