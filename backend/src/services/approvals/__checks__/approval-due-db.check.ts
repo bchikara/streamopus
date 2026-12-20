@@ -70,6 +70,20 @@ async function main(): Promise<void> {
     const row = await Approval.findOne({ kind: 'take', targetId: t1._id }).lean<{ dueSent?: { soon?: number; late?: number } }>();
     check(row?.dueSent?.soon === 1 && row.dueSent.late === 1, 'sent rounds are stored', row?.dueSent);
 
+    // Former members hear nothing: Cal leaves, then a new request to Cal and Ana falls due.
+    const t3 = await Recording.create({ projectId: show._id, name: 'T3', duration: 5, status: 'ready' });
+    await flow.requestApproval(B, 'take', String(t3._id), { approvers: [A, C], dueAt: new Date(Date.now() + 2 * H).toISOString() });
+    await Workspace.updateOne({ _id: ws._id }, { $pull: { members: { userId: cal._id } } });
+    const calBefore = await count(cal._id);
+    await sendDueReminders();
+    check(await count(cal._id) === calBefore, 'an approver who left the workspace gets no reminder');
+    check(await count(ana._id) === 3, 'the approver still in it does');
+    await Workspace.updateOne({ _id: ws._id }, { $pull: { members: { userId: ben._id } } });
+    const benBefore = await count(ben._id);
+    await sendDueReminders(late);
+    check(await count(ben._id) === benBefore, 'an asker who lost access hears nothing when it is overdue');
+
+    await Workspace.updateOne({ _id: ws._id }, { $push: { members: { userId: ben._id, role: 'editor', joinedAt: new Date() } } });
     await flow.requestApproval(B, 'take', String(t2._id), { approvers: [A], dueAt: new Date(Date.now() + 2 * H).toISOString() });
     await flow.decideApproval(A, 'take', String(t2._id), { decision: 'approved' });
     check(await sendDueReminders(late) === 0, 'a decided request gets no reminder');

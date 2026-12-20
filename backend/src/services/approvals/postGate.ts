@@ -57,6 +57,21 @@ async function approvedAsIs(postId: unknown): Promise<boolean> {
 }
 
 /**
+ * Right after the worker claimed the post for upload (runPost): the gate ran
+ * before the claim, so an edit or a re-render may have landed in between.
+ * Under the rule, the claimed post's hash must still be the approved one;
+ * if not, it goes back to held with a fresh round and is not uploaded.
+ */
+export async function claimStillApproved(claimed: ISocialPost): Promise<boolean> {
+  const ws = await workspaceRules(claimed.workspaceId);
+  if (!needsApproval(ws, claimed)) return true;
+  if (await approvedAsIs(claimed._id)) return true;
+  await SocialPost.updateOne({ _id: claimed._id, status: 'uploading' }, { $set: { status: 'waiting' }, $inc: { attempts: -1 } });
+  await holdForApproval(claimed, ws, [], true);
+  return false;
+}
+
+/**
  * At send time (and on Try again, with the person retrying as `actor`):
  * approved with the same content goes; anything else is held and asked for.
  * Content changed since the approval starts a fresh round.

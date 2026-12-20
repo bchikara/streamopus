@@ -1,9 +1,11 @@
 import mongoose from 'mongoose';
 import { Approval, type ApprovalKind } from '../../models/Approval';
-import { dueStage, DUE_SOON_MS, type ApprovalStatus } from '../../utils/approvalRules';
+import { APPROVER_ROLES, dueStage, DUE_SOON_MS, type ApprovalStatus } from '../../utils/approvalRules';
 import { logger } from '../../utils/logger';
 import { notify } from '../notify';
-import { approvalTarget } from './target';
+import { approvalTarget, roleOf, workspaceRules } from './target';
+import { canInProject } from '../workspaceAccess';
+import type { WorkspaceRole } from '../../utils/workspaceRoles';
 
 /**
  * Due-date reminders on approval requests (Ziflow's and Filestage's review
@@ -32,8 +34,12 @@ async function remind(row: DueRow, stage: 'soon' | 'late'): Promise<boolean> {
   if (claimed.modifiedCount !== 1) return false;
   const t = await approvalTarget(row.kind, String(row.targetId));
   if (!t) return false;
-  const waiting = (row.approvers ?? []).filter((a) => a.decision === 'pending').map((a) => String(a.userId));
-  const people = stage === 'late' && row.requestedBy ? [...new Set([...waiting, String(row.requestedBy)])] : waiting;
+  // Only people still allowed: approvers whose workspace role may still approve, and an asker who can still open it.
+  const ws = await workspaceRules(t.workspaceId);
+  const waiting = (row.approvers ?? []).filter((a) => a.decision === 'pending').map((a) => String(a.userId))
+    .filter((id) => APPROVER_ROLES.includes(roleOf(ws, id) as WorkspaceRole));
+  const asker = stage === 'late' && row.requestedBy && (await canInProject(String(row.requestedBy), t.projectId, 'view')) ? [String(row.requestedBy)] : [];
+  const people = [...new Set([...waiting, ...asker])];
   const title = stage === 'soon' ? `Due soon: approve ${t.title}` : `Overdue: approval of ${t.title}`;
   const body = stage === 'soon' ? `It was asked for by ${dayText(row.dueAt)}.` : `It was due ${dayText(row.dueAt)} and is still waiting for a decision.`;
   for (const userId of people) {

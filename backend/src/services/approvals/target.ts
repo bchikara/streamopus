@@ -3,7 +3,8 @@ import { Export, Project, Recording, type IExport } from '../../models/Project';
 import { Workspace } from '../../models/Workspace';
 import { SocialPost } from '../../models/SocialPost';
 import { PLATFORM_NAME } from '../social/types';
-import { POST_FIELDS, postContentHash, type HashablePost } from '../../utils/postApprovalHash';
+import { POST_FIELDS, type HashablePost } from '../../utils/postApprovalHash';
+import { currentPostHash } from './postHash';
 import { Approval, type ApprovalKind, type IApproval } from '../../models/Approval';
 import { roleIn, type WorkspaceLean } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
@@ -81,7 +82,7 @@ async function postTarget(id: string): Promise<ApprovalTarget | null> {
   return {
     kind: 'post', id: p._id, projectId: p.projectId, ...(p.recordingId ? { recordingId: p.recordingId } : {}), workspaceId: p.workspaceId,
     // What is approved is this content: a later change makes a different hash and needs a fresh approval.
-    docHash: postContentHash(p as unknown as HashablePost),
+    docHash: await currentPostHash(p as unknown as HashablePost),
     title: `${where} post of ${p.source?.name || 'a video'}${p.accountName ? ` for ${p.accountName}` : ''}`,
     ready: ['scheduled', 'waiting', 'failed'].includes(p.status), appLink: `/dashboard/publish?post=${p._id}`,
   };

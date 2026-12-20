@@ -28,6 +28,7 @@ export interface HashablePost {
   accountId: unknown;
   source: { kind: string; id: unknown; aspect?: string };
   aiDisclosure?: unknown;
+  media?: string;
   [field: string]: unknown;
 }
 
@@ -36,6 +37,8 @@ export function postContentHash(p: HashablePost): string {
     platform: p.platform, accountId: String(p.accountId),
     source: { kind: p.source.kind, id: String(p.source.id), aspect: p.source.aspect ?? null },
     fields: stable(p[p.platform] ?? null), ai: stable(p.aiDisclosure ?? null),
+    // The rendered media's identity (services/approvals/postHash.ts mediaIdentity), when the caller read it.
+    media: typeof p.media === 'string' ? p.media : null,
   };
   return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32);
 }

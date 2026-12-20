@@ -90,6 +90,23 @@ async function contentBound(c: Ctx, takeId: string): Promise<void> {
   check(await held(h._id), "an editor retrying the owner's post needs approval (the retrier counts)");
   await posts.editPost(c.adm, String(a._id), { fields: yt('Admin fixes the editor post') });
   check(await held(a._id), "an admin's edit of an editor's post still needs someone's approval (maker counts)");
+
+  // Media identity: a clip re-rendered (another range or file) after approval no longer matches.
+  const m = await mkPost();
+  await approve(m._id);
+  await Clip.collection.updateOne({ _id: clip._id }, { $set: { adjustedStartSec: 3, s3Key: 'uploads/clips/check-v2.mp4' } });
+  check((await gate.postGate((await SocialPost.findById(m._id))!)) === 'hold', 'a clip re-rendered after approval is held again');
+
+  // Claim-time check: an edit landing between the gate and the claim is caught after the claim.
+  const r = await mkPost();
+  await approve(r._id);
+  await SocialPost.updateOne({ _id: r._id }, { $set: { status: 'uploading', 'youtube.title': 'Slipped in before the claim' } });
+  const claimedDoc = (await SocialPost.findById(r._id))!;
+  check(!(await gate.claimStillApproved(claimedDoc)), 'a claimed post whose content changed is not uploaded');
+  const back = await SocialPost.findById(r._id).lean<{ status: string; hold?: string }>();
+  check(back?.status === 'waiting' && back.hold === 'approval', 'and is put back on hold', back);
+  await SocialPost.updateOne({ _id: r._id }, { $set: { status: 'uploading' }, $unset: { hold: 1 } });
+  check((await refusal(posts.editPost(c.ed, String(r._id), { fields: yt('During upload') }))) === 409, 'a post the worker claimed cannot be edited');
   await Clip.deleteMany({ _id: clip._id });
 }
 
