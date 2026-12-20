@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { optionalAuth } from '../middleware/authMiddleware';
-import { linkDecisionLimiter, reviewDownloadLimiter, reviewIpLimiter, reviewReadLimiter, reviewUnlockLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
+import { linkDecisionLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
+import { reviewDownloadLimiter, reviewUnlockLimiter } from '../middleware/reviewLimits';
 import { deleteReviewComment, getReview, getReviewComments, getReviewDownload, getReviewMedia, patchReviewComment, postReviewComment, postReviewHere, postReviewUnlock, postReviewViewed } from '../controllers/reviewController';
 import { postReviewApproval } from '../controllers/approvalController';
 
