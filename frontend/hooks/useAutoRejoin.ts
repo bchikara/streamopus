@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 import { logger } from '@/lib/logger';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
@@ -29,21 +29,29 @@ interface Options {
   rejoin: () => Promise<void>;
 }
 
-export function useAutoRejoin({ livekitState, sessionIdRef, managerRef, rejoin }: Options): { attempt: number; maxAttempts: number } {
+export function useAutoRejoin({ livekitState, sessionIdRef, managerRef, rejoin }: Options): { attempt: number; maxAttempts: number; retryNow: () => void } {
   const [attempt, setAttempt] = useState(0);
   // Bumped after each try so a try that changed nothing (socket also down) still schedules the next.
   const [tick, setTick] = useState(0);
   const next = useRef(0);
   const rejoinRef = useRef(rejoin);
   rejoinRef.current = rejoin;
+  /** "Try again" was pressed: the next try starts at once, and the ladder gets one more go even after giving up. */
+  const now = useRef(false);
+  /** A try is running: never start a second one beside it (each join leaves the one before). */
+  const busy = useRef(false);
 
   useEffect(() => {
     if (livekitState === 'connected') { next.current = 0; setAttempt(0); return; }
-    if (livekitState !== 'disconnected' || !sessionIdRef.current) return;
+    if (livekitState !== 'disconnected' || !sessionIdRef.current || busy.current) return;
+    const asked = now.current;
+    now.current = false;
+    if (asked) next.current = Math.min(next.current, DELAYS_MS.length - 1);
     const i = next.current;
     if (i >= DELAYS_MS.length) return;
     const timer = setTimeout(async () => {
       if (!sessionIdRef.current) return;
+      busy.current = true;
       next.current = i + 1;
       setAttempt(i + 1);
       const old = managerRef.current;
@@ -54,10 +62,12 @@ export function useAutoRejoin({ livekitState, sessionIdRef, managerRef, rejoin }
       } catch (err) {
         logger.warn('[AutoRejoin] attempt failed', { attempt: i + 1, error: String(err) });
       }
+      busy.current = false;
       setTick((t) => t + 1);
-    }, DELAYS_MS[i]);
+    }, asked ? 0 : DELAYS_MS[i]);
     return () => clearTimeout(timer);
   }, [livekitState, tick, sessionIdRef, managerRef]);
 
-  return { attempt, maxAttempts: DELAYS_MS.length };
+  const retryNow = useCallback(() => { now.current = true; setTick((t) => t + 1); }, []);
+  return { attempt, maxAttempts: DELAYS_MS.length, retryNow };
 }

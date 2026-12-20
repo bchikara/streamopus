@@ -17,6 +17,7 @@ import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { useTakeControlSync } from '@/hooks/useTakeControlSync';
 import { useStudioSocketRejoin } from '@/hooks/useStudioSocketRejoin';
 import { LiveKitManager } from '@/lib/streaming/LiveKitManager';
+import { RoomConnectError } from '@/lib/streaming/joinErrors';
 import { useRecording } from '@/contexts/RecordingContext';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
 import { lookForCamera } from '@/lib/video/cameraLook';
@@ -100,6 +101,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [isLocalRecording, setIsLocalRecording] = useState(false);
 
   const [livekitState, setLivekitState] = useState<ConnectionState>('disconnected');
+  /** The last join could not reach the video server (lib/streaming/joinErrors.ts); cleared once connected. */
+  const [videoServerUnreachable, setVideoServerUnreachable] = useState(false);
+  useEffect(() => { if (livekitState === 'connected') setVideoServerUnreachable(false); }, [livekitState]);
   const [socketState, setSocketState] = useState<ConnectionState>('connected');
   const connectionState = deriveConnectionState(livekitState, socketState);
   const [connectionQuality, setConnectionQuality] = useState<ConnectionQuality>('good');
@@ -112,7 +116,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   /** The newest manager made by joinSession, set before its join finishes (studioManagerRef is set after). */
   const latestManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const { toggleCamera, toggleMic, onDeviceLost, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices } = useLocalDevices({
+  const { toggleCamera, toggleMic, onDeviceLost, onDeviceFailed, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices } = useLocalDevices({
     managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
   });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
@@ -158,12 +162,12 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     const camOn = config?.isCameraOn ?? true;
     const micOn = config?.isMicOn ?? true;
     wantedDevices.current = { camera: camOn, microphone: micOn };
+    let self: LiveKitManager | null = null;
 
     try {
       // This join's manager is the tab's one from here; an older one (a join still running, or one left
       // connected) is left, and its callbacks no longer speak for the tab (studioProviderParts.whileCurrent).
       const previous = latestManagerRef.current;
-      let self: LiveKitManager | null = null;
       const manager = new LiveKitManager(whileCurrent(managerCallbacks({
         participants: participantsStore, userInfoRef, sessionIdRef, socket, showToast, setLivekitState, setConnectionQuality,
         setLocal: (l) => {
@@ -174,7 +178,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         },
         setFlags: (camOn, micOn) => { setIsCameraOn(camOn); setIsMicOn(micOn); },
         onScreenShareEnded: () => { setLocalScreenStream(null); setIsScreenSharing(false); },
-        onDeviceLost, stopStudio,
+        onDeviceLost, onDeviceFailed, stopStudio,
       }), () => latestManagerRef.current === self));
       self = manager;
       latestManagerRef.current = manager;
@@ -212,12 +216,19 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     } catch (err) {
       if (err instanceof IdentityChangedError) { stopStudio('identity-changed'); setLivekitState('disconnected'); return; }
       if (err instanceof MeetingFullError) { stopStudio('meeting-full'); setLivekitState('disconnected'); return; }
-      logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
+      // A newer join replaced this one (and left it): that one speaks for the tab now.
+      if (self && latestManagerRef.current !== self) return;
+      // Nothing half-joined stays in the room: the retry starts clean.
+      if (self) void (self as LiveKitManager).leave().catch(() => undefined);
+      if (err instanceof RoomConnectError) {
+        logger.warn('[ResilientStudio] the video server could not be reached', { wsUrl: err.wsUrl, error: err.reason.message });
+        setVideoServerUnreachable(true);
+      } else logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices, stopStudio, participantsStore]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, onDeviceFailed, wantedDevices, stopStudio, participantsStore]);
 
-  const { attempt: rejoinAttempt } = useAutoRejoin({
+  const { attempt: rejoinAttempt, retryNow: retryConnection } = useAutoRejoin({
     livekitState, sessionIdRef, managerRef: studioManagerRef,
     rejoin: async () => {
       const u = userInfoRef.current;
@@ -363,15 +374,15 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     connectionState, connectionQuality, connectionMetrics,
     isReconnecting: isReconnectingDerived, isAutoRejoining, removed,
     // One ladder for both transports: the socket's reconnects and the video room's rejoins.
-    reconnectAttempt: reconnectShown, maxRetries, deviceNotice,
-  }), [sessionId, role, localStream, localRecordStream, localMicStream, localScreenStream, audioStream, extraScreens.streams, extraScreens.canAdd, isCameraOn, isMicOn, hasRaisedHand,
+    reconnectAttempt: reconnectShown, maxRetries, deviceNotice, videoServerUnreachable,
+  }), [videoServerUnreachable, sessionId, role, localStream, localRecordStream, localMicStream, localScreenStream, audioStream, extraScreens.streams, extraScreens.canAdd, isCameraOn, isMicOn, hasRaisedHand,
     isScreenSharing, isRecording, isLocalRecording, connectionState, connectionQuality, connectionMetrics, isReconnectingDerived, isAutoRejoining,
     removed, reconnectShown, deviceNotice]);
 
   // One object for the provider's lifetime: each function calls the latest version (studioStores.ts useStableActions).
   const actions = useStableActions({
     getRoom, watchSceneSources, stopStudio, joinSession, leaveSession, switchRoom, toggleCamera, toggleMic,
-    setCaptureQuality, switchDevice, retryDevice, dismissDeviceNotice, toggleRaiseHand, sendReaction,
+    setCaptureQuality, switchDevice, retryDevice, retryConnection, dismissDeviceNotice, toggleRaiseHand, sendReaction,
     startScreenShare, shareAnotherScreen, stopScreenShare, updateParticipantVolume, toggleParticipantMute,
     startMediaAudioStream, stopMediaAudioStream, setBackgroundEffect,
   });

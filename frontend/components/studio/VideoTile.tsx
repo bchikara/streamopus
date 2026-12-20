@@ -11,6 +11,7 @@ import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { TilePhoto } from '@/components/studio/TilePhoto';
+import { SelfTileStatus } from '@/components/studio/VideoServerStatus';
 
 interface VideoTileParticipant {
   id: string;
@@ -123,10 +124,11 @@ export const VideoTile = memo(function VideoTile({
             <VoiceAvatar name={participant.name} photo={participant.photo} stream={participant.isMicOn ? displayStream : null} />
             <p className="truncate font-medium text-white">{participant.name}</p>
             {/* In an audio-only session a camera that is off is the normal case, not something to flag. */}
-            {(!audioOnly || (isLocal && participant.isCameraOn && !hasStream)) && (
+            {/* Your camera is on but no picture yet: the real stage (connecting, server unreachable, camera starting). */}
+            {isLocal && participant.isCameraOn && !hasStream ? <SelfTileStatus /> : !audioOnly && (
               <p className="mt-1 text-sm text-white/70">
                 {/* Their camera is on but its picture has not arrived yet (just joined, or reconnecting): not "Camera off". */}
-                {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : participant.isCameraOn && !hasStream ? 'Video is on its way' : 'Camera off'}
+                {participant.isCameraOn && !hasStream ? 'Video is on its way' : 'Camera off'}
               </p>
             )}
           </div>
