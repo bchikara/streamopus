@@ -49,7 +49,8 @@ const sourceBody: ShowOf = (req) => {
 };
 const projectBody: ShowOf = async (req) => body(req).projectId;
 
-export interface AiRoute { method: 'POST' | 'GET'; path: RegExp; showOf: ShowOf; label: string }
+/** `showOf: null`: the route acts on the caller's own workspace; it is listed so the coverage check knows it was looked at. */
+export interface AiRoute { method: 'POST' | 'GET'; path: RegExp; showOf: ShowOf | null; label: string }
 
 const ID = '([0-9a-fA-F]{24})';
 export const AI_ROUTES: readonly AiRoute[] = [
@@ -72,15 +73,37 @@ export const AI_ROUTES: readonly AiRoute[] = [
   { method: 'POST', path: new RegExp(`^/api/edits/${ID}/retakes/refine$`), showOf: editParam, label: 'retake refine' },
   { method: 'POST', path: /^\/api\/seo\/(score|fix)$/, showOf: sourceBody, label: 'SEO' },
   { method: 'POST', path: /^\/api\/voices\/generate$/, showOf: projectBody, label: 'AI voice' },
+  // Ask Cue acts on the caller's own workspace; show-level AI goes through the gate per tool call and agent reads skip guest shows.
+  { method: 'POST', path: /^\/api\/agent\/runs$/, showOf: null, label: 'Ask Cue run' },
+];
+
+const queryOf = (req: Request, k: string): unknown => (req.query as Record<string, unknown>)[k];
+
+/**
+ * Reads an Ask Cue run makes with its agent sign-in (`agt`; services/agent/tools/,
+ * utils/agentRoutes.ts) that return a show's content to the model. For an
+ * agent sign-in only, a show the person is merely a guest on is refused here
+ * with 403 guest-no-ai (the model processing it would be AI work on a guest
+ * show); lists leave such shows out through projectAccess, which refuses a
+ * guest show while the request is an agent's (services/workspaceAccess.ts).
+ * Ordinary sign-ins are never affected.
+ */
+export const AGENT_READS: readonly AiRoute[] = [
+  { method: 'GET', path: new RegExp(`^/api/recordings/${ID}/transcript$`), showOf: recParam, label: 'agent: transcript' },
+  { method: 'GET', path: /^\/api\/clips$/, showOf: (req) => showOfModel('rec', queryOf(req, 'recordingId')), label: 'agent: clips' },
+  { method: 'GET', path: /^\/api\/social\/compose$/, showOf: (req) => showOfModel(queryOf(req, 'kind') === 'export' ? 'export' : 'clip', queryOf(req, 'id')), label: 'agent: compose' },
+  { method: 'POST', path: new RegExp(`^/api/clips/${ID}/render$`), showOf: clipParam, label: 'agent: clip render' },
 ];
 
 /** AI handlers by name: a route file using one must have its route listed above (the check reads the route files). */
 export const AI_HANDLER_NAMES = ['aiRank', 'postSeoFix', 'postSeoScore', 'generateVoice'] as const;
 
-function userOf(req: Request): string | null {
+function signInOf(req: Request): { userId: string; agent: boolean } | null {
   try {
     const token = extractToken(req);
-    return token ? String(verifyAccessToken(token).userId) : null;
+    if (!token) return null;
+    const d = verifyAccessToken(token);
+    return { userId: String(d.userId), agent: Boolean(d.agt) };
   } catch {
     // Not signed in or a bad token: the route's own protect answers it.
     return null;
@@ -88,11 +111,15 @@ function userOf(req: Request): string | null {
 }
 
 export async function guestAiGate(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const route = AI_ROUTES.find((r) => r.method === req.method && r.path.test(req.path));
-  if (!route) { next(); return; }
+  const hit = (list: readonly AiRoute[]) => list.find((r) => r.method === req.method && r.path.test(req.path));
+  const ai = hit(AI_ROUTES);
+  const read = ai ? null : hit(AGENT_READS);
+  if (!ai && !read) { next(); return; }
   try {
-    const userId = userOf(req);
-    const showId = userId ? await route.showOf(req, req.path.match(route.path) as RegExpMatchArray) : null;
+    const who = signInOf(req);
+    const route = (ai ?? (who?.agent ? read : null)) as AiRoute | null;
+    const userId = who?.userId ?? null;
+    const showId = userId && route?.showOf ? await route.showOf(req, req.path.match(route.path) as RegExpMatchArray) : null;
     if (userId && showId && (await isGuestOnly(userId, showId))) {
       res.status(403).json({ success: false, code: 'guest-no-ai', message: 'Guests on a show cannot use AI features. Ask whoever shared it to run this.' });
       return;

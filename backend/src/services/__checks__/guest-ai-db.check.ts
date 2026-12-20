@@ -116,12 +116,14 @@ async function overHttp(): Promise<void> {
     const gT = generateAccessToken(gus);
     const oT = generateAccessToken(own);
     for (const r of AI_ROUTES) {
+      // showOf null (Ask Cue runs): the caller's own workspace, nothing to refuse here.
+      if (!r.showOf) continue;
       const g = await call(gT, r, shared, show._id);
       check(g.status === 403 && g.body.code === 'guest-no-ai', `a guest is refused: ${r.label}`, g);
       check((await call(oT, r, shared, show._id)).status === 404, `a member passes: ${r.label}`);
       check((await call(gT, r, own2, mine._id)).status === 404, `the guest passes on their own show: ${r.label}`);
     }
-    check(AI_ROUTES.length >= 19, 'every AI route is walked', AI_ROUTES.length);
+    check(AI_ROUTES.filter((r) => r.showOf).length >= 19, 'every AI route is walked', AI_ROUTES.length);
   } finally {
     srv.close();
     await Promise.all([ShowGuest.deleteMany({}), Recording.deleteMany({}), Edit.deleteMany({}), Clip.deleteMany({}), Export.deleteMany({}), Project.deleteMany({}), Workspace.deleteMany({}), User.deleteMany({ email: /\.ga@example\.test$/ })]);
@@ -133,7 +135,7 @@ async function routesExist(): Promise<void> {
   const where = mounts();
   const stacks: Array<{ prefix: string; method: string; path: string }> = [];
   for (const [file, prefix] of where) {
-    if (!['recordingRoutes', 'clipRoutes', 'editRoutes', 'quoteRoutes', 'seoRoutes', 'voiceRoutes'].includes(file)) continue;
+    if (!['recordingRoutes', 'clipRoutes', 'editRoutes', 'quoteRoutes', 'seoRoutes', 'voiceRoutes', 'askCueRoutes'].includes(file)) continue;
     const router = (await import(`../../routes/${file}`)).default as { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> };
     for (const l of router.stack) if (l.route) for (const m of Object.keys(l.route.methods)) stacks.push({ prefix, method: m.toUpperCase(), path: l.route.path });
   }
