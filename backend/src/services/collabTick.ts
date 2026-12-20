@@ -12,6 +12,9 @@ const EVERY_MS = 60_000;
 
 export async function collabPass(now = Date.now()): Promise<void> {
   await sendDueReminders(now);
+  // Reviewer reply addresses go with their link (services/review/replyEmail.ts).
+  const { sweepReviewerEmails } = await import('./review/replyEmail');
+  await sweepReviewerEmails(now);
   const { sendDigests } = await import('./notifyDigest');
   await sendDigests(now);
 }

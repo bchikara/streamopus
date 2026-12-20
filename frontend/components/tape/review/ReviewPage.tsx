@@ -15,6 +15,7 @@ import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
 import { ClosedLinkAccess } from '../access/ClosedLinkAccess';
+import { ReplyEmailOptIn } from '../access/ReplyEmailOptIn';
 
 /**
  * The page behind a review link (/review/<token>). Frame.io's and Loom's
@@ -136,6 +137,7 @@ export function ReviewPage({ token }: { token: string }) {
             {info.can.comment
               ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" onSend={send} />
               : <p className="rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]">This link is for watching. Ask the owner for a link that allows comments.</p>}
+            {info.can.comment && !info.me && <ReplyEmailOptIn token={token} reviewerKey={key} />}
             {problem && <p role="status" className="text-[13px] text-[#C42A14]">{problem}</p>}
             <CommentThreads threads={threads} people={info.people} canComment={info.can.comment && Boolean(asName)} actions={actions} onSeek={(sec) => player.current?.seek(sec)} focus={focus} />
           </aside>
