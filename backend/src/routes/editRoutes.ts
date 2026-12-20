@@ -3,7 +3,7 @@ import { PAYER } from '../services/billing/payers';
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { editorLimiter } from '../middleware/rateLimit';
-import { createExport, getExportSharpness, listExports } from '../controllers/editExportController';
+import { createExport, createReviewPreview, getExportSharpness, listExports } from '../controllers/editExportController';
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, getEditDoc, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
 import { getEditRetakes, refineEditRetakes } from '../controllers/editRetakesController';
@@ -45,6 +45,8 @@ router.put('/:id', editBodyLimit, saveEdit);
 router.post('/:id/duplicate', duplicateEdit);
 router.delete('/:id', deleteEdit);
 router.post('/:id/exports', requireActive('export', PAYER.editParam), createExport);
+// Send for review before exporting: a quick 720p preview render, shared by a review link once ready (services/review/reviewPreview.ts).
+router.post('/:id/review-preview', requireActive('export', PAYER.editParam), createReviewPreview);
 router.get('/:id/exports', listExports);
 router.get('/:id/exports/sharpness', getExportSharpness);
 router.get('/:id/versions', listVersions);

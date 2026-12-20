@@ -603,6 +603,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notify-digest-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/collab-slack-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/review/__checks__/reply-email-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/review/__checks__/review-preview-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/social-schedule-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/publish-failure-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/engage/__checks__/engage-db.check.ts'], 'db'],
