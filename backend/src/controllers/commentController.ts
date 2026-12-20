@@ -41,7 +41,7 @@ export const listComments = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-/** POST /api/comments { take | edit, body, at, end?, parentId? }: `at`/`end` are take seconds, or SOURCE seconds for an edit. */
+/** POST /api/comments { take | edit, body, at, end?, parentId?, internal? }: `internal` = team only, never on a review link; `at`/`end` are take seconds, or SOURCE seconds for an edit. */
 export const postComment = async (req: Request, res: Response): Promise<void> => {
   try {
     const t = await ownedStream((req.body ?? {}) as Record<string, unknown>, me(req));
@@ -53,7 +53,7 @@ export const postComment = async (req: Request, res: Response): Promise<void> =>
     const made = await createComment(t, input, { userId: me(req), name: user?.name || 'Owner' }, await peopleFor(t));
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     void notifyComment(t, made);
-    pushCommentChange(t, { kind: made.parentId ? 'reply' : 'new', id: String(made._id) });
+    pushCommentChange(t, { kind: made.parentId ? 'reply' : 'new', id: String(made._id), internal: made.internal === true });
     await reply(res, t, me(req), 201, { id: String(made._id) });
   } catch (error) {
     logger.error('Post comment failed', error as Error);
@@ -80,7 +80,7 @@ export const patchComment = async (req: Request, res: Response): Promise<void> =
       if (!body || body.length > MAX_COMMENT_CHARS || String(c.author.userId ?? '') !== me(req)) { res.status(400).json({ success: false, message: 'Only your own comment can be changed, and it cannot be empty' }); return; }
       await editBody(c._id, body, await peopleFor(t));
     }
-    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(t, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id) });
+    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(t, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id), internal: c.internal === true });
     await reply(res, t, me(req));
   } catch (error) {
     logger.error('Patch comment failed', error as Error);
@@ -95,7 +95,7 @@ export const removeComment = async (req: Request, res: Response): Promise<void> 
     const c = t ? await findInStream(t, req.params.id) : null;
     if (!t || !c) { notFound(res); return; }
     await deleteComment(c);
-    pushCommentChange(t, { kind: 'deleted', id: String(c._id) });
+    pushCommentChange(t, { kind: 'deleted', id: String(c._id), internal: c.internal === true });
     await reply(res, t, me(req));
   } catch (error) {
     logger.error('Delete comment failed', error as Error);

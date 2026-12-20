@@ -57,7 +57,8 @@ export async function openedReview(req: Request, res: Response): Promise<Opened 
 async function payload(o: Opened): Promise<Record<string, unknown>> {
   const people = await peopleFor(o.target);
   const placeIn = o.share.kind === 'export' && o.target.doc ? o.target : undefined;
-  const comments = viewComments(await loadComments(o.target), o.target, o.actor, people, placeIn);
+  // Internal (team-only) comments are never loaded for anyone but the owner (collab-internal-comments).
+  const comments = viewComments(await loadComments(o.target, o.actor.kind !== 'owner'), o.target, o.actor, people, placeIn);
   return {
     success: true, comments, people: people.map(({ id, name }) => ({ id, name })), can: abilities(o.actor, Date.now()),
     me: o.actor.kind === 'reviewer' ? null : { name: o.userName, owner: o.actor.kind === 'owner' },
@@ -170,10 +171,10 @@ export const postReviewComment = async (req: Request, res: Response): Promise<vo
     const viaExport = o.share.kind === 'export' && o.target.stream === 'edit';
     const input = parseNewComment(req.body, o.target.duration);
     if ('error' in input) { res.status(400).json({ success: false, message: input.error }); return; }
-    const made = await createComment(o.target, input, author, await peopleFor(o.target), viaExport);
+    const made = await createComment(o.target, { ...input, internal: false }, author, await peopleFor(o.target), viaExport, o.actor.kind !== 'owner');
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     void notifyComment(o.target, made);
-    pushCommentChange(o.target, { kind: made.parentId ? 'reply' : 'new', id: String(made._id) });
+    pushCommentChange(o.target, { kind: made.parentId ? 'reply' : 'new', id: String(made._id), internal: made.internal === true });
     res.status(201).json({ ...(await payload(o)), id: String(made._id) });
   } catch (error) {
     logger.error('Review comment failed', error as Error);
@@ -186,7 +187,7 @@ export const patchReviewComment = async (req: Request, res: Response): Promise<v
   try {
     const o = await openedReview(req, res);
     if (!o) return;
-    const c = await findInStream(o.target, req.params.id);
+    const c = await findInStream(o.target, req.params.id, o.actor.kind !== 'owner');
     if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     const b = (req.body ?? {}) as { resolved?: unknown; body?: unknown };
     const mine = allowed(o.actor, 'delete', c);
@@ -203,7 +204,7 @@ export const patchReviewComment = async (req: Request, res: Response): Promise<v
       if (!mine || !body || body.length > MAX_COMMENT_CHARS) { res.status(403).json({ success: false, message: 'Only your own comment can be changed, and it cannot be empty' }); return; }
       await editBody(c._id, body, await peopleFor(o.target));
     }
-    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(o.target, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id) });
+    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(o.target, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id), internal: c.internal === true });
     res.json(await payload(o));
   } catch (error) {
     logger.error('Review comment change failed', error as Error);
@@ -216,11 +217,11 @@ export const deleteReviewComment = async (req: Request, res: Response): Promise<
   try {
     const o = await openedReview(req, res);
     if (!o) return;
-    const c = await findInStream(o.target, req.params.id);
+    const c = await findInStream(o.target, req.params.id, o.actor.kind !== 'owner');
     if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     if (!allowed(o.actor, 'delete', c)) { res.status(403).json({ success: false, message: 'Only your own comment can be deleted' }); return; }
     await deleteComment(c);
-    pushCommentChange(o.target, { kind: 'deleted', id: String(c._id) });
+    pushCommentChange(o.target, { kind: 'deleted', id: String(c._id), internal: c.internal === true });
     res.json(await payload(o));
   } catch (error) {
     logger.error('Review comment delete failed', error as Error);
@@ -256,6 +257,7 @@ export const postReviewUnlock = async (req: Request, res: Response): Promise<voi
     if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return; }
     const r = await unlockLink(found.share, (req.body as { password?: unknown } | undefined)?.password, req.ip ?? '', res);
     if (r === 'ok' || r === 'none') { res.status(204).end(); return; }
+    if (r === 'locked') { res.status(429).json({ success: false, code: 'locked', message: 'Password entry on this link is paused for an hour. Ask whoever sent it.' }); return; }
     if (r === 'busy') { res.status(429).json({ success: false, code: 'slow-down', message: 'Too many wrong tries from here. Try again in an hour.' }); return; }
     res.status(401).json({ success: false, state: 'password', message: 'That password is not right.' });
   } catch (error) {

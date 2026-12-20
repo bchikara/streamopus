@@ -47,6 +47,8 @@ export interface IComment extends Document {
   resolvedAt?: Date;
   resolvedBy?: string;
   editedAt?: Date;
+  /** Team only (collab-internal-comments): never read for anyone on a review link. Replies take their thread's. */
+  internal?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,6 +78,7 @@ const CommentSchema = new Schema<IComment>({
   resolvedAt: { type: Date },
   resolvedBy: { type: String, maxlength: 80 },
   editedAt: { type: Date },
+  internal: { type: Boolean },
 }, { timestamps: true });
 
 CommentSchema.index({ stream: 1, recordingId: 1, streamId: 1, createdAt: 1 });

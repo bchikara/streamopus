@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, CornerDownRight, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, CornerDownRight, Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { timecode } from '@/lib/edit/timeline';
 import { REMOVED_LABEL } from '@/lib/review/anchors';
 import { segments } from '@/lib/review/mentions';
@@ -49,6 +49,7 @@ function Line({ c, people, onRemove }: { c: ReviewComment; people: ReadonlyArray
         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-black bg-white text-[10px] font-bold text-black" aria-hidden>{c.author.name.charAt(0).toUpperCase()}</span>
         <span className="font-semibold text-black">{c.author.name}</span>
         {tag && <span className="rounded-full bg-[#F1F2F4] px-1.5 text-[11px]">{tag}</span>}
+        {c.internal && !c.parentId && <span data-testid="comment-internal" title="Team only: not shown on review links" className="inline-flex items-center gap-0.5 rounded-full bg-black px-1.5 text-[11px] font-medium text-white"><Lock size={9} aria-hidden /> Team only</span>}
         <span>{ago(c.createdAt)}{c.editedAt ? ' · edited' : ''}</span>
         {c.canDelete && <button type="button" onClick={onRemove} aria-label="Delete this comment" title="Delete" className={`ml-auto grid h-6 w-6 place-items-center rounded-full opacity-0 hover:bg-[#F1F2F4] focus-visible:opacity-100 group-hover/line:opacity-100 ${FOCUS}`}><Trash2 size={12} aria-hidden /></button>}
       </p>

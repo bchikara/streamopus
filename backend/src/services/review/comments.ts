@@ -13,7 +13,7 @@ import type { Target } from './targets';
  */
 
 type Id = mongoose.Types.ObjectId;
-export type CommentLean = Pick<IComment, 'parentId' | 'at' | 'end' | 'body' | 'mentions' | 'author' | 'resolved' | 'resolvedBy' | 'resolvedAt' | 'editedAt' | 'createdAt' | 'exportId'> & { _id: Id };
+export type CommentLean = Pick<IComment, 'parentId' | 'at' | 'end' | 'body' | 'mentions' | 'author' | 'resolved' | 'resolvedBy' | 'resolvedAt' | 'editedAt' | 'createdAt' | 'exportId' | 'internal'> & { _id: Id };
 
 export interface CommentView {
   id: string; parentId: string | null; at: number | null; end: number | null; body: string;
@@ -22,15 +22,22 @@ export interface CommentView {
   /** Review of an export: where the comment is in this file (or that its moment was cut or its media removed). */
   place?: Placement;
   canDelete: boolean; canResolve: boolean;
+  /** Team only: the owner's pages show it with a lock; a review link never receives it. */
+  internal: boolean;
 }
 
 export function streamFilter(t: Target): Record<string, unknown> {
   return { stream: t.stream, recordingId: t.recordingId, ...(t.streamId ? { streamId: t.streamId } : {}) };
 }
 
-export async function loadComments(t: Target): Promise<CommentLean[]> {
-  return Comment.find(streamFilter(t)).sort({ createdAt: 1 }).limit(MAX_COMMENTS_PER_STREAM)
-    .select('parentId at end body mentions author resolved resolvedBy resolvedAt editedAt createdAt exportId').lean<CommentLean[]>();
+const FIELDS = 'parentId at end body mentions author resolved resolvedBy resolvedAt editedAt createdAt exportId internal';
+/** What a review-link visitor may read: never an internal comment (filtered in the query, so it is never even loaded). */
+const forGuests = (guest: boolean) => (guest ? { internal: { $ne: true } } : {});
+
+/** The stream's comments; `guest` (anyone but the owner, on a review link) leaves internal ones out. */
+export async function loadComments(t: Target, guest = false): Promise<CommentLean[]> {
+  return Comment.find({ ...streamFilter(t), ...forGuests(guest) }).sort({ createdAt: 1 }).limit(MAX_COMMENTS_PER_STREAM)
+    .select(FIELDS).lean<CommentLean[]>();
 }
 
 const kindOf = (c: CommentLean, ownerId: string): CommentView['author']['kind'] =>
@@ -52,13 +59,14 @@ export function viewComments(rows: CommentLean[], t: Target, actor: Actor, peopl
       resolved: Boolean(c.resolved), resolvedBy: c.resolvedBy ?? null, createdAt: new Date(c.createdAt).toISOString(),
       editedAt: c.editedAt ? new Date(c.editedAt).toISOString() : null,
       canDelete: can(actor, 'delete', now, authorFacts(c)), canResolve: !c.parentId && can(actor, 'resolve', now, authorFacts(root)),
+      internal: c.internal === true,
     };
     if (placeIn?.doc && typeof c.at === 'number' && !c.parentId) view.place = placeAnchor(placeIn.doc, c.at, typeof c.end === 'number' ? c.end : undefined, placeIn.offset ?? 0);
     return view;
   });
 }
 
-export interface NewComment { body: string; at?: number; end?: number; parentId?: string }
+export interface NewComment { body: string; at?: number; end?: number; parentId?: string; internal?: boolean }
 
 /** The request body as a new comment, or a reason it is refused. `limit`: the stream's length (0 when unknown). */
 export function parseNewComment(input: unknown, limit: number): NewComment | { error: string } {
@@ -70,12 +78,13 @@ export function parseNewComment(input: unknown, limit: number): NewComment | { e
     if (!mongoose.Types.ObjectId.isValid(b.parentId)) return { error: 'That thread is not here' };
     return { body, parentId: b.parentId };
   }
+  const internal = b.internal === true ? { internal: true } : {};
   const max = limit > 0 ? limit + 1 : 24 * 3600;
   const at = typeof b.at === 'number' && Number.isFinite(b.at) ? b.at : Number.NaN;
   if (!(at >= 0 && at <= max)) return { error: 'Pick a moment in the video' };
   const end = typeof b.end === 'number' && Number.isFinite(b.end) ? b.end : undefined;
   if (end !== undefined && !(end > at && end <= max)) return { error: 'The end of the range must be after its start' };
-  return { body, at: Math.round(at * 1000) / 1000, ...(end !== undefined ? { end: Math.round(end * 1000) / 1000 } : {}) };
+  return { body, at: Math.round(at * 1000) / 1000, ...(end !== undefined ? { end: Math.round(end * 1000) / 1000 } : {}), ...internal };
 }
 
 /** Moves a time on an export's file onto its edit's source axis. Other streams keep their own clock. */
@@ -89,14 +98,21 @@ export function anchorFor(t: Target, viaExport: boolean, at: number, end?: numbe
 
 export interface AuthorInput { userId?: string; reviewerId?: string; shareId?: string; name: string }
 
-export async function createComment(t: Target, input: NewComment, author: AuthorInput, people: Person[], viaExport = false): Promise<IComment | { error: string; status: number }> {
+/**
+ * `guest`: written through a review link by anyone but the owner. A guest
+ * never writes an internal comment and cannot reply to one (it is not there
+ * for them: 404). A reply takes its thread's `internal`.
+ */
+export async function createComment(t: Target, input: NewComment, author: AuthorInput, people: Person[], viaExport = false, guest = false): Promise<IComment | { error: string; status: number }> {
   const filter = streamFilter(t);
   if ((await Comment.countDocuments(filter)) >= MAX_COMMENTS_PER_STREAM) return { error: 'This has as many comments as it can hold', status: 409 };
   let time: { at?: number; end?: number } = {};
+  let internal = !guest && input.internal === true;
   if (input.parentId) {
-    const parent = await Comment.findOne({ _id: input.parentId, ...filter }).select('parentId').lean<{ parentId?: Id }>();
+    const parent = await Comment.findOne({ _id: input.parentId, ...filter, ...forGuests(guest) }).select('parentId internal').lean<{ parentId?: Id; internal?: boolean }>();
     if (!parent) return { error: 'That thread is not here', status: 404 };
     if (parent.parentId) return { error: 'Reply to the first comment of the thread', status: 400 };
+    internal = parent.internal === true;
   } else {
     time = anchorFor(t, viaExport, input.at ?? 0, input.end);
   }
@@ -104,14 +120,15 @@ export async function createComment(t: Target, input: NewComment, author: Author
   return Comment.create({
     ownerId: t.ownerId, projectId: t.projectId, recordingId: t.recordingId, stream: t.stream, streamId: t.streamId,
     editId: t.editId, ...(viaExport ? { exportId: t.exportId } : {}), ...(input.parentId ? { parentId: input.parentId } : {}), ...time,
-    body: input.body, mentions,
+    body: input.body, mentions, ...(internal ? { internal: true } : {}),
     author: { name: author.name, ...(author.userId ? { userId: author.userId } : {}), ...(author.reviewerId ? { reviewerId: author.reviewerId } : {}), ...(author.shareId ? { shareId: author.shareId } : {}) },
   });
 }
 
-export async function findInStream(t: Target, id: unknown): Promise<CommentLean | null> {
+/** One comment of the stream; a guest never finds an internal one. */
+export async function findInStream(t: Target, id: unknown, guest = false): Promise<CommentLean | null> {
   if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id)) return null;
-  return Comment.findOne({ _id: id, ...streamFilter(t) }).select('parentId at end body mentions author resolved resolvedBy resolvedAt editedAt createdAt exportId').lean<CommentLean>();
+  return Comment.findOne({ _id: id, ...streamFilter(t), ...forGuests(guest) }).select(FIELDS).lean<CommentLean>();
 }
 
 /** Resolve or reopen a thread (its first comment). */

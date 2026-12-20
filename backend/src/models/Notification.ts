@@ -26,6 +26,8 @@ export const NOTIFICATION_KINDS = [
   'crm_sync_failed',
   // A verified custom or SSO domain's DNS records went missing, or Cue unverified it (services/domainRecheckNotice.ts).
   'domain_check',
+  // Password entry on a review link was paused after too many wrong tries (services/review/linkPassword.ts).
+  'review_link_locked',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -47,6 +49,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'crm_sync_failed',
   // A lapsed SSO domain stops requiring single sign-on; a lapsed custom domain takes public pages down (owners and admins).
   'domain_check',
+  // Someone is guessing a review link's password: the owner should know at once (security review 2026-12-20).
+  'review_link_locked',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

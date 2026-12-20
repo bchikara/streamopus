@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (88 kinds)
+## Inventory (89 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -78,6 +78,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_upload_unfinished` | someone's take upload stalled, has gaps or failed | `services/uploadNotice.ts` | off |
 | `notify_engage_flagged` | a comment on a published post was flagged as abusive (to owners/admins) | `services/engage/flag.ts` | off |
 | `notify_webhook_disabled` | Cue turned a webhook endpoint off after 3 days of failed deliveries (to workspace owners; once per turn-off) | `services/webhooks/attempt.ts` -> `disabledNotice.ts` | on |
+| `notify_review_link_locked` | password entry on a review link was paused after more than 200 wrong tries in an hour (to the link's owner, once per hour) | `services/review/linkPassword.ts` | on |
 | `notify_domain_check` | a verified custom or SSO domain's DNS records went missing (once per run of misses), or Cue unverified it after 3 days of misses (to workspace owners and admins) | `services/domainRecheck.ts` -> `domainRecheckNotice.ts` | on |
 | `notify_post_failed` | a scheduled or autopilot post stopped for good (the platform refused it, or 5 tries failed), with the platform's reason in plain words (to the post's author) | `services/social/runPost.ts` -> `postFailure.ts` | on |
 | `notify_account_reconnect` | Cue lost access to a connected account (sign-in ran out or was removed); its waiting posts are held, not dropped (to whoever connected it and everyone with a post waiting on it; once per loss) | `services/social/accountLoss.ts` | on |

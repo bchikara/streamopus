@@ -59,6 +59,8 @@ export async function notifyComment(t: Target, c: IComment): Promise<void> {
       threadAuthors: isReply ? await threadAuthors(c.parentId as Id) : [], isReply, ownerId: t.ownerId,
     });
     for (const r of recipients) {
+      // An internal comment is for the team: nobody reached only through a review link hears about it.
+      if (c.internal && r.userId !== t.ownerId) continue;
       const link = await linkFor(t, r.userId, String(c.parentId ?? c._id));
       if (r.userId !== t.ownerId && !link) continue;
       await notify(r.userId, r.kind, { title: TITLES[r.kind](c.author.name, t.title), body: excerpt(c.body), link, dedupeKey: `${r.kind}:${c._id}` });

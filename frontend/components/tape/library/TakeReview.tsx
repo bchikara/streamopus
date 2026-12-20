@@ -61,7 +61,7 @@ export function TakeReview({ take, focus }: { take: Take; focus: string | null }
           <h2 className="text-[15px] font-semibold">Comments</h2>
           <button type="button" data-testid="share-open" onClick={() => setSharing(true)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}><Share2 size={13} aria-hidden /> Share for review</button>
         </div>
-        <CommentComposer people={c.set?.people ?? []} now={now} placeholder="Comment at the player's time. Type @ to mention." onSend={(body, m) => c.post(body, m ?? { at: now() })} />
+        <CommentComposer people={c.set?.people ?? []} now={now} placeholder="Comment at the player's time. Type @ to mention." allowInternal onSend={(body, m, opts) => c.post(body, m ?? { at: now() }, opts.internal ? { internal: true } : undefined)} />
         {c.error && <p role="status" className="text-[13px] text-[#C42A14]">{c.error}</p>}
         {!c.set && !c.error && <p className="text-[13px] text-[#6B6F76]">Loading comments…</p>}
         {c.set && <CommentThreads threads={threads} people={c.set.people} canComment actions={c} onSeek={seek} focus={focus} />}

@@ -59,12 +59,12 @@ export function CommentsPanel({ editor }: { editor: Editor }) {
         <h2 className="text-[14px] font-semibold">Comments</h2>
         <button type="button" data-testid="share-open" onClick={() => setSharing(true)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}><Share2 size={13} aria-hidden /> Share for review</button>
       </div>
-      <CommentComposer people={c.set?.people ?? []} now={now} placeholder="Comment at the playhead. Type @ to mention."
-        onSend={async (body, m) => {
+      <CommentComposer people={c.set?.people ?? []} now={now} placeholder="Comment at the playhead. Type @ to mention." allowInternal
+        onSend={async (body, m, opts) => {
           const at = m ? m.at : player.time;
           const src = editedToSource(doc, at);
           const end = m?.end !== undefined ? sourceEndAt(doc, m.end) : undefined;
-          return c.post(body, { at: src, ...(end !== undefined && end > src ? { end } : {}) });
+          return c.post(body, { at: src, ...(end !== undefined && end > src ? { end } : {}) }, opts.internal ? { internal: true } : undefined);
         }} />
       {c.error && <p role="status" className="text-[13px] text-[#C42A14]">{c.error}</p>}
       {!c.set && !c.error && <p className="text-[13px] text-[#6B6F76]">Loading comments…</p>}

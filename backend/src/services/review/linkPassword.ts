@@ -1,24 +1,34 @@
+import crypto from 'node:crypto';
 import type { Response } from 'express';
 import { env } from '../../config/env';
 import { ShareLink } from '../../models/ShareLink';
-import { redisWindowHit, redisWindowPeek } from '../../middleware/rateLimitStore';
-import { groupHashOf } from './reviewAdmission';
+import { claimOnce, releaseWindows, reserveWindows } from '../../middleware/rateLimitStore';
+import { ipGroup } from './reviewAdmission';
 import { logger } from '../../utils/logger';
 import { hashPassword, verifyPassword } from '../passwordHash';
+import { notify } from '../notify';
 import { cookieFrom, makePass, passCookieName, passValid } from '../../utils/reviewPass';
 import { closeLinkSockets } from './commentPush';
 
 /**
  * Review link passwords (tracker collab-link-password; rules in
  * utils/reviewPass.ts). Hashed with the account passwords' bcrypt
- * (services/passwordHash.ts). Tries are limited per connection and link
- * (middleware/rateLimit.ts reviewUnlockLimiter), and failed tries per link
- * and network group plus a per-link backstop (mayTry below), so many
- * addresses cannot guess together and nobody can lock real reviewers out. Changing or clearing a password ends every pass and closes the
- * link's open pages.
+ * (services/passwordHash.ts). Changing or clearing a password ends every
+ * pass and closes the link's open pages.
+ *
+ * Guessing (security review 2026-12-20): besides the per-connection limiter
+ * (middleware/rateLimit.ts reviewUnlockLimiter), every try RESERVES one unit
+ * on two Redis windows before bcrypt runs, atomically (one Lua script, so
+ * concurrent tries cannot all slip past a check): its network group (IPv4
+ * /24, IPv6 /48, as an HMAC per link) and the whole link. A try is refused
+ * when either is full; a right password gives both units back, so only
+ * failures stay counted and a reviewer who types it right never uses up
+ * anything. The link window is absolute: past PASS_LIMITS.link failures in
+ * the hour, password entry on that link is paused for everyone and the owner
+ * is told once. Redis unreadable = refused (fails closed, no memory fallback).
  */
 
-/** Failed tries an hour per link and network group (/24, /64), and per link from everywhere. */
+/** Failed tries an hour per link and network group, and per link from everywhere. */
 export const PASS_LIMITS = { group: 10, link: 200 };
 const HOUR_MS = 3600_000;
 
@@ -27,35 +37,19 @@ export function setPassLimitsForChecks(next: { group: number; link: number } | n
   Object.assign(PASS_LIMITS, next ?? { group: 10, link: 200 });
 }
 
-const failKeys = (shareId: string, ip: string) => ({ group: `rl:review-pass-fail:${shareId}:${groupHashOf(shareId, ip)}`, link: `rl:review-pass-fail:${shareId}` });
-
-/**
- * May this network try now? Only FAILED tries count (security review
- * 2026-12-20), so nobody can lock real reviewers out by guessing:
- * - a group with PASS_LIMITS.group failures this hour waits;
- * - past PASS_LIMITS.link failures on the link from everywhere (brute-force
- *   backstop), a group that already failed this hour waits too, while a group
- *   with no failure still gets its try, so a reviewer typing the right
- *   password first time always gets in.
- */
-async function mayTry(keys: { group: string; link: string }): Promise<boolean> {
-  try {
-    const mine = await redisWindowPeek(keys.group);
-    if (mine >= PASS_LIMITS.group) return false;
-    return mine === 0 || (await redisWindowPeek(keys.link)) < PASS_LIMITS.link;
-  } catch (error) {
-    logger.debug('review pass: counters unavailable', { error: (error as Error).message });
-    return true;
-  }
+/** IPv4 /24, IPv6 /48 (one site often holds a whole /48), IPv4-mapped IPv6 as IPv4. */
+export function passGroup(ip: string): string {
+  const g = ipGroup(ip);
+  if (!g.endsWith('::/64')) return g;
+  return `${g.slice(0, -'::/64'.length).split(':').slice(0, 3).join(':')}::/48`;
 }
 
-async function countFailure(keys: { group: string; link: string }): Promise<void> {
-  try { await Promise.all([redisWindowHit(keys.group, HOUR_MS), redisWindowHit(keys.link, HOUR_MS)]); } catch (error) {
-    logger.debug('review pass: counters unavailable', { error: (error as Error).message });
-  }
-}
+const groupHash = (shareId: string, ip: string): string =>
+  crypto.createHmac('sha256', env.JWT_SECRET).update(`review-pass:${shareId}:${passGroup(ip)}`).digest('hex').slice(0, 32);
 
-interface Locked { _id: unknown; passHash?: string | null; passVer?: number }
+const failKeys = (shareId: string, ip: string): [string, string] => [`rl:review-pass-fail:${shareId}:${groupHash(shareId, ip)}`, `rl:review-pass-fail:${shareId}`];
+
+interface Locked { _id: unknown; ownerId?: unknown; passHash?: string | null; passVer?: number }
 
 /** True when the link has no password, or the request carries a valid pass for its current one. */
 export function reviewPassOk(share: Locked, cookieHeader: string | undefined, now = Date.now()): boolean {
@@ -73,18 +67,39 @@ export async function setLinkPassword(shareId: unknown, password: string | null)
   closeLinkSockets(String(shareId), 'password');
 }
 
-export type UnlockResult = 'ok' | 'wrong' | 'busy' | 'none';
+/** 'busy': this network waits; 'locked': password entry on the link is paused for the hour. */
+export type UnlockResult = 'ok' | 'wrong' | 'busy' | 'locked' | 'none';
+
+/** Tells the owner once per window that password entry on their link was paused. Never throws. */
+async function tellOwnerLocked(share: Locked): Promise<void> {
+  try {
+    if (!share.ownerId || !(await claimOnce(`rl:review-pass-locked:${String(share._id)}`, HOUR_MS))) return;
+    await notify(String(share.ownerId), 'review_link_locked', {
+      title: 'Password entry on a review link is paused',
+      body: `Someone tried more than ${PASS_LIMITS.link} wrong passwords on one of your review links in an hour. Nobody can enter a password there for an hour. Change the password or turn the link off if you did not expect this.`,
+    });
+  } catch (error) {
+    logger.warn('Review link lock notice failed', { error: (error as Error).message });
+  }
+}
 
 /** Checks a typed password from `ip`; on success sets the pass cookie on `res`. */
 export async function unlockLink(share: Locked, typed: unknown, ip: string, res: Response, now = Date.now()): Promise<UnlockResult> {
   if (!share.passHash) return 'none';
   const id = String(share._id);
   const keys = failKeys(id, ip);
-  if (!(await mayTry(keys))) return 'busy';
-  if (typeof typed !== 'string' || !typed || typed.length > 200 || !(await verifyPassword(typed, share.passHash))) {
-    await countFailure(keys);
-    return 'wrong';
+  let full: number;
+  try {
+    full = await reserveWindows(keys, [PASS_LIMITS.group, PASS_LIMITS.link], HOUR_MS);
+  } catch (error) {
+    logger.warn('Review password refused: limiter unavailable', { error: (error as Error).message });
+    return 'busy';
   }
+  if (full === 2) { void tellOwnerLocked(share); return 'locked'; }
+  if (full !== 0) return 'busy';
+  const right = typeof typed === 'string' && typed.length > 0 && typed.length <= 200 && await verifyPassword(typed, share.passHash);
+  if (!right) return 'wrong';
+  await releaseWindows(keys).catch((error: Error) => logger.debug('Review password: release failed', { error: error.message }));
   const pass = makePass(id, share.passVer ?? 0, now, env.JWT_SECRET);
   const prod = env.NODE_ENV === 'production';
   res.cookie(passCookieName(id), pass.value, { httpOnly: true, secure: true, sameSite: prod ? 'lax' : 'none', path: '/', maxAge: pass.maxAgeMs });

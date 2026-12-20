@@ -16,6 +16,8 @@ export interface ReviewComment {
   resolved: boolean; resolvedBy: string | null; createdAt: string; editedAt: string | null;
   place?: Placement;
   canDelete: boolean; canResolve: boolean;
+  /** Team only (never sent to a review link); absent on older answers. */
+  internal?: boolean;
 }
 
 export interface Person { id: string; name: string; owner?: boolean }

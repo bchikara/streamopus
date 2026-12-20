@@ -94,14 +94,14 @@ async function serve(): Promise<{ port: number; close: () => void }> {
   });
 }
 
-export interface Harness { f: Fixture; port: number; done: () => Promise<void> }
+export interface Harness { f: Fixture; port: number; done: () => Promise<void>; stopRedis: () => void }
 
 export async function startReview(name: string): Promise<Harness> {
   const redis = await throwawayRedis();
   process.env.MONGODB_URI = await openCheckDb(name);
   const f = await seed();
   const { port, close } = await serve();
-  return { f, port, done: async () => { close(); await closeCheckDb(); redis.kill(); } };
+  return { f, port, done: async () => { close(); await closeCheckDb(); redis.kill(); }, stopRedis: () => { redis.kill(); } };
 }
 
 /** A REST call; `as` signs in with that token, `key` is a reviewer's browser key, `cookie` any cookies, `ip` the caller's address. */
