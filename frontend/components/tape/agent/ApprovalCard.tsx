@@ -72,6 +72,7 @@ export function ApprovalCard({ approval, accounts, onChanged }: { approval: Appr
               <select value={draft.privacy ?? v.privacy} onChange={(e) => setDraft((d) => ({ ...d, privacy: e.target.value }))} className={`mt-1 ${INPUT}`}>
                 {PRIVACY.map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
               </select>
+              <span className="mt-1 block font-normal text-[#4A4E55]">Until YouTube approves Cue, uploads stay private whatever you pick.</span>
             </label>
           )}
         </div>

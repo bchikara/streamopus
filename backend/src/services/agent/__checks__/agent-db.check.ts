@@ -113,9 +113,18 @@ async function approvals(s: Seed): Promise<void> {
   const x = await prepareSchedule(s);
   await AgentConfirmation.updateOne({ _id: x.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
   check((await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${x.id}/confirm`, { token: x.token })).status === 410 && (await posts()) === before + 1, 'an expired approval acts zero times');
+  // The person's own edits (approvalEdits.ts) go with their click, through the confirm gate, onto the post; a bad edit acts zero times.
+  const ed = await prepareSchedule(s);
+  const edUrl = `/api/agent/confirmations/${ed.id}/confirm`;
+  check((await asPerson(port, s.owner, 'POST', edUrl, { token: ed.token, edits: { accountId: 'x' } })).status === 400 && (await posts()) === before + 1, 'an edit outside words and privacy is refused and acts zero times');
+  const edOk = await asPerson(port, s.owner, 'POST', edUrl, { token: ed.token, edits: { title: 'Edited by the person', privacy: 'unlisted' } });
+  const ep = await SocialPost.findOne({ requestKey: `agentc${ed.id}` }).lean<{ youtube?: { title?: string; privacy?: string } }>();
+  check(edOk.status === 200 && (await posts()) === before + 2 && ep?.youtube?.title === 'Edited by the person' && ep?.youtube?.privacy === 'private', 'edits sent with Approve are what is scheduled (privacy still private while YouTube has not approved Cue: postRules)', { status: edOk.status, ep });
+  const edRow = await AgentConfirmation.findById(ed.id).lean<{ preview?: { edited?: boolean } }>();
+  check(edRow?.preview?.edited === true, 'the approval records that the person changed it');
   const dcl = await prepareSchedule(s);
   check((await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${dcl.id}/decline`)).status === 200, 'decline');
-  check((await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${dcl.id}/confirm`, { token: dcl.token })).status === 409 && (await posts()) === before + 1, 'a declined approval acts zero times');
+  check((await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${dcl.id}/confirm`, { token: dcl.token })).status === 409 && (await posts()) === before + 2, 'a declined approval acts zero times');
 }
 
 async function idempotentWrites(s: Seed): Promise<void> {
