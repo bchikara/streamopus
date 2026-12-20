@@ -72,7 +72,7 @@ The owner flagged the first pass: panels floating with a gap and covering Invite
 - **Settings**: one dialog with video and audio quality (the only settings that change the recording). Removed: Quick settings, All settings (four coming-soon tabs), the title field, recording mode and transcript language (nothing read them).
 - **Go live**: a centred dialog. The show's setup is picked automatically; destinations with on/off switches; "Add a destination" for this show only; one Go live / End stream button.
 - **Backstage**: tape cards with a lime "Bring on"; "Not here yet" counts each name once and drops names that are here.
-- **Home** with no shows: one line and "Record a test" (the sample-episode card and AI step are gone).
+- **Home** with no shows: one line and "Start recording" (the sample-episode card and AI step are gone).
 - Removed dead code: EndSessionModal (the dock's End menu ends for everyone), SampleShow.
 
 ### Third pass (owner screenshots, 2026-11-12, built)
