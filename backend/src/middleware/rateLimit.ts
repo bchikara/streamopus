@@ -303,24 +303,6 @@ export const commentLimiter = rateLimit({
   message: { success: false, message: 'Too many comment changes. Try again in a few minutes.' },
 });
 
-/** Sharing a show with guests sends email: per signed-in person (after protect). */
-export const guestInviteLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 60,
-  standardHeaders: 'draft-7', legacyHeaders: false,
-  keyGenerator: (req) => `guestinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
-  message: { success: false, message: 'Too many shares in an hour. Try again later.' },
-});
-
-/** "Request access" notifies owners and admins: per signed-in person (after protect). */
-export const accessRequestLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 10,
-  standardHeaders: 'draft-7', legacyHeaders: false,
-  keyGenerator: (req) => `accreq:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
-  message: { success: false, message: 'Too many access requests in an hour. Try again later.' },
-});
-
 /** Workspace invites send email: per signed-in person (after protect). */
 export const workspaceInviteLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,

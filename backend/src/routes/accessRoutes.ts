@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { accessRequestLimiter, commentLimiter, guestInviteLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
+import { commentLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
+import { accessRequestLimiter, guestInviteLimiter } from '../middleware/accessLimits';
 import {
   deleteGuest, deleteReplyEmail, deleteSlack, getReplyEmailRoute, putReplyEmail, getGuests, getOpenRequests, getRequest, getShared, getSlack, postDecision, postGuest, postRequest, postSlackTest, putSlack,
 } from '../controllers/accessController';
