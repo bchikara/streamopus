@@ -554,6 +554,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-review.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/data-retention-doc.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-followups.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/test-stubs-prod.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/socket-security.check.ts']],
   // Follow-ups of the security sweep of 2026-12-17 (pure + source scans; the db half: sweep-followups-db).
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/sweep-followups.check.ts']],
