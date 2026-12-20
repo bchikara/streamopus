@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { AgentRun, type AgentRunStatus, type IAgentRun } from '../../models/AgentRun';
+import { AgentConfirmation } from '../../models/AgentConfirmation';
 import { logger } from '../../utils/logger';
 import { comingSoon } from '../../utils/comingSoon';
 import { fetchTransport } from '../llm/transport';
@@ -28,15 +29,16 @@ import type { AgentModel, LoopEvent, LoopResult, LoopStatus, ModelUsage } from '
  * and how it ended; progress goes out live (progress.ts). One run at a time
  * per person (unique partial index). A stop is a flag on the row, seen
  * within 2 seconds by whichever instance runs the loop. A run left
- * `active` by a crash is closed as failed (and refunded) on the next read.
+ * `active` by a crash is closed as failed on the next read (its approvals expire;
+ * it counts as a task only if a tool call had succeeded).
  * The budget (budget.ts) holds an estimate at start and settles at the end.
  */
 
 export interface RunBudget {
   reserve(userId: string, runId: string): Promise<{ ok: true; estimateUsd: number } | { ok: false; status: number; code: string; message: string }>;
   meter(userId: string, runId: string, model: string, usage: ModelUsage, costUsd: number): Promise<void>;
-  /** Ends the hold; true when the run counts as one of the month's tasks. */
-  settle(userId: string, runId: string, status: LoopStatus): Promise<boolean>;
+  /** Ends the hold and counts every metered turn; true when the run counts as one of the month's tasks (`didWork`: a tool call succeeded). */
+  settle(userId: string, runId: string, status: LoopStatus, didWork: boolean): Promise<boolean>;
 }
 
 export interface RunDeps {
@@ -67,13 +69,29 @@ export function appRunDeps(budget: RunBudget): RunDeps {
   };
 }
 
-/** Closes runs a crash left active (no loop holds them here and they are past any time limit), refunding them. */
+/** Whether a tool call of the run succeeded (then it counts as a task, however it ended). */
+async function didWork(runId: string): Promise<boolean> {
+  return Boolean(await AgentRun.exists({ _id: runId, steps: { $elemMatch: { kind: { $in: ['tool', 'approval'] }, ok: true } } }));
+}
+
+/** A stopped, timed-out or interrupted run's prepared actions can no longer be approved. */
+async function expireApprovals(runId: string): Promise<void> {
+  await AgentConfirmation.updateMany({ runId: new mongoose.Types.ObjectId(runId), status: 'pending' }, { $set: { status: 'expired' } });
+}
+
+const ENDS_EARLY: readonly LoopStatus[] = ['stopped', 'timeout'];
+
+/** Closes runs a crash left active (no loop holds them here and they are past any time limit). */
 async function settleStale(userId: string, budget: RunBudget): Promise<void> {
   const stale = await AgentRun.find({ userId: new mongoose.Types.ObjectId(userId), active: true, startedAt: { $lt: new Date(Date.now() - STALE_MS) } }).select('_id');
   for (const r of stale) {
     if (controllers.has(String(r._id))) continue;
+    const id = String(r._id);
     const done = await AgentRun.updateOne({ _id: r._id, active: true }, { $set: { status: 'failed', reason: 'interrupted', endedAt: new Date(), counted: false }, $unset: { active: 1 } });
-    if (done.modifiedCount) await budget.settle(userId, String(r._id), 'failed').catch(() => false);
+    if (!done.modifiedCount) continue;
+    await expireApprovals(id);
+    const counted = await budget.settle(userId, id, 'failed', await didWork(id)).catch(() => false);
+    if (counted) await AgentRun.updateOne({ _id: r._id }, { $set: { counted: true } });
   }
 }
 
@@ -100,7 +118,9 @@ function recorder(userId: string, runId: string, tiers: Map<string, number>): { 
 }
 
 async function finish(userId: string, runId: string, r: LoopResult, budget: RunBudget): Promise<void> {
-  const counted = await budget.settle(userId, runId, r.status).catch((e: Error) => { logger.error('Agent budget not settled', e); return false; });
+  if (ENDS_EARLY.includes(r.status)) await expireApprovals(runId);
+  const worked = await didWork(runId);
+  const counted = await budget.settle(userId, runId, r.status, worked).catch((e: Error) => { logger.error('Agent budget not settled', e); return worked; });
   const status: AgentRunStatus = r.status;
   const finalText = plainText(r.finalText);
   await AgentRun.updateOne({ _id: runId }, {
@@ -157,7 +177,7 @@ export async function startRun(userId: string, body: unknown, deps: RunDeps, o: 
   try {
     run = await AgentRun.create({ _id: id, userId: new mongoose.Types.ObjectId(userId), workspaceId: ws._id, task, active: true, llmModel: deps.modelId, tools, estimateUsd: held.estimateUsd, purgeAt: new Date(Date.now() + AGENT_KEEP_MS) });
   } catch (e) {
-    await deps.budget.settle(userId, String(id), 'failed').catch(() => false);
+    await deps.budget.settle(userId, String(id), 'failed', false).catch(() => false);
     if ((e as { code?: number }).code === 11000) throw new RunError(409, 'busy', 'Ask Cue is already working on a task. Stop it or wait for it to finish.');
     throw e;
   }
@@ -174,7 +194,7 @@ async function own(userId: string, id: string): Promise<IAgentRun> {
   return r;
 }
 
-/** POST /api/agent/runs/:id/stop: the loop stops at its next step (here at once, elsewhere within 2 s); unused budget is refunded. */
+/** POST /api/agent/runs/:id/stop: the loop stops at its next step (here at once, elsewhere within 2 s); the estimate above what was used comes back, the work done still counts. */
 export async function stopRun(userId: string, id: string): Promise<RunView> {
   const r = await own(userId, id);
   if (r.active) {

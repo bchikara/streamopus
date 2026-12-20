@@ -8,7 +8,6 @@ import { logger } from '../../utils/logger';
 import { aiWritingSpentUsd, countPending } from '../llm';
 import { planFor } from '../usage';
 import type { RunBudget } from './runs';
-import type { LoopStatus } from './types';
 
 /**
  * What an Ask Cue run spends (agent-budget-meter). Every answered model
@@ -18,10 +17,13 @@ import type { LoopStatus } from './types';
  * left (plans.ts agentTasks; suggested 8 / 25 / 70 / 200, owner sign-off
  * pending, docs/PRICING.md). At start the estimate of one task is held (a
  * pending LlmUsage row, the 24-hour hold of llm/index.ts) and the turns are
- * held under the run's key; at the end the hold is released and the turns
- * count only when the run finished (done, or stopped by its own step or
- * cost limit). A stopped, failed, timed-out or refused run is refunded: its
- * turns never count against the plan. With USAGE_ENFORCE, a run is refused
+ * held under the run's key; at the end the hold is released (only the part
+ * of the estimate above what was really used comes back) and every metered
+ * turn counts against the pool, whatever the end (security review: a Stop
+ * just before the end must not make work free). The run counts as a task
+ * unless it ended before any tool call succeeded (refused or failed at the
+ * start); a stopped or timed-out run that did work counts. Every started
+ * run counts toward the day's cap. With USAGE_ENFORCE, a run is refused
  * (402) on a read-only account, a plan without tasks, the month's tasks
  * used, the day's cap, or a pool that cannot hold the estimate.
  */
@@ -30,7 +32,6 @@ import type { LoopStatus } from './types';
 export const AGENT_TASK_ESTIMATE_USD = 0.15;
 /** At most this many tasks a day, whatever the month allows. */
 export const AGENT_DAILY_MAX = 20;
-const COUNTS: readonly LoopStatus[] = ['done', 'limit', 'budget'];
 
 export const dailyCapOf = (plan: Pick<Plan, 'agentTasks'>): number => Math.min(AGENT_DAILY_MAX, plan.agentTasks);
 const monthStart = (d: Date): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
@@ -54,7 +55,8 @@ export async function agentUsage(userId: string, now = new Date()): Promise<Agen
   const [plan, spent, used, today] = await Promise.all([
     planFor(userId), aiWritingSpentUsd(userId, now),
     AgentRun.countDocuments({ userId: uid, counted: true, startedAt: { $gte: monthStart(now) } }),
-    AgentRun.countDocuments({ userId: uid, startedAt: { $gte: dayStart(now) }, $or: [{ counted: true }, { active: true }] }),
+    // Every run started today, whatever its end: stopping early does not give the day's slot back.
+    AgentRun.countDocuments({ userId: uid, startedAt: { $gte: dayStart(now) } }),
   ]);
   const base = {
     tasksAllowed: plan.agentTasks, tasksUsed: used, dailyCap: dailyCapOf(plan), usedToday: today, aiPoolUsd: plan.aiWritingUsd,
@@ -94,13 +96,11 @@ export const mongoBudget: RunBudget = {
   async meter(userId, runId, model, usage, costUsd) {
     try { await meterTurn(userId, model, usage, costUsd, turnsKey(runId)); } catch (e) { logger.error('Agent usage was not recorded', e as Error); }
   },
-  async settle(userId, runId, status) {
-    const uid = new mongoose.Types.ObjectId(userId);
-    await LlmUsage.deleteMany({ userId: uid, pending: holdKey(runId) });
-    const counts = COUNTS.includes(status);
-    if (counts) await countPending(userId, turnsKey(runId));
-    else await LlmUsage.updateMany({ userId: uid, pending: turnsKey(runId) }, { $unset: { pending: 1 } });
-    return counts;
+  async settle(userId, runId, _status, didWork) {
+    await LlmUsage.deleteMany({ userId: new mongoose.Types.ObjectId(userId), pending: holdKey(runId) });
+    // Tokens used always count; the task only when a tool call succeeded.
+    await countPending(userId, turnsKey(runId));
+    return didWork;
   },
 };
 
@@ -110,5 +110,5 @@ export const meterOnlyBudget: RunBudget = {
   async meter(userId, _runId, model, usage, costUsd) {
     try { await meterTurn(userId, model, usage, costUsd); } catch (e) { logger.error('Agent usage was not recorded', e as Error); }
   },
-  async settle(_u, _r, status) { return COUNTS.includes(status); },
+  async settle(_u, _r, _s, didWork) { return didWork; },
 };

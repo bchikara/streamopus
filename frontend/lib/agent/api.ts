@@ -16,7 +16,8 @@ export interface AgentUsage {
 }
 
 export interface RunStep { at: string; kind: 'tool' | 'text' | 'approval'; tool?: string; tier?: number; ok?: boolean; ms?: number; confirmationId?: string; text?: string }
-export interface RunDraft { id: string; clipId: string; accountId: string; platform: string; fields: Record<string, unknown> }
+/** `fromStoppedRun`: the task was stopped or ran out of time, so nothing from it can be approved. */
+export interface RunDraft { id: string; clipId: string; accountId: string; platform: string; fields: Record<string, unknown>; fromStoppedRun?: boolean }
 export type ApprovalStatus = 'pending' | 'running' | 'done' | 'failed' | 'declined' | 'expired';
 export interface Approval {
   id: string; tool: string; summary: string; preview: Record<string, unknown>; status: ApprovalStatus; expiresAt: string;

@@ -8,9 +8,12 @@
  *  - stop ends a running run and refunds it; the events stream sends a
  *    snapshot then progress then end; a run a crash left active is closed;
  *  - (agent-budget-meter) the estimate is held at start, every turn is
- *    metered under `agent`, a finished run counts as a task and a stopped
- *    one is refunded; with USAGE_ENFORCE the allowance, the daily cap, the
- *    AI pool and read-only accounts refuse a new run (402); tasks left.
+ *    metered under `agent` and always counts against the pool; a run counts
+ *    as a task once a tool call worked, so a Stop or a timeout after work
+ *    still counts (and expires its approvals; drafts are marked), while a
+ *    run refused or stopped before any work does not; every started run
+ *    counts toward the day's cap; with USAGE_ENFORCE the allowance, the
+ *    daily cap, the AI pool and read-only accounts refuse a new run (402).
  *
  *   run:   npx tsx src/services/agent/__checks__/agent-runs-db.check.ts
  *   needs: CHECK_MONGO_URI and redis-server (throwaway ones).
@@ -19,7 +22,7 @@ import mongoose from 'mongoose';
 import { check, finish, throwawayRedis, until } from '../../publicApi/__checks__/harness';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import { asPerson, checkEnv, reservePort, seed, startApp, type Seed } from './agentHarness';
-import { policy } from '../__eval__/fakeModel';
+import { lastResults, policy, say, scripted } from '../__eval__/fakeModel';
 import { flagshipJob } from '../__eval__/policies';
 import type { AgentModel } from '../types';
 import type { RunBudget, RunDeps } from '../runs';
@@ -28,13 +31,13 @@ checkEnv('cue-agent-runs-check');
 process.env.USAGE_ENFORCE = 'true';
 
 let port = 0;
-type Run = { id: string; status: string; steps: Array<{ kind: string; tool?: string; ok?: boolean }>; drafts: unknown[]; approvals: Array<{ id: string; token?: string; status: string }>; counted: boolean; finalText: string; estimateUsd: number };
+type Run = { id: string; status: string; steps: Array<{ kind: string; tool?: string; ok?: boolean }>; drafts: Array<{ fromStoppedRun?: boolean }>; approvals: Array<{ id: string; token?: string; status: string }>; counted: boolean; finalText: string; estimateUsd: number };
 
-async function useDeps(model: AgentModel, budget?: RunBudget): Promise<void> {
+async function useDeps(model: AgentModel, budget?: RunBudget, limits?: RunDeps['limits']): Promise<void> {
   const { setRunDepsForChecks } = await import('../../../controllers/agentRunController');
   const { loopbackApi } = await import('../internalApi');
   const { mongoBudget } = await import('../budget');
-  const deps: RunDeps = { available: true, model, modelId: 'claude-sonnet-5-5', budget: budget ?? mongoBudget, apiFor: (u, r) => loopbackApi({ userId: u, runId: r }) };
+  const deps: RunDeps = { available: true, model, modelId: 'claude-sonnet-5-5', budget: budget ?? mongoBudget, apiFor: (u, r) => loopbackApi({ userId: u, runId: r }), ...(limits ? { limits } : {}) };
   setRunDepsForChecks(deps);
 }
 
@@ -83,9 +86,65 @@ async function stopAndStream(s: Seed): Promise<void> {
   for (let i = 0; i < 20 && !text.includes('event: end'); i++) { const c = await reader.read(); if (c.done) break; text += Buffer.from(c.value).toString('utf8'); }
   check(stop.status === 200 && res.headers.get('content-type')?.startsWith('text/event-stream') === true && text.includes('event: snapshot') && text.includes('event: end'), 'events: snapshot, then end when stopped', text.slice(0, 200));
   const run = await waitRun(s.owner, id);
-  check(run.status === 'stopped' && !run.counted, 'stopped and refunded');
+  check(run.status === 'stopped' && !run.counted, 'stopped before any tool call: not counted as a task');
   const { LlmUsage } = await import('../../../models/LlmUsage');
   check((await LlmUsage.countDocuments({ pending: `agent-hold:${id}` })) === 0, 'the hold is released on stop');
+}
+
+/** The flagship job up to a prepared approval, then a turn that waits until stopped (or the run's time ends). */
+function workThenWait(): AgentModel {
+  const job = flagshipJob();
+  return policy((turn, messages) => {
+    if (lastResults(messages).some((r) => r.content.includes('waiting_for_approval'))) return { content: [], stopReason: 'wait', model: 'claude-sonnet-5-5', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+    return job(turn, messages);
+  }).model;
+}
+
+/** A model that waits for the stop on the turn after the approval. */
+function blockingAfterApproval(): AgentModel {
+  const inner = workThenWait();
+  return async (req, signal) => {
+    const r = await inner(req, signal);
+    if (r.stopReason !== 'wait') return r;
+    return new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); });
+  };
+}
+
+async function earlyEndAfterWork(s: Seed, how: 'stop' | 'timeout'): Promise<void> {
+  const { AgentConfirmation } = await import('../../../models/AgentConfirmation');
+  const { LlmUsage } = await import('../../../models/LlmUsage');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  await useDeps(blockingAfterApproval(), undefined, how === 'timeout' ? { runTimeoutMs: 4_000 } : undefined);
+  const start = await asPerson(port, s.owner, 'POST', '/api/agent/runs', { task: 'Schedule my best clip, then think' });
+  const id = (start.body.run as Run).id;
+  await until(async () => Boolean(await AgentConfirmation.exists({ runId: id })), 10_000);
+  if (how === 'stop') await asPerson(port, s.owner, 'POST', `/api/agent/runs/${id}/stop`);
+  const run = await waitRun(s.owner, id);
+  check(run.status === (how === 'stop' ? 'stopped' : 'timeout') && run.counted, `${how} after work: counted as a task`, { status: run.status, counted: run.counted });
+  const turns = await LlmUsage.find({ pending: { $exists: false }, feature: 'agent', createdAt: { $gte: new Date(Date.now() - 60_000) } }).lean<Array<{ counted?: boolean }>>();
+  check((await LlmUsage.countDocuments({ pending: { $in: [`agent:${id}`, `agent-hold:${id}`] } })) === 0 && turns.length > 0 && turns.every((t) => t.counted), `${how}: every turn used counts against the pool; only the hold comes back`);
+  const approvals = await AgentConfirmation.find({ runId: id }).lean<Array<{ status: string; _id: unknown }>>();
+  check(approvals.length === 1 && approvals.every((a) => a.status === 'expired'), `${how}: its waiting approvals expired`, approvals.map((a) => a.status));
+  check(run.drafts.length === 1 && run.drafts.every((d) => d.fromStoppedRun === true), `${how}: drafts stay, marked as from a stopped task`);
+  const before = await SocialPost.countDocuments({});
+  const got = (await asPerson(port, s.owner, 'GET', `/api/agent/runs/${id}`)).body.run as Run;
+  check(got.approvals.every((a) => !a.token), `${how}: no approval token is offered`);
+  const { confirmToken } = await import('../confirm');
+  const row = (await AgentConfirmation.findById(approvals[0]._id))!;
+  const late = await asPerson(port, s.owner, 'POST', `/api/agent/confirmations/${String(row._id)}/confirm`, { token: confirmToken(String(row._id), s.owner, row.argsHash) });
+  check(late.status >= 400 && (await SocialPost.countDocuments({})) === before, `${how}: approving later does nothing`, late.status);
+}
+
+async function refusedAtStart(s: Seed): Promise<void> {
+  const { LlmUsage } = await import('../../../models/LlmUsage');
+  await useDeps(scripted([{ ...say('I cannot help with that.'), stopReason: 'refusal' }]).model);
+  const start = await asPerson(port, s.owner, 'POST', '/api/agent/runs', { task: 'Something it declines' });
+  const id = (start.body.run as Run).id;
+  const run = await waitRun(s.owner, id);
+  const since = new Date(Date.now() - 20_000);
+  const turns = await LlmUsage.find({ feature: 'agent', createdAt: { $gte: since } }).sort({ _id: -1 }).limit(1).lean<Array<{ counted?: boolean; pending?: string }>>();
+  check(run.status === 'refused' && !run.counted, 'refused before any tool call: not counted as a task');
+  check(turns[0]?.counted === true && !turns[0].pending, 'its tokens still count against the pool');
 }
 
 async function staleRun(s: Seed): Promise<void> {
@@ -104,7 +163,11 @@ async function budget(s: Seed, firstRun: string): Promise<void> {
   check(holds === 0, 'the hold of a finished run is released');
   const u = await asPerson(port, s.owner, 'GET', '/api/agent/usage');
   const usage = u.body.usage as { tasksUsed: number; tasksAllowed: number; tasksLeft: number; estimateUsd: number } | undefined;
-  check(u.status === 200 && usage?.tasksUsed === 1 && usage.tasksLeft === Math.min(usage.tasksAllowed - 1, 20 - 1) && usage.estimateUsd > 0, 'usage: tasks used and left, the estimate', u.body);
+  const { AgentRun } = await import('../../../models/AgentRun');
+  const startedToday = await AgentRun.countDocuments({ userId: new mongoose.Types.ObjectId(s.owner) });
+  const counted = await AgentRun.countDocuments({ userId: new mongoose.Types.ObjectId(s.owner), counted: true });
+  const today = (usage as { usedToday?: number } | undefined)?.usedToday;
+  check(u.status === 200 && usage?.tasksUsed === counted && today === startedToday && startedToday > counted && usage.tasksLeft === Math.min(usage.tasksAllowed - counted, 20 - startedToday) && usage.estimateUsd > 0, 'usage: every started run uses a slot of the day, counted ones a task', { usage, startedToday, counted });
   const User = (await import('../../../models/User')).default;
   await useDeps(policy(flagshipJob({ draftOnly: true })).model);
   await User.updateOne({ _id: s.owner }, { $set: { plan: 'free', trialEndsAt: new Date(Date.now() - 86_400_000) } });
@@ -115,7 +178,6 @@ async function budget(s: Seed, firstRun: string): Promise<void> {
   const pool = await asPerson(port, s.owner, 'POST', '/api/agent/runs', { task: 'Draft a post' });
   check(pool.status === 402 && pool.body.code === 'ai-limit', 'the AI pool left cannot hold the estimate: refused', pool.body);
   await LlmUsage.deleteMany({ feature: 'metadata' });
-  const { AgentRun } = await import('../../../models/AgentRun');
   const { PLANS } = await import('../../../config/plans');
   const fill = Array.from({ length: PLANS.creator.agentTasks }, () => ({ userId: new mongoose.Types.ObjectId(s.owner), workspaceId: s.ws, task: 'x', llmModel: 'm', status: 'done', counted: true, startedAt: new Date(Date.now() - 2 * 86_400_000 * 0), purgeAt: new Date(Date.now() + 86_400_000) }));
   await AgentRun.insertMany(fill);
@@ -135,6 +197,9 @@ async function main(): Promise<void> {
     await User.updateOne({ _id: s.owner }, { $set: { plan: 'creator' } });
     const first = await flagship(s);
     await stopAndStream(s);
+    await earlyEndAfterWork(s, 'stop');
+    await earlyEndAfterWork(s, 'timeout');
+    await refusedAtStart(s);
     await staleRun(s);
     await budget(s, first);
   } catch (e) {
