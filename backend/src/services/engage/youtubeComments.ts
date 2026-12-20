@@ -31,15 +31,25 @@ async function call(http: Http, url: string, init: RequestInit): Promise<{ statu
 
 const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });
 
-/** YouTube's reasons turned into plain words for comment calls. */
-function commentFailure(status: number, body: unknown): SocialError {
+/**
+ * YouTube's reasons turned into plain words for comment calls. A 404 or 410
+ * is checked first: youtubeFailure reads it as an upload session that ended
+ * ('expired', "The upload session ended"), which made a reply to a deleted
+ * comment say so. On a reply, lookup or hide it means the comment is gone;
+ * on the channel list, the channel's comments could not be found.
+ */
+export function commentFailure(status: number, body: unknown, on: 'comment' | 'list' = 'comment'): SocialError {
+  if (status === 404 || status === 410) {
+    const errors = asRecord(asRecord(body).error).errors;
+    const reason = asString(asRecord(Array.isArray(errors) ? errors[0] : undefined).reason);
+    return new SocialError('fatal', on === 'comment' ? 'That comment is gone on YouTube.' : "YouTube could not find this channel's comments.", status, reason || undefined);
+  }
   const f = youtubeFailure(status, body);
   if (f.kind !== 'fatal') return f;
   if (f.reason === 'commentsDisabled') return new SocialError('fatal', 'Comments are turned off on this video.', status, f.reason);
   if (f.reason === 'insufficientPermissions' || f.reason === 'forbidden' || status === 403) {
     return new SocialError('reconnect', 'Cue needs permission to answer comments. Allow it in Settings > Publishing accounts.', status, f.reason);
   }
-  if (status === 404) return new SocialError('fatal', 'That comment is no longer on YouTube.', status, f.reason);
   return f;
 }
 
@@ -79,7 +89,7 @@ export const youtubeComments: EngageAdapter = {
     const q = new URLSearchParams({ part: 'snippet,replies', allThreadsRelatedToChannelId: x.ownerId, order: 'time', maxResults: '100', textFormat: 'plainText' });
     if (x.pageToken) q.set('pageToken', x.pageToken);
     const r = await call(http, `${YT_API}/commentThreads?${q.toString()}`, { headers: bearer(token) });
-    if (r.status !== 200) throw commentFailure(r.status, r.body);
+    if (r.status !== 200) throw commentFailure(r.status, r.body, 'list');
     const items = asRecord(r.body).items;
     const comments = (Array.isArray(items) ? items : []).map((i) => threadToComment(i, x.ownerId)).filter((c): c is FetchedComment => c !== null);
     return { comments, nextPage: asString(asRecord(r.body).nextPageToken) || undefined, units: YT_COMMENT_UNITS.list };

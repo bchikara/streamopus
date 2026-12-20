@@ -123,3 +123,40 @@ test('without an AI key, moments are labelled from the transcript and can be fil
     await cleanUp(page);
   }
 });
+
+/**
+ * Keep top N and Drip the kept clips (tracker ux-bulk-quick-wins). The laugh
+ * is skipped first; Keep top 3 then cuts only the two still waiting (a skipped
+ * moment is never kept), and once both are cut "Drip 2 kept clips" opens Drip
+ * clips with exactly those two ticked. Order by score is pinned by
+ * lib/clips/__checks__/keep-many.check.mjs. Needs the render worker (the cut).
+ */
+test('keep top N skips what was skipped, then drips the kept clips pre-ticked', async ({ page }) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  await page.goto('/dashboard/library');
+  await cleanUp(page);
+  try {
+    const { recId, ids: [laugh, qa, key] } = await seed(page);
+    await page.goto(`/dashboard/library/rec-${recId}`);
+    await page.getByRole('tab', { name: /Moments/ }).click();
+    const bulk = page.getByTestId('moment-bulk');
+    await expect(bulk.getByTestId('keep-all')).toHaveText(/Keep all \(3\)/);
+    await page.getByTestId('moment').filter({ hasText: /soup/ }).getByRole('button', { name: 'Skip' }).click();
+    await expect(bulk.getByTestId('keep-all')).toHaveText(/Keep all \(2\)/);
+    await bulk.getByTestId('keep-top-count').selectOption('3');
+    await bulk.getByTestId('keep-top').click();
+    await expect(bulk.getByTestId('kept-line')).toContainText('2 kept', { timeout: 15_000 });
+    const status = (id: string) => mongo(`print(db.clips.findOne({_id:ObjectId("${id}")}).status)`);
+    expect(status(laugh)).toBe('discarded');
+    await expect.poll(() => [status(qa), status(key)].join(','), { timeout: 180_000 }).toBe('ready,ready');
+    const drip = bulk.getByTestId('drip-kept');
+    await expect(drip).toHaveText(/Drip 2 kept clips/, { timeout: 30_000 });
+    await drip.click();
+    const dialog = page.getByRole('dialog', { name: 'Drip clips' });
+    await expect(dialog.getByTestId('drip-carried')).toHaveText('2 kept clips ticked. Pick the accounts.');
+    await expect(dialog.locator('[data-testid="drip-clip"]:checked')).toHaveCount(2);
+  } finally {
+    await cleanUp(page);
+  }
+});

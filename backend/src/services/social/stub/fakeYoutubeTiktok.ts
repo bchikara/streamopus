@@ -3,6 +3,7 @@ import { guard, revokeEndpoint, startGuard, TIKTOK_OPEN_ID, tokenEndpoint } from
 import { nextNumber, notePartnership, notFound, onReset, reply, type Req } from './fakeState';
 import { markThumbnail, youtubeLive } from './fakeYoutubeLive';
 import { youtubeData } from './fakeYoutubeData';
+import { youtubeComments } from './fakeYoutubeComments';
 
 /**
  * Fake YouTube (Google OAuth + Data API v3 + resumable upload) and TikTok
@@ -115,6 +116,8 @@ export function youtubeApi(req: Req): Response {
   const p = req.path;
   const data = youtubeData(req, STUB_YOUTUBE);
   if (data) return data;
+  const comments = youtubeComments(req, STUB_YOUTUBE.id);
+  if (comments) return comments;
   if (req.method === 'GET' && p === '/youtube/v3/channels') return reply(200, { kind: 'youtube#channelListResponse', items: [channel()] });
   if (req.method === 'GET' && p === '/youtube/v3/videos') return videosList(req);
   const live = youtubeLive(req);

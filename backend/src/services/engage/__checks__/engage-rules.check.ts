@@ -189,6 +189,19 @@ async function youtubeChecks(): Promise<void> {
     await assert.rejects(youtubeComments.reply(s.http, 't', 'c', 'x'), (e: SocialError) => e.kind === 'quota');
     await assert.rejects(youtubeComments.list(s.http, 't', { ownerId: 'C' }), (e: SocialError) => e.kind === 'transient');
   });
+  await check('youtube: a 404 on a reply is a gone comment, never "the upload session ended"', async () => {
+    const s = stubHttp([
+      { status: 404, json: { error: { errors: [{ reason: 'commentNotFound' }] } } },
+      { status: 404, json: { error: { errors: [{ reason: 'commentNotFound' }] } } },
+      { status: 410, json: {} },
+      { status: 404, json: { error: { errors: [{ reason: 'channelNotFound' }] } } },
+    ]);
+    const gone = (e: SocialError) => e.kind === 'fatal' && e.message === 'That comment is gone on YouTube.' && !/upload/i.test(e.message);
+    await assert.rejects(youtubeComments.reply(s.http, 't', 'c', 'x'), (e: SocialError) => gone(e) && e.reason === 'commentNotFound');
+    await assert.rejects(youtubeComments.findOwnReply(s.http, 't', 'c', 'CHAN', 'x'), gone);
+    await assert.rejects(youtubeComments.hide(s.http, 't', 'c'), gone);
+    await assert.rejects(youtubeComments.list(s.http, 't', { ownerId: 'C' }), (e: SocialError) => e.kind === 'fatal' && !/upload/i.test(e.message));
+  });
 }
 
 async function metaChecks(): Promise<void> {
@@ -212,6 +225,16 @@ async function metaChecks(): Promise<void> {
     assert.equal((await facebookComments.reply(s.http, 'tok', 'fb1', 'thanks')).remoteId, 'fb-r1');
     assert.ok(s.sent[3].url.endsWith('/fb1/comments'));
     await assert.rejects(facebookComments.hide(s.http, 'tok', 'fb1'), (e: SocialError) => e.kind === 'reconnect');
+  });
+  await check('instagram and facebook: a deleted comment is gone, said per platform', async () => {
+    const s = stubHttp([
+      { status: 400, json: { error: { code: 100, error_subcode: 33, message: 'Unsupported post request. Object with ID does not exist' } } },
+      { status: 404, json: { error: { code: 803, message: 'Some of the aliases you requested do not exist' } } },
+      { status: 400, json: { error: { code: 100, message: 'Invalid parameter' } } },
+    ]);
+    await assert.rejects(instagramComments.reply(s.http, 'tok', 'ig1', 'thanks'), (e: SocialError) => e.kind === 'fatal' && e.message === 'That comment is gone on Instagram.');
+    await assert.rejects(facebookComments.reply(s.http, 'tok', 'fb1', 'thanks'), (e: SocialError) => e.kind === 'fatal' && e.message === 'That comment is gone on Facebook.');
+    await assert.rejects(facebookComments.reply(s.http, 'tok', 'fb1', 'thanks'), (e: SocialError) => e.kind === 'fatal' && e.message === 'Meta refused: Invalid parameter');
   });
   await check('platforms: YouTube, and Instagram/Facebook once the Meta app is set up; the rest say why', () => {
     const st = platformStatuses(cfg);

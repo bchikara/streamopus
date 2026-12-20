@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import { E2E, mongo, signIn } from './support/helpers';
 
@@ -139,6 +140,63 @@ test('show notes and posts: a take without a transcript says so and builds nothi
     await expect(card).toContainText('Once the transcript is ready');
     await expect(card.getByRole('button', { name: 'Build a starter' })).toHaveCount(0);
   } finally {
+    cleanup();
+  }
+});
+
+/**
+ * Make all and Download pack (tracker ux-bulk-quick-wins), with no AI key:
+ * the blog post and newsletter are built as starters without AI (said on each
+ * step), show notes already written are not touched, three quote cards are
+ * made from the best lines, and the pack is one ZIP holding the drafts and the
+ * cards. A second Make all writes nothing over what is there.
+ */
+test('make all builds the blog, newsletter and quote cards, then the pack downloads as one zip', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page);
+  cleanup();
+  const { recId } = seed();
+  const dropCards = () => mongo(`db.quotecards.deleteMany({recordingId:ObjectId("${recId}")})`);
+  try {
+    const got = (await (await page.request.get(`${API}/api/recordings/${recId}/repurpose`)).json()) as { available: boolean };
+    test.skip(got.available, 'This server has an AI key; the starter path does not apply.');
+    const empty = await page.request.get(`${API}/api/recordings/${recId}/repurpose/pack`);
+    expect(empty.status()).toBe(409);
+    expect(await empty.json()).toMatchObject({ code: 'empty' });
+
+    await page.goto(`/dashboard/library/rec-${recId}`);
+    await page.getByRole('tab', { name: 'Transcript' }).click();
+    const card = page.getByRole('region', { name: 'Show notes and posts' });
+    await card.getByRole('button', { name: 'Build a starter' }).click();
+    await expect(card.getByRole('textbox', { name: 'Show notes' })).toHaveValue(/## Summary/);
+
+    await card.getByTestId('make-all-button').click();
+    const step = (id: string) => card.locator(`[data-testid="make-all-step"][data-step="${id}"]`);
+    await expect(step('quotes')).toHaveAttribute('data-state', /done|failed/, { timeout: 120_000 });
+    await expect(step('blog')).toHaveAttribute('data-state', 'done');
+    await expect(step('blog')).toContainText('A starter without AI.');
+    await expect(step('newsletter')).toHaveAttribute('data-state', 'done');
+    await expect(step('quotes')).toHaveAttribute('data-state', 'done');
+    await expect(step('quotes')).toContainText('3 made.');
+    await expect(card.getByTestId('make-all-summary')).toHaveText(/^All made\./);
+    expect(storedBody(recId, 'blog')).toMatch(/\S/);
+    expect(storedBody(recId, 'newsletter')).toMatch(/\S/);
+    expect(mongo(`print(db.quotecards.countDocuments({recordingId:ObjectId("${recId}"),"png.s3Key":{$exists:true}}))`)).toBe('3');
+
+    // Again: nothing written over, no new cards for the same lines.
+    const blogBefore = storedBody(recId, 'blog');
+    await card.getByTestId('make-all-button').click();
+    await expect(step('quotes')).toHaveAttribute('data-state', /done|skipped/, { timeout: 60_000 });
+    await expect(step('blog')).toHaveAttribute('data-state', 'skipped');
+    expect(storedBody(recId, 'blog')).toBe(blogBefore);
+
+    const [zip] = await Promise.all([page.waitForEvent('download'), card.getByTestId('download-pack').click()]);
+    expect(zip.suggestedFilename()).toBe('Bread at home pack.zip');
+    const listing = execFileSync('unzip', ['-l', await zip.path()], { encoding: 'utf8' });
+    for (const f of ['show-notes.md', 'blog-post.md', 'newsletter.md']) expect(listing).toContain(f);
+    expect(listing.match(/quote-cards\/.+\.png/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  } finally {
+    dropCards();
     cleanup();
   }
 });

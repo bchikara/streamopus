@@ -16,13 +16,14 @@ import { resolveJoinToken } from '../services/series/seriesLink';
 import { holdOf } from '../services/trust/holds';
 import { notesOnAtStart, readNotesChoice } from '../utils/meetingRules';
 import Meeting from '../models/Meeting';
+import { bookedSetup } from '../services/bookingSetup';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
-      preRecordedMediaIds, streamDestinations, kind, waitingRoom, meetingNotes,
+      preRecordedMediaIds, streamDestinations, kind, waitingRoom, meetingNotes, setupId,
     } = req.body;
 
     if (!name || !date || !startTime || !endTime) {
@@ -55,9 +56,14 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       }
     }
 
+    // Where the show streams, from the host's own setups (services/bookingSetup.ts); preselected at Go live.
+    const setup = await bookedSetup(String(req.user?.userId), setupId, kind);
+    if (!setup.ok) { res.status(setup.status).json({ success: false, message: setup.message }); return; }
+
     const session = await Session.create({
       userId: req.user?.userId,
       name,
+      ...(setup.change && setup.id ? { live: { setupId: setup.id } } : {}),
       // A team meeting: live transcript, nothing recorded (services/meetingLive.ts).
       kind: kind === 'meeting' ? 'meeting' : 'show',
       // A meeting booked with its waiting room on: each new person knocks (utils/meetingRoom.ts).
@@ -249,7 +255,7 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations, status,
-      projectId, preRecordedMediaIds, streamDestinations,
+      projectId, preRecordedMediaIds, streamDestinations, setupId,
     } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -268,6 +274,15 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
       return;
     }
     const before = bookingBefore(session);
+
+    // The booked setup changes only before the show: once it is live the studio's scene switches own it.
+    const setup = await bookedSetup(String(req.user?.userId), setupId, session.kind);
+    if (!setup.ok) { res.status(setup.status).json({ success: false, message: setup.message }); return; }
+    if (setup.change && session.status !== 'scheduled') {
+      res.status(409).json({ success: false, message: 'Change where it streams in the studio once the show has started.' });
+      return;
+    }
+    if (setup.change) session.set('live.setupId', setup.id ?? undefined);
 
     if (date) {
       const sessionDate = new Date(date);

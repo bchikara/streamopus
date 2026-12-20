@@ -5,6 +5,7 @@ import {
 } from '../services/repurpose/repurposeService';
 import { logger } from '../utils/logger';
 import { ownedRecording } from './chapterController';
+import { buildPack } from '../services/repurpose/pack';
 
 /**
  * Show notes, blog post, newsletter and posts made from a take, over REST
@@ -111,5 +112,25 @@ export const pushRepurposeNotes = async (req: Request, res: Response): Promise<v
   } catch (error) {
     logger.error('pushRepurposeNotes failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not update the episode' });
+  }
+};
+
+/**
+ * GET /api/recordings/:id/repurpose/pack: one ZIP of the written drafts and the caller's quote cards of this take
+ * (services/repurpose/pack.ts). A download of what exists: nothing is written, so no AI or plan check.
+ */
+export const downloadRepurposePack = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const recording = await ownedRecording(req);
+    if (!recording) { notFound(res); return; }
+    const pack = await buildPack(String(recording._id), userOf(req));
+    if (!pack) { res.status(409).json({ success: false, code: 'empty', message: 'Nothing to download yet. Write a draft or make a quote card first.' }); return; }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="cue-pack.zip"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pack.zip);
+  } catch (error) {
+    logger.error('downloadRepurposePack failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not make the pack' });
   }
 };
