@@ -23,6 +23,7 @@ import { deleteAudienceOf } from './social/audience/audience';
 import { deleteCompetitorsOf } from './social/competitors/competitors';
 import { deleteDeveloperOfWorkspaces } from './developer/privacy';
 import { dropGuestsOf } from './access/guests';
+import { dropSlackAlertsOf } from './collabSlack';
 import { dropRequestsOf } from './access/requests';
 
 /**
@@ -98,6 +99,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     Template.deleteMany({ workspaceId: { $in: gone } }),
     EditTemplate.deleteMany({ workspaceId: { $in: gone } }),
     deletePublisherOfWorkspaces(gone),
+    // Slack alerts of a removed workspace.
+    dropSlackAlertsOf(gone),
     // Guests on its shows and requests to see them.
     ...gone.map((w) => dropGuestsOf({ workspaceId: w })),
     ...gone.map((w) => dropRequestsOf({ workspaceId: w })),

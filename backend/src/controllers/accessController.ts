@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import { addGuest, GuestError, listGuests, removeGuest, sharedWithMe } from '../services/access/guests';
 import { AccessError, decideRequest, openRequests, requestAccess, viewRequest } from '../services/access/requests';
 import { currentWorkspace } from '../services/workspaceAccess';
+import { getSlackAlerts, removeSlackAlerts, setSlackAlerts, SlackAlertError, testSlackAlert } from '../services/collabSlack';
 
 /**
  * Show guests (services/access/guests.ts) and "Request access"
@@ -18,7 +19,7 @@ function handle(what: string, fn: (req: Request, res: Response) => Promise<void>
     try {
       await fn(req, res);
     } catch (error) {
-      if (error instanceof GuestError || error instanceof AccessError) {
+      if (error instanceof GuestError || error instanceof AccessError || error instanceof SlackAlertError) {
         res.status(error.status).json({ success: false, message: error.message, ...(error instanceof GuestError && error.code ? { code: error.code } : {}) });
         return;
       }
@@ -67,3 +68,18 @@ export const postDecision = handle('answer the request', async (req, res) => {
   const b = bodyOf(req);
   res.json({ success: true, request: await decideRequest(me(req), req.params.id, { decision: b.decision, role: b.role }) });
 });
+
+/** GET /api/access/slack/:workspaceId: the workspace's Slack alerts, and the caller's own Slack connection to reuse. */
+export const getSlack = handle('load Slack alerts', async (req, res) => { res.json({ success: true, ...(await getSlackAlerts(me(req), req.params.workspaceId)) }); });
+
+/** PUT /api/access/slack/:workspaceId {useMyConnection: true | webhookUrl, events?} */
+export const putSlack = handle('save Slack alerts', async (req, res) => {
+  const b = bodyOf(req);
+  res.json({ success: true, alerts: await setSlackAlerts(me(req), req.params.workspaceId, { useMyConnection: b.useMyConnection, webhookUrl: b.webhookUrl, events: b.events }) });
+});
+
+/** DELETE /api/access/slack/:workspaceId */
+export const deleteSlack = handle('turn Slack alerts off', async (req, res) => { await removeSlackAlerts(me(req), req.params.workspaceId); res.json({ success: true }); });
+
+/** POST /api/access/slack/:workspaceId/test: one line to the channel now. */
+export const postSlackTest = handle('send a test to Slack', async (req, res) => { res.json({ success: true, posted: await testSlackAlert(me(req), req.params.workspaceId) }); });

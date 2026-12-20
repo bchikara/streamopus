@@ -5,6 +5,7 @@ import { notify } from '../notify';
 import { linkOfMember } from './people';
 import type { Target } from './targets';
 import { logger } from '../../utils/logger';
+import { slackForComment } from '../collabSlack';
 
 /**
  * Who hears about a new comment (in the inbox, and by email through
@@ -63,6 +64,8 @@ export async function notifyComment(t: Target, c: IComment): Promise<void> {
       if (r.userId !== t.ownerId && !link) continue;
       await notify(r.userId, r.kind, { title: TITLES[r.kind](c.author.name, t.title), body: excerpt(c.body), link, dedupeKey: `${r.kind}:${c._id}` });
     }
+    // The workspace's Slack channel, if set (services/collabSlack.ts; never the comment's words).
+    void slackForComment(t, c);
   } catch (error) {
     logger.warn('Comment notifications skipped', { error: (error as Error).message });
   }
