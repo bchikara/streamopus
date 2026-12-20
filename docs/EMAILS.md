@@ -84,6 +84,10 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_account_expiring` | a connected account's sign-in ends within `SOCIAL_EXPIRY_WARN_DAYS` (default 7) days (same people; once per end date) | `services/social/expiryWatch.ts` | on |
 | `notify_show_recap` | a producer ended the host's show (the host; once per session) | `socket/handlers/sessionHandlers.ts` | off |
 | `notify_voice_consent` | someone in a workspace asks to make an AI copy of this person's voice; carries the only copy of the consent link (to the voice's owner) | `services/voiceClone/voices.ts` | on |
+| `notify_approval_due` | an approval request with a due date is due within a day, and again once it is overdue (to the approvers still waiting, and the person who asked once overdue); never after it is decided or withdrawn | `services/approvals/dueReminders.ts` | on |
+| `notify_access_request` | a signed-in person asks to see a show (from the show's no-access page or a closed review link) (to workspace owners and admins) | `services/access/requests.ts` | on |
+| `notify_access_decision` | an owner or admin let them in (with the role) or said no | same | on |
+| `notify_show_shared` | someone shared one show with this person as a commenter or editor guest | `services/access/guests.ts` | on |
 | `notify_crm_sync_failed` | webinar registrants could not be sent to the host's HubSpot, Salesforce or Mailchimp (refused, gave up after retries, or access lost), with the reason in plain words; at most once a day per webinar and CRM (to the host) | `services/crm/sync.ts` | on |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)

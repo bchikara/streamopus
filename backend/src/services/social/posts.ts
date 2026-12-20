@@ -22,7 +22,7 @@ import { nextQueueTime } from './postingSchedule';
 import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
 import { markSponsored } from './paidPartnership';
 import { applySponsor } from '../../utils/payments/sponsorRules';
-import { dropPostApprovals, holdForApproval, holdNewPosts, needsApproval } from '../approvals/postGate';
+import { dropPostApprovals, holdForApproval, holdNewPosts, needsApproval, postGate } from '../approvals/postGate';
 import { workspaceRules } from '../approvals/target';
 
 /**
@@ -254,13 +254,14 @@ export async function editPost(userId: string, id: string, body: unknown): Promi
   const built = buildFields(post.platform, { [post.platform]: fields }, found.src, when.at, account ?? undefined);
   const waiting = post.status !== 'failed';
   if (waiting) await dropPostJob(id, post.jobSeq);
-  const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, aiDisclosure: built.disclosure, ...(waiting ? { status: 'scheduled' } : {}) };
+  const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, aiDisclosure: built.disclosure, lastEditedBy: new mongoose.Types.ObjectId(userId), ...(waiting ? { status: 'scheduled' } : {}) };
   const updated = await SocialPost.findOneAndUpdate({ _id: post._id, status: post.status }, { $set: set }, { new: true });
   if (!updated) throw new PostError(409, 'It started sending meanwhile, so it was not changed.');
-  // A changed post under "Approval required before posting" needs a fresh approval.
+  // A changed post under "Approval required before posting" needs a fresh approval, a failed one too
+  // (its round is open before Try again; postGate checks the content hash at send time either way).
   const ws = await workspaceRules(updated.workspaceId);
-  if (waiting && needsApproval(ws, { ...updated.toObject(), userId: new mongoose.Types.ObjectId(userId) })) {
-    await holdForApproval({ ...updated.toObject(), userId: new mongoose.Types.ObjectId(userId) }, ws, [], true);
+  if (needsApproval(ws, updated)) {
+    await holdForApproval(updated, ws, [], true);
     return postView((await SocialPost.findById(updated._id)) as ISocialPost, userId);
   }
   if (waiting) await enqueueStart(updated);
@@ -274,6 +275,9 @@ export async function retryPost(userId: string, id: string): Promise<PostView> {
   // Try again is a person's decision: a Publisher post sent this way no longer counts as autopilot's.
   const byPerson = post.publisher ? { 'publisher.auto': false } : {};
   await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false, ...byPerson }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1, failure: 1, hold: 1, nextTryAt: 1 } });
+  // "Approval required before posting": Try again goes through the gate with the person retrying.
+  const fresh = await SocialPost.findById(post._id);
+  if (fresh && (await postGate(fresh, userId)) === 'hold') return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
   await enqueuePost(id, 0);
   return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
 }

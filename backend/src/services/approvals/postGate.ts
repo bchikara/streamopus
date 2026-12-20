@@ -30,24 +30,43 @@ const oid = (v: string): Id => new mongoose.Types.ObjectId(v);
 export const APPROVAL_HOLD_MESSAGE = 'Waiting for approval. It goes out once an owner, admin or the person asked approves it.';
 const WAITING = ['scheduled', 'waiting'];
 
-type PostLike = Pick<ISocialPost, 'workspaceId' | 'userId' | 'publisher'> & { _id: unknown };
+type PostLike = Pick<ISocialPost, 'workspaceId' | 'userId' | 'publisher' | 'lastEditedBy'> & { _id: unknown };
 
-/** Whether this post needs an approval under the workspace's rule (null rules: the rule is off). */
-export function needsApproval(ws: WorkspaceRules | null, post: PostLike): boolean {
+/** Who the request is from: whoever changed the post last, else whoever made it. */
+const makerOf = (post: PostLike): string => String(post.lastEditedBy ?? post.userId);
+
+/**
+ * Whether this post needs an approval under the workspace's rule (null rules:
+ * the rule is off): every autopilot post, and any post whose maker or last
+ * editor (or `actor`, someone retrying it now) is not an owner or admin.
+ */
+export function needsApproval(ws: WorkspaceRules | null, post: PostLike, actor?: string): boolean {
   if (!ws?.settings?.requirePostApproval) return false;
   if (post.publisher?.auto) return true;
-  return !can(roleIn(ws, String(post.userId)), 'members');
+  const people = [String(post.userId), ...(post.lastEditedBy ? [String(post.lastEditedBy)] : []), ...(actor ? [actor] : [])];
+  return people.some((id) => !can(roleIn(ws, id), 'members'));
 }
 
 export type PostGate = 'go' | 'hold';
 
-/** At send time: approved (or not needed) goes; anything else is held and asked for. */
-export async function postGate(post: ISocialPost): Promise<PostGate> {
+/** Approved, and still exactly what was approved (the content hash of the approved round). */
+async function approvedAsIs(postId: unknown): Promise<boolean> {
+  const t = await approvalTarget('post', String(postId));
+  const row = await Approval.findOne({ kind: 'post', targetId: postId }).select('status docHash').lean<{ status: string; docHash?: string }>();
+  return Boolean(t && row?.status === 'approved' && row.docHash && row.docHash === t.docHash);
+}
+
+/**
+ * At send time (and on Try again, with the person retrying as `actor`):
+ * approved with the same content goes; anything else is held and asked for.
+ * Content changed since the approval starts a fresh round.
+ */
+export async function postGate(post: ISocialPost, actor?: string): Promise<PostGate> {
   const ws = await workspaceRules(post.workspaceId);
-  if (!needsApproval(ws, post)) return 'go';
+  if (!needsApproval(ws, post, actor)) return 'go';
+  if (await approvedAsIs(post._id)) return 'go';
   const row = await Approval.findOne({ kind: 'post', targetId: post._id }).select('status').lean<{ status: string }>();
-  if (row?.status === 'approved') return 'go';
-  await holdForApproval(post, ws, []);
+  await holdForApproval(post, ws, [], row?.status === 'approved');
   return 'hold';
 }
 
@@ -75,7 +94,7 @@ export async function holdForApproval(post: PostLike, ws: WorkspaceRules | null,
   await SocialPost.updateOne({ _id: post._id, status: { $in: WAITING } }, { $set: { hold: 'approval', status: 'waiting', error: APPROVAL_HOLD_MESSAGE } });
   const t = await approvalTarget('post', String(post._id));
   if (!t) return;
-  const makerId = String(post.userId);
+  const makerId = makerOf(post);
   const named = cleanApprovers(ws, approvers, makerId);
   const row = await Approval.findOne({ kind: 'post', targetId: t.id }).lean<{ status: string; round?: number; approvers?: Array<{ userId: Id }> }>();
   if (!fresh && (row?.status === 'in_review' || row?.status === 'changes_requested')) return;
@@ -86,7 +105,7 @@ export async function holdForApproval(post: PostLike, ws: WorkspaceRules | null,
   const at = new Date();
   await Approval.updateOne({ kind: 'post', targetId: t.id }, {
     $setOnInsert: { workspaceId: t.workspaceId, projectId: t.projectId, ...(t.recordingId ? { recordingId: t.recordingId } : {}), viaLink: false, links: [] },
-    $set: { status: 'in_review', round, anyOne: true, requestedBy: oid(makerId), requestedAt: at, approvers: keep.map((u) => ({ userId: oid(u), decision: 'pending' })) },
+    $set: { status: 'in_review', round, anyOne: true, requestedBy: oid(makerId), requestedAt: at, docHash: t.docHash, approvers: keep.map((u) => ({ userId: oid(u), decision: 'pending' })) },
     $unset: { decidedAt: 1 },
     $push: { history: { $each: [{ action: 'requested', by: oid(makerId), name, round, at }], $slice: -100 } },
   }, { upsert: true });

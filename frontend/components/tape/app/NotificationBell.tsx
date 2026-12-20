@@ -34,6 +34,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   approval_request: CheckCircle2, approval_decision: CheckCircle2, upload_unfinished: CloudOff,
   engage_flagged: Flag, webhook_disabled: Webhook,
   post_failed: Send, account_reconnect: Link2Off, account_expiring: TimerReset, show_recap: ClipboardList, voice_consent: Mic, crm_sync_failed: Users, domain_check: Globe,
+  approval_due: TimerReset, access_request: UserPlus, access_decision: UserPlus, show_shared: Users,
 };
 
 export function ago(iso: string, now = Date.now()): string {

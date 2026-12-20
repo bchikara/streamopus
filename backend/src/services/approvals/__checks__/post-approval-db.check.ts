@@ -19,6 +19,8 @@ const outbox = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-post-approval-outbox-'
 process.env.EMAIL_MODE = 'outbox';
 process.env.EMAIL_OUTBOX_DIR = outbox;
 process.env.SOCIAL_QUEUE_PREFIX = `chk-postappr-${process.pid}`;
+// No queue worker here: a released post must stay as the check left it (no upload turn runs).
+process.env.PROCESS_ROLE = 'api';
 
 import dotenv from 'dotenv';
 dotenv.config();
@@ -37,6 +39,59 @@ async function refusal(p: Promise<unknown>): Promise<number | null> {
 }
 const settle = () => new Promise((r) => setTimeout(r, 300));
 type Id = mongoose.Types.ObjectId;
+
+type Ctx = { ws: Id; show: Id; own: string; adm: string; ed: string; ed2: string };
+let ctx: () => Ctx;
+const yt = (title: string) => ({ title, description: '', madeForKids: false, privacy: 'private' });
+
+/** Security review 2026-12-20: an approval is of exact content; edits, failed-post edits and retries go back for approval. */
+async function contentBound(c: Ctx, takeId: string): Promise<void> {
+  const { Clip } = await import('../../../models/Clip');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  const { Approval } = await import('../../../models/Approval');
+  const posts = await import('../../social/posts');
+  const gate = await import('../postGate');
+  const flow = await import('../flow');
+  const made = await Clip.collection.insertOne({ recordingId: new mongoose.Types.ObjectId(takeId), projectId: c.show, userId: new mongoose.Types.ObjectId(c.own), startSec: 0, endSec: 20, status: 'ready', s3Key: 'uploads/clips/check.mp4', size: 1000, title: 'Check clip' });
+  const clip = { _id: made.insertedId };
+  const mkPost = (status = 'scheduled') => SocialPost.create({
+    workspaceId: c.ws, userId: c.ed, accountId: new mongoose.Types.ObjectId(), platform: 'youtube', accountName: 'Chan', projectId: c.show, recordingId: takeId,
+    source: { kind: 'clip', id: clip._id, name: 'Check clip' }, youtube: yt('First words'), status,
+  });
+  const approve = async (postId: unknown) => { await gate.holdNewPosts([(await SocialPost.findById(postId))!], []); await flow.decideApproval(c.own, 'post', String(postId), { decision: 'approved' }); };
+  const held = async (postId: unknown) => (await SocialPost.findById(postId).lean<{ hold?: string }>())?.hold === 'approval';
+
+  const a = await mkPost();
+  await approve(a._id);
+  check(!(await held(a._id)), 'approved post released');
+  await posts.editPost(c.ed, String(a._id), { fields: yt('Changed after approval') });
+  check(await held(a._id), 'an edit after approval goes back to waiting');
+  check((await Approval.findOne({ kind: 'post', targetId: a._id }).lean<{ status: string }>())?.status === 'in_review', 'with a fresh round');
+
+  const b = await mkPost();
+  await approve(b._id);
+  await SocialPost.updateOne({ _id: b._id }, { $set: { 'youtube.title': 'Changed behind the approval' } });
+  check((await gate.postGate((await SocialPost.findById(b._id))!)) === 'hold', 'a changed hash at send time is refused');
+  check(await held(b._id), 'and held for a fresh approval');
+
+  const f = await mkPost();
+  await approve(f._id);
+  await SocialPost.updateOne({ _id: f._id }, { $set: { status: 'failed', error: 'refused' }, $unset: { hold: 1 } });
+  await posts.editPost(c.ed, String(f._id), { fields: yt('Fixed the failed one') });
+  check((await Approval.findOne({ kind: 'post', targetId: f._id }).lean<{ status: string }>())?.status === 'in_review', 'an edit of a failed post needs approval');
+  await posts.retryPost(c.ed, String(f._id));
+  check(await held(f._id), 'Try again after that edit is held, not sent');
+
+  const g = await mkPost('failed');
+  await posts.retryPost(c.ed2, String(g._id));
+  check(await held(g._id), "an editor's Try again needs approval");
+  const h = await SocialPost.create({ workspaceId: c.ws, userId: c.own, accountId: new mongoose.Types.ObjectId(), platform: 'youtube', accountName: 'Chan', projectId: c.show, recordingId: takeId, source: { kind: 'clip', id: clip._id, name: 'Check clip' }, youtube: yt('Owner post'), status: 'failed' });
+  await posts.retryPost(c.ed, String(h._id));
+  check(await held(h._id), "an editor retrying the owner's post needs approval (the retrier counts)");
+  await posts.editPost(c.adm, String(a._id), { fields: yt('Admin fixes the editor post') });
+  check(await held(a._id), "an admin's edit of an editor's post still needs someone's approval (maker counts)");
+  await Clip.deleteMany({ _id: clip._id });
+}
 
 async function main(): Promise<void> {
   await openCheckDb('post-approval');
@@ -58,6 +113,7 @@ async function main(): Promise<void> {
   const ws = await Workspace.create({ name: 'Post team', ownerId: own._id, members: [{ userId: own._id, role: 'owner', joinedAt: now }, { userId: adm._id, role: 'admin', joinedAt: now }, { userId: ed._id, role: 'editor', joinedAt: now }, { userId: ed2._id, role: 'editor', joinedAt: now }] });
   const show = await Project.create({ userId: own._id, workspaceId: ws._id, name: 'Post show' });
   const take = await Recording.create({ projectId: show._id, name: 'Take', duration: 10, status: 'ready' });
+  ctx = () => ({ ws: ws._id as Id, show: show._id as Id, own: id(own), adm: id(adm), ed: id(ed), ed2: id(ed2) });
   const post = (userId: Id, extra: Record<string, unknown> = {}) => SocialPost.create({
     workspaceId: ws._id, userId, accountId: new mongoose.Types.ObjectId(), platform: 'youtube', accountName: 'Chan', projectId: show._id, recordingId: take._id,
     source: { kind: 'clip', id: new mongoose.Types.ObjectId(), name: 'Best bit' }, status: 'scheduled', ...extra,
@@ -112,6 +168,8 @@ async function main(): Promise<void> {
     await gate.dropPostApprovals([p5._id]);
     check(!(await Approval.exists({ kind: 'post', targetId: p5._id })), 'a removed post loses its approval');
     check((await refusal(flow.loadFor(id(ed), 'post', String(new mongoose.Types.ObjectId())))) === 404, 'an unknown post is 404');
+    await setTeamRules({ ...wsLean, settings: {} } as Parameters<typeof setTeamRules>[0], 'owner', id(own), { requirePostApproval: true });
+    await contentBound(ctx(), String(take._id));
   } finally {
     await Promise.all([
       Approval.deleteMany({ workspaceId: ws._id }), SocialPost.deleteMany({ workspaceId: ws._id }), Notification.deleteMany({}),

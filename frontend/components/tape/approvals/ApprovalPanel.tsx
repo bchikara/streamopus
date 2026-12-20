@@ -58,13 +58,32 @@ function Decisions({ a }: { a: ApprovalView }) {
   );
 }
 
-function RequestForm({ page, busy, onSend, onCancel }: { page: ApprovalPage; busy: boolean; onSend: (approvers: string[], viaLink: boolean, note: string) => void; onCancel: () => void }) {
+/** A picked day means the end of that day, the asker's own time (Ziflow's and Filestage's step deadlines). */
+export const dueFromDay = (day: string): string | null => (day ? new Date(`${day}T23:59:00`).toISOString() : null);
+
+/**
+ * The due date on the panel: a quiet chip while it is ahead, amber within a
+ * day, red only once overdue and still waiting (alerts stay calm: red is for
+ * a real problem).
+ */
+function DueChip({ a }: { a: ApprovalView }) {
+  if (!a.dueAt || a.status === 'draft') return null;
+  const at = new Date(a.dueAt);
+  const soon = a.status === 'in_review' && at.getTime() - Date.now() < 86_400_000;
+  const tone = a.overdue ? 'bg-[#FFE3DE] text-[#C42A14]' : soon ? 'bg-[#FFF1C7] text-black' : 'bg-white text-[#4A4E55]';
+  const day = at.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return <span data-testid="approval-due" data-overdue={a.overdue ? 'true' : undefined} className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${tone}`}>{a.overdue ? `Overdue since ${day}` : `Due ${day}`}</span>;
+}
+
+function RequestForm({ page, busy, onSend, onCancel }: { page: ApprovalPage; busy: boolean; onSend: (approvers: string[], viaLink: boolean, note: string, dueAt: string | null) => void; onCancel: () => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [viaLink, setViaLink] = useState(false);
   const [note, setNote] = useState('');
+  const [day, setDay] = useState('');
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   return (
-    <form className="space-y-2.5" aria-label="Request approval" onSubmit={(e) => { e.preventDefault(); onSend(picked, viaLink, note); }}>
+    <form className="space-y-2.5" aria-label="Request approval" onSubmit={(e) => { e.preventDefault(); onSend(picked, viaLink, note, dueFromDay(day)); }}>
       {page.candidates.length > 0
         ? (
           <fieldset className="space-y-1">
@@ -83,6 +102,11 @@ function RequestForm({ page, busy, onSend, onCancel }: { page: ApprovalPage; bus
         <span>People with a review link that allows comments can approve too{page.linkReady ? '' : ' (make one with Share for review first)'}.</span>
       </label>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} placeholder="A note for the approvers (optional)" className={`${INPUT} !py-2 !text-[13px]`} />
+      <label className="flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="font-semibold">Due by</span>
+        <input type="date" value={day} min={tomorrow} onChange={(e) => setDay(e.target.value)} className={`${INPUT} !w-auto !py-1 !text-[13px]`} data-testid="approval-due-input" />
+        <span className="text-[#6B6F76]">Optional. Approvers get a reminder the day before.</span>
+      </label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={busy || (!picked.length && !viaLink)} className={MAIN} data-testid="approval-send">{busy && <Loader2 size={13} className="animate-spin" aria-hidden />} Send request</button>
         <button type="button" onClick={onCancel} className={SMALL}>Cancel</button>
@@ -132,11 +156,12 @@ export function ApprovalPanel({ kind, id, onStatus, className = '' }: PanelProps
       : <div className={`h-10 animate-pulse rounded-[12px] bg-[#F6F7F8] ${className}`} aria-busy="true" aria-label="Loading the approval" />;
   }
   const a = page.approval;
-  const send = (approvers: string[], viaLink: boolean, note: string) => void run(requestApproval(kind, id, { approvers, viaLink, note })).then((done) => { if (done) setAsking(false); });
+  const send = (approvers: string[], viaLink: boolean, note: string, dueAt: string | null) => void run(requestApproval(kind, id, { approvers, viaLink, note, dueAt })).then((done) => { if (done) setAsking(false); });
   return (
     <section aria-label="Approval" data-testid="approval-panel" data-status={a.status} className={`space-y-2.5 rounded-[14px] bg-[#F6F7F8] px-3 py-2.5 ${className}`}>
       <div className="flex flex-wrap items-center gap-2">
         <ApprovalBadge status={a.status} />
+        <DueChip a={a} />
         <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#2B2E33]" data-testid="approval-summary">{summaryOf(a)}</p>
         {page.can.request && !asking && <button type="button" onClick={() => setAsking(true)} className={SMALL} data-testid="approval-request">{a.round > 0 ? 'Ask again' : 'Request approval'}</button>}
         {page.can.withdraw && <button type="button" disabled={busy} onClick={() => void run(withdraw(kind, id))} className={SMALL}>Withdraw</button>}

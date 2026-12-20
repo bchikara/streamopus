@@ -157,3 +157,33 @@ export function cleanNote(v: unknown): string {
 }
 
 export const isDecision = (v: unknown): v is Exclude<Decision, 'pending'> => v === 'approved' || v === 'changes_requested';
+
+/** A due date may be set from an hour ahead up to a year ahead. */
+export const DUE_MIN_MS = 3600_000;
+export const DUE_MAX_MS = 366 * 86_400_000;
+export const DUE_SOON_MS = 86_400_000;
+
+/**
+ * A request's due date (Ziflow and Filestage put one on each review step):
+ * absent or empty = none; anything else must be a time between an hour and a
+ * year from now, else a plain refusal.
+ */
+export function cleanDue(v: unknown, now: number): { ok: true; at: Date | null } | { ok: false; message: string } {
+  if (v === undefined || v === null || v === '') return { ok: true, at: null };
+  const at = typeof v === 'string' || typeof v === 'number' ? new Date(v) : null;
+  if (!at || Number.isNaN(at.getTime())) return { ok: false, message: 'Pick a due date, or leave it empty.' };
+  if (at.getTime() < now + DUE_MIN_MS) return { ok: false, message: 'Pick a due date at least an hour from now.' };
+  if (at.getTime() > now + DUE_MAX_MS) return { ok: false, message: 'Pick a due date within a year.' };
+  return { ok: true, at };
+}
+
+export type DueStage = 'none' | 'soon' | 'late';
+
+/** Which reminder an open request is due for now (never for a decided or withdrawn one), each once per round. */
+export function dueStage(input: { status: ApprovalStatus; dueAt?: Date | null; round: number; sent?: { soon?: number; late?: number } | null }, now: number): DueStage {
+  if (input.status !== 'in_review' || !input.dueAt) return 'none';
+  const left = input.dueAt.getTime() - now;
+  if (left <= 0) return input.sent?.late === input.round ? 'none' : 'late';
+  if (left <= DUE_SOON_MS) return input.sent?.soon === input.round || input.sent?.late === input.round ? 'none' : 'soon';
+  return 'none';
+}

@@ -10,7 +10,7 @@
 // "request changes" wins); who may withdraw and reopen; and the "require approval" download gate.
 
 import {
-  applyDecision, approverVerdict, canRequest, cleanNote, decideVerdict, DRAFT, downloadVerdict, isLocked, MAX_APPROVERS,
+  applyDecision, approverVerdict, canRequest, cleanDue, cleanNote, dueStage, decideVerdict, DRAFT, downloadVerdict, isLocked, MAX_APPROVERS,
   MAX_NOTE, reopenVerdict, requestVerdict, startRound, statusOf, withdrawVerdict, type ApprovalState, type DecideActor,
 } from '../approvalRules';
 
@@ -109,6 +109,17 @@ t('post: the maker may not, even as owner', !decideVerdict(post, member(MAKER, '
 const byAdmin = applyDecision(post, member(BEN, 'admin'), 'approved');
 t('post: one approval is enough, the admin joins the list', byAdmin.status === 'approved' && byAdmin.approvers.length === 2);
 t('post: request changes still wins', statusOf([{ userId: ANN, decision: 'approved' }, { userId: BEN, decision: 'changes_requested' }], [], true) === 'changes_requested');
+
+// ---- Due dates
+const NOW = Date.parse('2027-01-05T12:00:00Z');
+const H = 3600_000;
+t('due: empty is none', (() => { const r = cleanDue('', NOW); return r.ok && r.at === null; })());
+t('due: under an hour, over a year, or garbage refused', !cleanDue(new Date(NOW + 10 * 60_000).toISOString(), NOW).ok && !cleanDue(new Date(NOW + 400 * 24 * H).toISOString(), NOW).ok && !cleanDue('soon', NOW).ok);
+t('due: tomorrow accepted', cleanDue(new Date(NOW + 30 * H).toISOString(), NOW).ok);
+const open = { status: 'in_review' as const, round: 2, dueAt: new Date(NOW + 5 * H) };
+t('due: within a day -> soon, once per round', dueStage(open, NOW) === 'soon' && dueStage({ ...open, sent: { soon: 2 } }, NOW) === 'none' && dueStage({ ...open, sent: { soon: 1 } }, NOW) === 'soon');
+t('due: past -> late, once per round', dueStage({ ...open, dueAt: new Date(NOW - H), sent: { soon: 2 } }, NOW) === 'late' && dueStage({ ...open, dueAt: new Date(NOW - H), sent: { late: 2 } }, NOW) === 'none');
+t('due: decided or far off -> nothing', dueStage({ ...open, status: 'approved' }, NOW) === 'none' && dueStage({ ...open, dueAt: new Date(NOW + 48 * H) }, NOW) === 'none');
 
 const sample: ApprovalState = DRAFT;
 t('Draft is the starting state', sample.status === 'draft' && sample.approvers.length === 0);

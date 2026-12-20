@@ -7,7 +7,7 @@ export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
   | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished'
   | 'engage_flagged' | 'webhook_disabled' | 'post_failed' | 'account_reconnect' | 'account_expiring' | 'show_recap' | 'voice_consent'
-  | 'crm_sync_failed' | 'domain_check';
+  | 'crm_sync_failed' | 'domain_check' | 'approval_due' | 'access_request' | 'access_decision' | 'show_shared';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -30,6 +30,10 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'comment_new', label: 'New review comments', hint: 'A reviewer commented on your take or edit.' },
   { kind: 'approval_request', label: 'Asked to approve', hint: 'Someone wants your approval on an export or a take.' },
   { kind: 'approval_decision', label: 'Approval decisions', hint: 'Your request was approved, or changes were asked for.' },
+  { kind: 'approval_due', label: 'Approval due', hint: 'An approval you were asked for is due tomorrow, or overdue.' },
+  { kind: 'access_request', label: 'Access requests', hint: 'Someone asks to see one of your shows (owners and admins).' },
+  { kind: 'access_decision', label: 'Access answers', hint: 'Your request to see a show was answered.' },
+  { kind: 'show_shared', label: 'Shared with you', hint: 'Someone shared a show with you as a guest.' },
   { kind: 'engage_flagged', label: 'Flagged comments', hint: 'A comment on one of your published posts looks abusive.' },
   { kind: 'post_failed', label: 'Post did not go out', hint: 'A platform turned down a post, with its reason and how to fix it.' },
   { kind: 'account_reconnect', label: 'Account needs reconnecting', hint: 'Cue lost access to a publishing account. Its posts wait in the queue until you reconnect.' },

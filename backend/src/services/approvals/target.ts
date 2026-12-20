@@ -3,6 +3,7 @@ import { Export, Project, Recording, type IExport } from '../../models/Project';
 import { Workspace } from '../../models/Workspace';
 import { SocialPost } from '../../models/SocialPost';
 import { PLATFORM_NAME } from '../social/types';
+import { POST_FIELDS, postContentHash, type HashablePost } from '../../utils/postApprovalHash';
 import { Approval, type ApprovalKind, type IApproval } from '../../models/Approval';
 import { roleIn, type WorkspaceLean } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
@@ -71,13 +72,16 @@ export async function approvalTarget(kind: unknown, id: unknown): Promise<Approv
 
 interface PostLean { _id: Id; projectId: Id; recordingId?: Id; workspaceId: Id; platform: string; accountName?: string; source?: { name?: string }; status: string }
 
+
 /** A social post: approvable while it has not started sending (posts.ts EDITABLE). */
 async function postTarget(id: string): Promise<ApprovalTarget | null> {
-  const p = await SocialPost.findById(id).select('projectId recordingId workspaceId platform accountName source status').lean<PostLean>();
+  const p = await SocialPost.findById(id).select(`projectId recordingId workspaceId platform accountId accountName source status aiDisclosure ${POST_FIELDS.join(' ')}`).lean<PostLean>();
   if (!p) return null;
   const where = PLATFORM_NAME[p.platform as keyof typeof PLATFORM_NAME] ?? p.platform;
   return {
     kind: 'post', id: p._id, projectId: p.projectId, ...(p.recordingId ? { recordingId: p.recordingId } : {}), workspaceId: p.workspaceId,
+    // What is approved is this content: a later change makes a different hash and needs a fresh approval.
+    docHash: postContentHash(p as unknown as HashablePost),
     title: `${where} post of ${p.source?.name || 'a video'}${p.accountName ? ` for ${p.accountName}` : ''}`,
     ready: ['scheduled', 'waiting', 'failed'].includes(p.status), appLink: `/dashboard/publish?post=${p._id}`,
   };
@@ -91,7 +95,7 @@ export async function workspaceRules(workspaceId: Id): Promise<WorkspaceRules | 
 
 export const roleOf = (ws: WorkspaceRules | null, userId: string): WorkspaceRole | null => (ws ? roleIn(ws, userId) : null);
 
-export type ApprovalRow = Pick<IApproval, 'kind' | 'targetId' | 'status' | 'round' | 'requestedBy' | 'requestedAt' | 'note' | 'approvers' | 'viaLink' | 'anyOne' | 'links' | 'history' | 'updatedAt' | 'decidedAt'> & { _id: Id };
+export type ApprovalRow = Pick<IApproval, 'kind' | 'targetId' | 'status' | 'round' | 'requestedBy' | 'requestedAt' | 'note' | 'approvers' | 'viaLink' | 'anyOne' | 'links' | 'history' | 'updatedAt' | 'decidedAt' | 'dueAt'> & { _id: Id };
 
 export async function approvalRow(kind: ApprovalKind, targetId: Id): Promise<ApprovalRow | null> {
   return Approval.findOne({ kind, targetId }).lean<ApprovalRow>();

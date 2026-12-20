@@ -4,7 +4,7 @@ import { ShareLink } from '../../models/ShareLink';
 import User from '../../models/User';
 import { Recording } from '../../models/Project';
 import {
-  applyDecision, approverVerdict, APPROVER_ROLES, canRequest, cleanNote, decideVerdict, isDecision, isLocked, reopenVerdict,
+  applyDecision, approverVerdict, APPROVER_ROLES, canRequest, cleanDue, cleanNote, decideVerdict, isDecision, isLocked, reopenVerdict,
   requestVerdict, startRound, STATUS_LABEL, withdrawVerdict, type ApprovalState, type ApprovalStatus, type DecideActor, type Verdict,
 } from '../../utils/approvalRules';
 import type { WorkspaceRole } from '../../utils/workspaceRoles';
@@ -92,7 +92,7 @@ async function rowFor(t: ApprovalTarget): Promise<ApprovalRow> {
   return row;
 }
 
-export interface RequestBody { approvers?: unknown; viaLink?: unknown; note?: unknown }
+export interface RequestBody { approvers?: unknown; viaLink?: unknown; note?: unknown; dueAt?: unknown }
 
 /** Who was named, checked one by one against the workspace (members who may approve, never the maker). */
 function namedApprovers(ws: WorkspaceRules | null, raw: unknown, requesterId: string): string[] {
@@ -109,6 +109,8 @@ export async function requestApproval(userId: string, kind: unknown, id: unknown
   const approvers = namedApprovers(l.ws, body.approvers, userId);
   const viaLink = body.viaLink === true;
   check(requestVerdict(l.state, approvers.length, viaLink));
+  const due = cleanDue(body.dueAt, Date.now());
+  if (!due.ok) fail(400, due.message);
   if (viaLink && !(await openCommentLink(l.t))) fail(409, 'Make a review link that allows comments first (Share for review), then ask again.');
   const row = l.row ?? (await rowFor(l.t));
   const next = startRound(userId, approvers, viaLink);
@@ -119,8 +121,9 @@ export async function requestApproval(userId: string, kind: unknown, id: unknown
     $set: {
       status: next.status, round, requestedBy: oid(userId), requestedAt: new Date(), note, viaLink, links: [], ...(l.t.kind === 'post' ? { anyOne: true } : {}),
       approvers: approvers.map((a) => ({ userId: oid(a), decision: 'pending' })), ...(l.t.docHash ? { docHash: l.t.docHash } : {}),
+      ...(due.at ? { dueAt: due.at } : {}),
     },
-    $unset: { decidedAt: 1 },
+    $unset: { decidedAt: 1, ...(due.at ? {} : { dueAt: 1 }) },
     $push: pushEvent(event('requested', userId, name, note, round)),
   });
   void notifyRequested(l.t, round, { id: userId, name }, approvers, note);
@@ -190,6 +193,8 @@ export async function reopenApproval(userId: string, kind: unknown, id: unknown,
 export interface ApprovalView {
   kind: ApprovalKind; targetId: string; status: ApprovalStatus; label: string; round: number; locked: boolean;
   requestedBy: { id: string; name: string } | null; requestedAt: string | null; note: string; viaLink: boolean;
+  /** The due date of this round (ISO) and whether it passed while still open. */
+  dueAt: string | null; overdue: boolean;
   approvers: Array<{ userId: string; name: string; decision: string; note?: string; at?: string }>;
   links: Array<{ name: string; decision: string; note?: string; at: string }>;
   history: Array<{ action: string; name: string; note?: string; round: number; at: string }>;
@@ -209,6 +214,7 @@ export async function viewApproval(t: Pick<ApprovalTarget, 'kind' | 'id'>, row: 
     kind: t.kind, targetId: String(t.id), status: state.status, label: STATUS_LABEL[state.status], round: row?.round ?? 0, locked: isLocked(state.status),
     requestedBy: state.requestedBy ? { id: state.requestedBy, name: names.get(state.requestedBy) ?? 'Someone' } : null,
     requestedAt: iso(row?.requestedAt) ?? null, note: row?.note ?? '', viaLink: state.viaLink,
+    dueAt: iso(row?.dueAt) ?? null, overdue: Boolean(row?.dueAt && state.status === 'in_review' && new Date(row.dueAt).getTime() < Date.now()),
     approvers: (row?.approvers ?? []).map((a) => ({ userId: String(a.userId), name: names.get(String(a.userId)) ?? 'Former member', decision: a.decision, ...(a.note ? { note: a.note } : {}), ...(a.at ? { at: iso(a.at) } : {}) })),
     links: (row?.links ?? []).map((x) => ({ name: x.name || 'Reviewer', decision: x.decision, ...(x.note ? { note: x.note } : {}), at: iso(x.at) ?? '' })),
     history: (row?.history ?? []).slice(-30).reverse().map((h) => ({ action: h.action, name: h.name || 'Someone', ...(h.note ? { note: h.note } : {}), round: h.round ?? 0, at: iso(h.at) ?? '' })),

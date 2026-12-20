@@ -26,6 +26,9 @@ export const NOTIFICATION_KINDS = [
   'crm_sync_failed',
   // A verified custom or SSO domain's DNS records went missing, or Cue unverified it (services/domainRecheckNotice.ts).
   'domain_check',
+  // Collaboration: an approval is due tomorrow or overdue (services/approvals/dueReminders.ts), someone asks to see a show
+  // and the answer (services/access/requests.ts), a show was shared with you as a guest (services/access/guests.ts).
+  'approval_due', 'access_request', 'access_decision', 'show_shared',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -47,6 +50,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'crm_sync_failed',
   // A lapsed SSO domain stops requiring single sign-on; a lapsed custom domain takes public pages down (owners and admins).
   'domain_check',
+  // Collaboration (Ziflow and Filestage email due reminders; Figma and Google Drive email access requests and shares).
+  'approval_due', 'access_request', 'access_decision', 'show_shared',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

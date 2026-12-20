@@ -43,6 +43,10 @@ export interface IApproval extends Document {
   anyOne?: boolean;
   links: ILinkDecision[];
   history: IApprovalEvent[];
+  /** When the asker needs a decision by (this round); reminders in services/approvals/dueReminders.ts. */
+  dueAt?: Date;
+  /** The round each reminder went out for (day before, overdue), so each is sent once per round. */
+  dueSent?: { soon?: number; late?: number };
   decidedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -90,6 +94,8 @@ const ApprovalSchema = new Schema<IApproval>({
     round: { type: Number, default: 0 },
     at: { type: Date, default: Date.now },
   }],
+  dueAt: { type: Date },
+  dueSent: { soon: { type: Number }, late: { type: Number } },
   decidedAt: { type: Date },
 }, { timestamps: true });
 
@@ -99,5 +105,6 @@ ApprovalSchema.index({ editId: 1 });
 ApprovalSchema.index({ recordingId: 1 });
 ApprovalSchema.index({ projectId: 1 });
 ApprovalSchema.index({ workspaceId: 1 });
+ApprovalSchema.index({ status: 1, dueAt: 1 }, { partialFilterExpression: { dueAt: { $exists: true } } });
 
 export const Approval = mongoose.model<IApproval>('Approval', ApprovalSchema);

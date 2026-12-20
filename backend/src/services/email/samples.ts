@@ -71,6 +71,10 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   voice_consent: (s) => ({ title: `${s.who} asks to make an AI copy of your voice`, body: 'Nothing is made unless you open this, sign in and say the consent sentence yourself. Ignore it to say no.' }),
   crm_sync_failed: (s) => ({ title: `Some registrants did not reach HubSpot: ${s.title}`, body: 'HubSpot refused the contact: a required property is missing. Open the webinar to see who and press Retry.' }),
   domain_check: (s) => ({ title: `Cue can no longer find the DNS records for ${s.title}`, body: 'The records that prove the single sign-on domain acme.com are missing. If they are still missing after 3 days, sign-ins on it no longer go through single sign-on and it no longer requires it. Put them back, or verify the domain again in Settings.' }),
+  approval_due: (s) => ({ title: `Due tomorrow: approve ${s.title}`, body: `${s.who} asked for it by Friday, December 12.` }),
+  access_request: (s) => ({ title: `${s.who} asks to see ${s.title}`, body: s.note, quoted: true }),
+  access_decision: (s) => ({ title: `You can now open ${s.title}`, body: 'As a commenter.' }),
+  show_shared: (s) => ({ title: `${s.who} shared ${s.title} with you`, body: 'You can comment on it. You do not join their workspace.' }),
   webhook_disabled: (s) => ({ title: `Cue turned off a webhook endpoint in ${s.title}`, body: 'hooks.example.com failed every delivery for 3 days. Fix it, then turn it back on in Settings > Developer; Resend any events it missed.' }),
 };
 
