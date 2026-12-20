@@ -13,6 +13,7 @@ import { enqueuePost } from '../../queues/socialPublishQueue';
 import { startDelayMs } from '../social/adapters';
 import { platforms } from '../social/platformRegistry';
 import { logger } from '../../utils/logger';
+import { closeLinksWhere } from '../review/commentPush';
 
 /**
  * Suspending an account (staff, or the repeat-infringer rule): it is signed
@@ -67,6 +68,8 @@ export async function suspendAccount(userId: string, reason: SuspendReason, by: 
     { $set: { hold: 'suspended', error: 'Paused while the account is suspended.' } },
   );
   const streamsStopped = await stopStreams(id);
+  // Open review pages of this owner's links stop at once (their REST reads already answer 410).
+  await closeLinksWhere({ ownerId: id });
   void mailSuspended(id, reason);
   logger.info('Account suspended', { userId, reason, postsHeld: held.modifiedCount, streamsStopped });
   return { changed: true, postsHeld: held.modifiedCount, streamsStopped };

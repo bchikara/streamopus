@@ -14,6 +14,7 @@ import { linkApproval } from '../services/approvals/viaLink';
 import { recordActivity } from '../services/activity';
 import { markReviewer } from '../services/review/reviewPresence';
 import { pushCommentChange } from '../services/review/commentPush';
+import { reviewPassOk, unlockLink } from '../services/review/linkPassword';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -34,6 +35,11 @@ export async function openedReview(req: Request, res: Response): Promise<Opened 
   const target = await targetOfShare(found.share);
   if (!target) { res.status(410).json({ success: false, message: 'What was shared here is no longer available', state: 'closed' }); return null; }
   const userId = req.user?.userId ? String(req.user.userId) : null;
+  // A link with a password: everyone but the owner needs the pass from POST /unlock (services/review/linkPassword.ts).
+  if (userId !== target.ownerId && !reviewPassOk(found.share, req.headers.cookie)) {
+    res.status(401).json({ success: false, message: 'This review needs a password', state: 'password' });
+    return null;
+  }
   const link = { access: found.share.access, expiresAt: found.share.expiresAt, revokedAt: found.share.revokedAt };
   let actor: Actor;
   let userName: string | null = null;
@@ -202,5 +208,24 @@ export const postReviewHere = async (req: Request, res: Response): Promise<void>
   } catch (error) {
     logger.error('Review presence failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not update who is here' });
+  }
+};
+
+/**
+ * POST /api/review/:token/unlock {password}: a password-protected link. Right
+ * = a 12 h pass cookie (204); wrong = 401 with one calm line; too many tries
+ * on this link from everywhere = 429. Limited per connection and link too.
+ */
+export const postReviewUnlock = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const found = await shareByToken(req.params.token);
+    if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return; }
+    const r = await unlockLink(found.share, (req.body as { password?: unknown } | undefined)?.password, res);
+    if (r === 'ok' || r === 'none') { res.status(204).end(); return; }
+    if (r === 'busy') { res.status(429).json({ success: false, code: 'slow-down', message: 'Too many tries on this link. Try again in an hour.' }); return; }
+    res.status(401).json({ success: false, state: 'password', message: 'That password is not right.' });
+  } catch (error) {
+    logger.error('Review unlock failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not check the password' });
   }
 };

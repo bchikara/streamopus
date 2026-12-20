@@ -1,6 +1,7 @@
 import type { Server } from 'socket.io';
 import { logger } from '../../utils/logger';
 import { socketRef } from '../socketRef';
+import { ShareLink } from '../../models/ShareLink';
 import type { Target } from './targets';
 
 /**
@@ -19,6 +20,9 @@ import type { Target } from './targets';
  * even tell one was written. A link's own room (`review-link:<id>`) lets the
  * owner close every page of a link at once (revoke, new password).
  */
+
+/** Why a review page was closed: the page reads again and shows the closed page, the password box, or simply reconnects. */
+export type CloseReason = 'revoked' | 'password' | 'changed' | 'closed';
 
 export type CommentChange = 'new' | 'reply' | 'resolved' | 'reopened' | 'edited' | 'deleted';
 
@@ -40,12 +44,23 @@ export function pushCommentChange(t: Pick<Target, 'stream' | 'streamId' | 'recor
   }
 }
 
-/** Closes every review page open on a link (revoked, or its password changed): they ask again over REST. */
-export function closeLinkSockets(shareId: string, reason: 'revoked' | 'password', io: Server | null = socketRef()): void {
+/** Closes every review page open on a link (revoked, expiry or password changed, trashed, taken down): they ask again over REST. */
+export function closeLinkSockets(shareId: string, reason: CloseReason, io: Server | null = socketRef()): void {
   if (!io) return;
   try {
     io.to(linkRoom(shareId)).emit('review:closed', { reason });
     io.in(linkRoom(shareId)).disconnectSockets(true);
+  } catch (error) {
+    logger.warn('Closing review sockets failed', { error: (error as Error).message });
+  }
+}
+
+/** Closes the open review pages of every link matching `filter` (a take or edit going to the Trash or taken down, an owner suspended). */
+export async function closeLinksWhere(filter: Record<string, unknown>, reason: CloseReason = 'closed', io: Server | null = socketRef()): Promise<void> {
+  if (!io) return;
+  try {
+    const ids = await ShareLink.find(filter).select('_id').limit(2000).lean<Array<{ _id: unknown }>>();
+    for (const r of ids) closeLinkSockets(String(r._id), reason, io);
   } catch (error) {
     logger.warn('Closing review sockets failed', { error: (error as Error).message });
   }

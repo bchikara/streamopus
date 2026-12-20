@@ -4,6 +4,7 @@ import { ShareLink } from '../../models/ShareLink';
 import { IN_TRASH } from '../../utils/trashRules';
 import { TAKEN_DOWN } from '../../models/takedown';
 
+import { closeLinksWhere } from '../review/commentPush';
 /**
  * What the Trash does to things that point at a trashed item from outside
  * (security review 2026-12-06): before the Trash, deleting a take or edit
@@ -36,6 +37,7 @@ export async function trashedAny(recordingId: unknown, editId?: unknown): Promis
 /** Suspends the review links of a take (and its exports), or of one edit's exports. */
 export async function suspendLinks(of: { recordingId: Id } | { editId: Id }, now = new Date()): Promise<void> {
   await ShareLink.updateMany({ ...of, suspendedAt: { $exists: false } }, { $set: { suspendedAt: now } });
+  await closeLinksWhere(of);
 }
 
 /** Lifts the suspension of a restored take's links, except those of edits still in the Trash. */

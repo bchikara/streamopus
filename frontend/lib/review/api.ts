@@ -47,12 +47,12 @@ export async function listShares(s: StreamRef): Promise<ShareLinkView[] | Failur
   return b.success !== false && Array.isArray(b.shares) ? (b.shares as ShareLinkView[]) : fail(b, 'The links could not be loaded.');
 }
 
-export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null): Promise<ShareLinkView | Failure> {
-  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays })) as Body;
+export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string } = {}): Promise<ShareLinkView | Failure> {
+  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}) })) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link was not made. Try again.');
 }
 
-export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null }): Promise<ShareLinkView | Failure> {
+export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null; password?: string | null }): Promise<ShareLinkView | Failure> {
   const b = (await api.patch(`/api/shares/${id}`, change)) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link did not change. Try again.');
 }
@@ -110,6 +110,12 @@ async function publicSet(token: string, path: string, init: RequestInit, key: st
  */
 export async function reviewHere(token: string, key: string | null, name: string, gone = false): Promise<void> {
   await publicCall(token, '/here', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), ...(gone ? { gone: true } : {}) }), keepalive: gone }, key);
+}
+
+/** A password-protected link: the right password sets a short pass cookie (backend services/review/linkPassword.ts). */
+export async function unlockReview(token: string, password: string): Promise<true | Failure> {
+  const b = await publicCall(token, '/unlock', { method: 'POST', body: JSON.stringify({ password }) }, null);
+  return b.success !== false ? true : fail(b, 'That did not work. Try again.');
 }
 
 export const reviewComments = {

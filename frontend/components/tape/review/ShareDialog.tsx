@@ -6,13 +6,15 @@ import { Modal } from '@/components/cue/Modal';
 import { changeShare, isFailure, listShares, makeShare, revokeShare, type StreamRef } from '@/lib/review/api';
 import type { ShareAccess, ShareLinkView } from '@/lib/review/types';
 import { BTN_PRIMARY_SM, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { LinkPassword, PASS_MIN, PasswordField } from './LinkPassword';
 
 /**
  * Share for review (Frame.io's review link, Loom's "anyone with the link"):
  * the owner makes a link to a take or a finished export, chooses "Can
  * comment" or "Can view", and an optional expiry; every link stays listed
  * with Copy, its access, and Turn off (revoke, at once). Whoever opens it
- * needs no account: they type a name to comment.
+ * needs no account: they type a name to comment. An optional password
+ * (Frame.io's passphrase, Vimeo's private link) is set here or later per link.
  */
 
 export interface ShareChoice { kind: 'take' | 'export'; id: string; label: string }
@@ -49,6 +51,7 @@ function LinkRow({ s, onChanged }: { s: ShareLinkView; onChanged: () => void }) 
           <button type="button" data-testid="share-revoke" onClick={() => void act(revokeShare(s.id))} className={`ml-auto rounded-full px-2 py-1 font-medium text-[#C42A14] hover:bg-[#FFF1EE] ${FOCUS}`}>Turn off</button>
         </div>
       )}
+      {!off && <LinkPassword s={s} onChanged={onChanged} />}
       {problem && <p role="status" className="text-[12px] text-[#C42A14]">{problem}</p>}
     </li>
   );
@@ -58,15 +61,17 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
   const [pick, setPick] = useState(0);
   const [access, setAccess] = useState<ShareAccess>('comment');
   const [days, setDays] = useState<number | null>(null);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const choice = choices[pick];
   const make = async () => {
     if (!choice) return;
+    if (password && password.length < PASS_MIN) { setProblem(`Use at least ${PASS_MIN} characters for the password, or leave it empty.`); return; }
     setBusy(true);
-    const r = await makeShare(choice.kind, choice.id, access, days);
+    const r = await makeShare(choice.kind, choice.id, access, days, { password });
     setBusy(false);
-    if (isFailure(r)) setProblem(r.error); else { setProblem(''); onMade(); }
+    if (isFailure(r)) setProblem(r.error); else { setProblem(''); setPassword(''); onMade(); }
   };
   if (!choice) return <p className="text-[14px] text-[#4A4E55]">Export the edit first: reviewers watch a finished video. The link appears here once it is ready.</p>;
   return (
@@ -86,6 +91,9 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
         <select value={days ?? ''} onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)} data-testid="share-expiry" className={`${INPUT} w-auto py-1.5 text-[14px]`}>
           {EXPIRY.map((x) => <option key={x.label} value={x.days ?? ''}>{x.label === 'Never' ? 'Until I turn it off' : x.label}</option>)}
         </select>
+      </label>
+      <label className="block text-[13px] font-medium">Password <span className="font-normal text-[#6B6F76]">(optional)</span>
+        <div className="mt-1"><PasswordField value={password} onChange={setPassword} testId="share-new-password" /></div>
       </label>
       <button type="button" data-testid="share-make" onClick={() => void make()} disabled={busy} className={BTN_PRIMARY_SM}><Link2 size={14} aria-hidden /> {busy ? 'Making…' : 'Make link'}</button>
       {problem && <p role="status" className="text-[13px] text-[#C42A14]">{problem}</p>}

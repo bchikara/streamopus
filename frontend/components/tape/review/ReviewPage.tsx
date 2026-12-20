@@ -11,6 +11,7 @@ import { CommentThreads, type ThreadActions } from './CommentThreads';
 import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
 import { ReviewApproval } from './ReviewApproval';
 import { LoadFailed } from '../states/LoadFailed';
+import { PasswordGate } from './PasswordGate';
 import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
@@ -51,7 +52,7 @@ function useReview(token: string) {
   }, [token, key]);
   const refresh = useCallback(async () => {
     const r = await reviewComments.read(token, key);
-    if (isFailure(r)) { if (r.status === 410 || r.status === 404) setFailure(r); return; }
+    if (isFailure(r)) { if (r.status === 410 || r.status === 404 || r.status === 401) setFailure(r); return; }
     setInfo((cur) => (cur ? { ...cur, ...r } : cur));
   }, [token, key]);
   useEffect(() => { void load(); }, [load]);
@@ -59,11 +60,11 @@ function useReview(token: string) {
     const id = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, SLOW_POLL_MS);
     return () => window.clearInterval(id);
   }, [refresh]);
-  const open = info !== null;
-  useReviewSocket(token, open, () => void refresh(), () => void load());
+  const open = info !== null && failure === null;
+  useReviewSocket(token, open, () => void refresh(), (why) => void (why === 'changed' ? refresh() : load()));
   const apply = useCallback(async (p: Promise<CommentSet | Failure>): Promise<boolean> => {
     const r = await p;
-    if (isFailure(r)) { setProblem(r.error); if (r.status === 410) setFailure(r); return false; }
+    if (isFailure(r)) { setProblem(r.error); if (r.status === 410 || r.status === 401) setFailure(r); return false; }
     setProblem('');
     setInfo((cur) => (cur ? { ...cur, ...r } : cur));
     return true;
@@ -118,6 +119,7 @@ export function ReviewPage({ token }: { token: string }) {
     return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }));
   };
 
+  if (failure && failure.status === 401) return <PasswordGate token={token} onOpen={() => void load()} />;
   if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error} />;
   if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
   return (

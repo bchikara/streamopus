@@ -36,6 +36,9 @@ export interface IShareLink extends Document {
   members: IShareMember[];
   opens: number;
   lastOpenedAt?: Date;
+  /** Optional password (collab-link-password): bcrypt hash only; `passVer` grows on every change so old passes stop. */
+  passHash?: string;
+  passVer?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +68,8 @@ const ShareLinkSchema = new Schema<IShareLink>({
   }],
   opens: { type: Number, default: 0 },
   lastOpenedAt: { type: Date },
+  passHash: { type: String, maxlength: 100 },
+  passVer: { type: Number, default: 0 },
 }, { timestamps: true });
 
 ShareLinkSchema.index({ ownerId: 1, recordingId: 1 });

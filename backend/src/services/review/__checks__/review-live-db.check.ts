@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   check(JSON.stringify(kinds) === JSON.stringify(['new', 'reply', 'resolved', 'edited']), 'reply, resolve, edit nudged in order', kinds);
   await call(port, 'DELETE', `/api/comments/${id}`, { as: f.ownerToken });
   await pause(200);
-  check(seen(owner, 'comments:changed').at(-1)?.kind === 'deleted', 'delete nudged');
+  check(seen(owner, 'comments:changed').slice(-1)[0]?.kind === 'deleted', 'delete nudged');
 
   const opensBefore = Number(((await call(port, 'GET', `/api/shares?edit=${f.edit}`, { as: f.ownerToken })).body.shares as Array<{ id: string; opens: number }>).find((s) => s.id === link.id)?.opens);
   const read = await call(port, 'GET', `/api/review/${link.token}/comments`, { key: 'k'.repeat(32) });

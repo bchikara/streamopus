@@ -17,7 +17,10 @@ export const LIVE_DEBOUNCE_MS = 250;
 export const SLOW_POLL_MS = 60_000;
 const SPREAD_MS = 600;
 
-export type ReviewClosed = 'revoked' | 'password';
+export type ReviewClosed = 'revoked' | 'password' | 'changed' | 'closed';
+
+/** Handshake refusals that another try will not fix (backend socket/reviewSocket.ts): stop, the slow poll and REST say why. */
+const FINAL = new Set(['Review link not available', 'Password needed', 'Too many attempts']);
 
 /**
  * The review page's socket: the link's token is the handshake (backend
@@ -40,8 +43,19 @@ export function useReviewSocket(token: string, enabled: boolean, onChange: () =>
     socket.on('comments:changed', soon);
     // After a reconnect: whatever changed meanwhile.
     socket.io.on('reconnect', soon);
-    socket.on('review:closed', (p: { reason?: unknown } | null) => { latest.current.onClosed(p?.reason === 'password' ? 'password' : 'revoked'); });
-    socket.on('connect_error', (e: Error) => { logger.debug('[review] live comments unavailable', { message: e.message }); });
-    return () => { if (timer !== null) window.clearTimeout(timer); socket.close(); };
+    let again: number | null = null;
+    socket.on('review:closed', (p: { reason?: unknown } | null) => {
+      const why = p?.reason;
+      latest.current.onClosed(why === 'password' || why === 'changed' || why === 'closed' ? why : 'revoked');
+    });
+    // The server closed it (link changed, or ended): try once more after a moment; a refused handshake stops it.
+    socket.on('disconnect', (reason: string) => {
+      if (reason === 'io server disconnect') again = window.setTimeout(() => { again = null; socket.connect(); }, 1500 + Math.random() * 1500);
+    });
+    socket.on('connect_error', (e: Error) => {
+      logger.debug('[review] live comments unavailable', { message: e.message });
+      if (FINAL.has(e.message)) socket.close();
+    });
+    return () => { if (timer !== null) window.clearTimeout(timer); if (again !== null) window.clearTimeout(again); socket.close(); };
   }, [token, enabled]);
 }
