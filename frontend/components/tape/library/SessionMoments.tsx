@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { Moment, SessionTake } from './data';
 import { AudiogramStart } from './MomentAudiogram';
 import { arrange, chatLine, whyChips, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
@@ -10,6 +10,7 @@ import { FindClips } from '../clips/FindClips';
 import { ClipRuns } from '../clips/ClipRuns';
 import { MomentCard, ReasonPills } from './MomentCard';
 import { useMomentActions } from './useMomentActions';
+import { MomentBulk } from './MomentBulk';
 
 /**
  * Moments Cue found in this session, as a queue you clear (Linear's inbox,
@@ -33,6 +34,8 @@ import { useMomentActions } from './useMomentActions';
  * for moments about something, of a length, how many; each search's clips
  * are their own group (clips/ClipRuns) with the lines that matched, and use
  * the same Keep / Skip / Preview / Publish as the rest.
+ *
+ * Keep all / Keep top N and Drip the kept clips sit above the list (MomentBulk).
  */
 
 export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Moment[]; takes: SessionTake[]; onChange: (id: string, status: string) => void; onAdd?: (m: Moment) => void }) {
@@ -46,7 +49,10 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
   const groups = useMemo(() => groupRuns(clips, runs), [clips, runs]);
   const withMoments = useMemo(() => takes.map((t) => t.id).filter((id) => picks.some((c) => c.takeId === id && c.kind !== 'audiogram')), [takes, picks]);
   const scoring = useMoments(withMoments);
-  const shown = useMemo(() => arrange(picks, (c) => ({ id: c.id, startSec: c.startSec, score: c.score, takeIndex: takes.findIndex((t) => t.id === c.takeId) }), scoring.moments, filter, sort), [picks, takes, scoring.moments, filter, sort]);
+  const keyOf = useCallback((c: Moment) => ({ id: c.id, startSec: c.startSec, score: c.score, takeIndex: takes.findIndex((t) => t.id === c.takeId) }), [takes]);
+  const shown = useMemo(() => arrange(picks, keyOf, scoring.moments, filter, sort), [picks, keyOf, scoring.moments, filter, sort]);
+  // Keep top N is always by score, over the moments the filter shows.
+  const best = useMemo(() => arrange(picks, keyOf, scoring.moments, filter, 'score'), [picks, keyOf, scoring.moments, filter]);
 
   // A new audiogram from a take opens as a draft to set its part and look; one from a moment is already being made.
   const added = (m: Moment) => { onAdd?.(m); if (m.status === 'suggested') a.setOpenId(m.id); };
@@ -76,6 +82,7 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
           ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }} basis={scoring.basis}
         />
       </div>
+      <MomentBulk sorted={best} all={clips} a={a} />
       <p className="mb-3 text-[15px] text-[#4A4E55]">{waiting ? `${waiting} waiting for you. Preview one to watch it and fix where it starts, ends and how it is cropped.` : 'All reviewed.'}</p>
       <ul className="space-y-2">
         {shown.map((m) => {
