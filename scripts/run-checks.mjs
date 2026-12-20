@@ -134,6 +134,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/doc-versions-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/edit-room-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/coedit-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/agent/__checks__/agent-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/word-merge.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-templates-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/best-time.check.ts']],

@@ -43,6 +43,7 @@ import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
 import { EditAssistRun } from '../models/EditAssistRun';
+import { AgentConfirmation } from '../models/AgentConfirmation';
 import { RepurposeDraft } from '../models/RepurposeDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { LifecycleSend } from '../models/LifecycleSend';
@@ -179,7 +180,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), ShowBookends.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
-    LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), EditAssistRun.deleteMany(mine), LifecycleSend.deleteMany(mine), UserPrefs.deleteMany(mine),
+    LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), EditAssistRun.deleteMany(mine), AgentConfirmation.deleteMany(mine), LifecycleSend.deleteMany(mine), UserPrefs.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine), TwoFactor.deleteMany(mine), TrustedDevice.deleteMany(mine), TwoStepChallenge.deleteMany(mine), SignInEvent.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), PhoneCamera.deleteMany(mine), LiveBroadcast.deleteMany(mine), ScheduledStream.deleteMany(mine), DripCampaign.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
