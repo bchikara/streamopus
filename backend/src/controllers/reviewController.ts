@@ -13,6 +13,7 @@ import { logger } from '../utils/logger';
 import { linkApproval } from '../services/approvals/viaLink';
 import { recordActivity } from '../services/activity';
 import { markReviewer } from '../services/review/reviewPresence';
+import { pushCommentChange } from '../services/review/commentPush';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -78,6 +79,18 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
+/** GET /api/review/:token/comments: the comments again (live push and the slow poll). Not counted as an opening. */
+export const getReviewComments = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    res.json(await payload(o));
+  } catch (error) {
+    logger.error('Review comments read failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the comments' });
+  }
+};
+
 /** GET /api/review/:token/media/:part (video | audio): a short-lived link to the stored file. */
 export const getReviewMedia = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -120,6 +133,7 @@ export const postReviewComment = async (req: Request, res: Response): Promise<vo
     const made = await createComment(o.target, input, author, await peopleFor(o.target), viaExport);
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     void notifyComment(o.target, made);
+    pushCommentChange(o.target, { kind: made.parentId ? 'reply' : 'new', id: String(made._id) });
     res.status(201).json({ ...(await payload(o)), id: String(made._id) });
   } catch (error) {
     logger.error('Review comment failed', error as Error);
@@ -149,6 +163,7 @@ export const patchReviewComment = async (req: Request, res: Response): Promise<v
       if (!mine || !body || body.length > MAX_COMMENT_CHARS) { res.status(403).json({ success: false, message: 'Only your own comment can be changed, and it cannot be empty' }); return; }
       await editBody(c._id, body, await peopleFor(o.target));
     }
+    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(o.target, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id) });
     res.json(await payload(o));
   } catch (error) {
     logger.error('Review comment change failed', error as Error);
@@ -165,6 +180,7 @@ export const deleteReviewComment = async (req: Request, res: Response): Promise<
     if (!c) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     if (!allowed(o.actor, 'delete', c)) { res.status(403).json({ success: false, message: 'Only your own comment can be deleted' }); return; }
     await deleteComment(c);
+    pushCommentChange(o.target, { kind: 'deleted', id: String(c._id) });
     res.json(await payload(o));
   } catch (error) {
     logger.error('Review comment delete failed', error as Error);

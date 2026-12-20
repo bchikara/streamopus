@@ -511,6 +511,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/mentions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/review-anchor.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/review/__checks__/review-access.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/review/__checks__/review-live-db.check.ts'], 'db'],
   ['frontend', 'node', [...STRIP, 'lib/review/__checks__/comment-anchors.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-feed.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-schedule.check.ts']],

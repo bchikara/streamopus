@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
-import mongoose from 'mongoose';
 import User from '../models/User';
-import { Comment, type CommentStream } from '../models/Comment';
 import { MAX_COMMENT_CHARS } from '../models/Comment';
-import { editTarget, exportTarget, takeTarget, type Target } from '../services/review/targets';
+import type { Target } from '../services/review/targets';
+import { ownedStream, streamOfComment } from '../services/review/ownerStreams';
+import { pushCommentChange } from '../services/review/commentPush';
 import { peopleFor } from '../services/review/people';
 import { abilities, type Actor } from '../services/review/access';
 import { allowed, createComment, deleteComment, editBody, findInStream, loadComments, parseNewComment, setResolved, viewComments } from '../services/review/comments';
@@ -20,20 +20,6 @@ import { recordActivity } from '../services/activity';
 const me = (req: Request) => String(req.user?.userId);
 const EDIT_AXIS_MAX = 1e9;
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
-
-/** The stream named by ?take= or ?edit= (query) or { take | edit } (body), when the caller owns it. */
-async function ownedStream(src: Record<string, unknown>, userId: string): Promise<Target | null> {
-  const t = typeof src.edit === 'string' ? await editTarget(src.edit) : typeof src.take === 'string' ? await takeTarget(src.take) : null;
-  return t && t.ownerId === userId ? t : null;
-}
-
-async function streamOfComment(id: unknown, userId: string): Promise<Target | null> {
-  if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id)) return null;
-  const c = await Comment.findOne({ _id: id, ownerId: userId }).select('stream streamId recordingId').lean<{ stream: CommentStream; streamId?: unknown; recordingId: unknown }>();
-  if (!c) return null;
-  const t = c.stream === 'take' ? await takeTarget(String(c.recordingId)) : c.stream === 'edit' ? await editTarget(String(c.streamId)) : await exportTarget(String(c.streamId));
-  return t && t.ownerId === userId ? t : null;
-}
 
 const ownerActor = (userId: string): Actor => ({ kind: 'owner', userId });
 
@@ -67,6 +53,7 @@ export const postComment = async (req: Request, res: Response): Promise<void> =>
     const made = await createComment(t, input, { userId: me(req), name: user?.name || 'Owner' }, await peopleFor(t));
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     void notifyComment(t, made);
+    pushCommentChange(t, { kind: made.parentId ? 'reply' : 'new', id: String(made._id) });
     await reply(res, t, me(req), 201, { id: String(made._id) });
   } catch (error) {
     logger.error('Post comment failed', error as Error);
@@ -93,6 +80,7 @@ export const patchComment = async (req: Request, res: Response): Promise<void> =
       if (!body || body.length > MAX_COMMENT_CHARS || String(c.author.userId ?? '') !== me(req)) { res.status(400).json({ success: false, message: 'Only your own comment can be changed, and it cannot be empty' }); return; }
       await editBody(c._id, body, await peopleFor(t));
     }
+    if (typeof b.resolved === 'boolean' || typeof b.body === 'string') pushCommentChange(t, { kind: typeof b.body === 'string' ? 'edited' : b.resolved ? 'resolved' : 'reopened', id: String(c._id) });
     await reply(res, t, me(req));
   } catch (error) {
     logger.error('Patch comment failed', error as Error);
@@ -107,6 +95,7 @@ export const removeComment = async (req: Request, res: Response): Promise<void> 
     const c = t ? await findInStream(t, req.params.id) : null;
     if (!t || !c) { notFound(res); return; }
     await deleteComment(c);
+    pushCommentChange(t, { kind: 'deleted', id: String(c._id) });
     await reply(res, t, me(req));
   } catch (error) {
     logger.error('Delete comment failed', error as Error);

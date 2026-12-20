@@ -3,6 +3,7 @@ import SessionStateService from '../services/SessionStateService';
 import { logger } from '../utils/logger';
 import { isOverlaySocket } from './overlaySocket';
 import { isAudienceSocket } from './audienceSocket';
+import { isReviewSocket } from './reviewSocket';
 import { registerSessionHandlers } from './handlers/sessionHandlers';
 import { registerRecordingHandlers } from './handlers/recordingHandlers';
 import { registerTakeControlHandlers } from './handlers/takeControlHandlers';
@@ -29,6 +30,7 @@ import { registerWhiteboardHandlers } from './handlers/whiteboardHandlers';
 import { registerBreakoutHandlers } from './handlers/breakoutHandlers';
 import { registerAssistantHandlers } from './handlers/assistantHandlers';
 import { registerStreamChatHandlers } from './handlers/streamChatHandlers';
+import { registerCommentWatchHandlers } from './handlers/commentWatchHandlers';
 import { registerEditRoomHandlers } from './handlers/editRoomHandlers';
 import { listenForCrewChanges } from '../services/crewRoom';
 
@@ -37,7 +39,7 @@ export function initializeStudioSignaling(io: Server): void {
   listenForCrewChanges(io);
   io.on('connection', (socket: Socket) => {
     // Overlay link pages only listen (socket/overlaySocket.ts): no studio handlers.
-    if (isOverlaySocket(socket) || isAudienceSocket(socket)) return;
+    if (isOverlaySocket(socket) || isAudienceSocket(socket) || isReviewSocket(socket)) return;
     logger.debug('Studio client connected', { socketId: socket.id });
 
     registerSessionHandlers(io, socket);
@@ -67,6 +69,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerAssistantHandlers(io, socket);
     registerStreamChatHandlers(io, socket);
     registerEditRoomHandlers(io, socket);
+    registerCommentWatchHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

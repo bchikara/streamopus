@@ -14,6 +14,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
+import { SLOW_POLL_MS, useReviewSocket } from '@/lib/review/live';
 
 /**
  * The page behind a review link (/review/<token>). Frame.io's and Loom's
@@ -21,10 +22,10 @@ import type { LinkApproval } from '@/lib/approvals/api';
  * Someone without an account types a name once (kept in this browser) and
  * comments at the player's time; they can remove their own comments. A view
  * only link shows the comments without a box. A turned-off or expired link
- * says so in one calm line.
+ * says so in one calm line. Comments arrive live (Figma, Frame.io): the
+ * link's socket nudges and the page reads them again (lib/review/live.ts);
+ * a slow poll covers a dropped socket.
  */
-
-const POLL_MS = 20_000;
 
 function Closed({ title, line }: { title: string; line: string }) {
   return (
@@ -48,11 +49,18 @@ function useReview(token: string) {
     setFailure(null);
     setInfo(r);
   }, [token, key]);
+  const refresh = useCallback(async () => {
+    const r = await reviewComments.read(token, key);
+    if (isFailure(r)) { if (r.status === 410 || r.status === 404) setFailure(r); return; }
+    setInfo((cur) => (cur ? { ...cur, ...r } : cur));
+  }, [token, key]);
+  useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    void load();
-    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void load(); }, POLL_MS);
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, SLOW_POLL_MS);
     return () => window.clearInterval(id);
-  }, [load]);
+  }, [refresh]);
+  const open = info !== null;
+  useReviewSocket(token, open, () => void refresh(), () => void load());
   const apply = useCallback(async (p: Promise<CommentSet | Failure>): Promise<boolean> => {
     const r = await p;
     if (isFailure(r)) { setProblem(r.error); if (r.status === 410) setFailure(r); return false; }

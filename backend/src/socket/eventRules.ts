@@ -139,6 +139,9 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'edit:join': { fields: { editId: 'id', since: 'num?' } },
   'edit:leave': { fields: { editId: 'id' } },
   'edit:presence': { fields: { editId: 'id', at: 'num?', from: 'num?', to: 'num?', doing: 'str?:24', panel: 'str?:24' }, maxBytes: 512 },
+  // commentWatchHandlers (live comment push: nudges only)
+  'comments:watch': { fields: { take: 'id?', edit: 'id?' }, maxBytes: 256 },
+  'comments:unwatch': { fields: { take: 'id?', edit: 'id?' }, maxBytes: 256 },
   // audienceHandlers (watch pages of the view-only audience; the socket is bound to one registrant, so no session id)
   'audience:hello': { optional: true, fields: {} },
   'audience:watch': { optional: true, fields: {} },

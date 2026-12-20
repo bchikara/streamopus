@@ -113,6 +113,8 @@ export async function reviewHere(token: string, key: string | null, name: string
 }
 
 export const reviewComments = {
+  /** The comments again, without counting an opening (live push and the slow poll). */
+  read: (token: string, key: string | null) => publicSet(token, '/comments', { method: 'GET' }, key, 'The comments could not be loaded.'),
   post: (token: string, key: string | null, name: string, body: string, where: Moment | { parentId: string }) =>
     publicSet(token, '/comments', { method: 'POST', body: JSON.stringify({ name, body, ...where }) }, key, 'The comment was not saved. Try again.'),
   resolve: (token: string, key: string | null, id: string, resolved: boolean) =>
