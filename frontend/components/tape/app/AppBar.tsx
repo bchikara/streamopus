@@ -53,22 +53,26 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
       <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
-            <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
+            {/* Phones: the red dot alone (as YouTube Studio and Linear mobile show a mark, not the name, beside a crowded bar). The full
+                wordmark plus the workspace switcher and seven icons ran 43 px past 390 px and sat on top of Search. */}
+            <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px] max-sm:p-2" nameClassName="max-sm:sr-only" /></Link>
             <WorkspaceSwitcher />
-            <nav aria-label="Studio" className="hidden items-center gap-3 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
+            <nav aria-label="Studio" className="hidden items-center gap-2.5 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
               {PLACES.map((p) => (
                 <Link key={p.place} href={p.href} aria-current={current === p.place ? 'page' : undefined} className={`rounded ${current === p.place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{p.label}</Link>
               ))}
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3 md:gap-2 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 md:gap-2 lg:gap-3">
             {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton commands={commands} />}
             {/* Ask Cue, the agent (components/tape/agent/AskCuePanel.tsx): also from ⌘K and a recording's "Turn into posts". */}
             <AskCueButton />
             <ChecklistLauncher />
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
+            {/* Below 1024 px it is in the account menu ("Talk to a person"): with the places in the bar at 768 px, or the workspace
+                switcher at 390 px, there is no room for it (it ran under Search). */}
             <button type="button" data-testid="appbar-talk-to-person" onClick={openSupportChat} aria-label="Talk to a person" title="Talk to a person"
-              className={`grid h-9 w-9 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}><LifeBuoy size={18} aria-hidden /></button>
+              className={`hidden h-9 w-9 place-items-center rounded-full lg:grid text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}><LifeBuoy size={18} aria-hidden /></button>
             <WhatsNew />
             <NotificationBell />
             <AccountMenu />

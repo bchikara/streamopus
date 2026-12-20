@@ -13,11 +13,12 @@ const NAV = [
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black';
 
-export function Wordmark({ className = '' }: { className?: string }) {
+/** `nameClassName` styles the word "Cue" (the app bar hides it on phones, leaving the red dot). */
+export function Wordmark({ className = '', nameClassName = '' }: { className?: string; nameClassName?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-tape-display text-[22px] font-semibold tracking-[-0.03em] ${className}`}>
       <span aria-hidden className="h-[9px] w-[9px] rounded-full bg-[#FF3B1F]" />
-      Cue
+      <span className={nameClassName}>Cue</span>
     </span>
   );
 }
