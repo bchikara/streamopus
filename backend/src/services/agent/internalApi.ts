@@ -27,6 +27,8 @@ export interface LoopbackOptions {
   timeoutMs?: number;
   /** The person's own address as the edge reported it when they started the run, so per-address limits are theirs, not the server's. */
   forwardedFor?: string;
+  /** Only for the call an approval makes (confirm.ts): the redeemed approval, put in the sign-in as `agc`. */
+  confirmationId?: string;
 }
 
 export function loopbackApi(opts: LoopbackOptions): InternalApi {
@@ -38,7 +40,7 @@ export function loopbackApi(opts: LoopbackOptions): InternalApi {
       if (!u) throw new Error('The account is gone');
       who = u;
     }
-    return generateAgentToken({ userId: opts.userId, email: who.email, tokenVersion: who.tokenVersion }, opts.runId);
+    return generateAgentToken({ userId: opts.userId, email: who.email, tokenVersion: who.tokenVersion }, opts.runId, 120, opts.confirmationId);
   }
   return {
     async call(method, path, o = {}) {

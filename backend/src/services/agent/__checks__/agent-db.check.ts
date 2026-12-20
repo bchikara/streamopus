@@ -177,17 +177,52 @@ async function bearer(userId: string): Promise<string> {
   return `Bearer ${generateAccessToken((await User.findById(userId))!)}`;
 }
 
+/** Defence in depth: the confirm-only routes take an agent sign-in only with a running approval of the same person and run, for exactly its call. */
+async function confirmGate(s: Seed): Promise<void> {
+  const { generateAgentToken } = await import('../../../utils/jwt');
+  const { AgentConfirmation } = await import('../../../models/AgentConfirmation');
+  const { bodyOf } = await import('../confirm');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  const User = (await import('../../../models/User')).default;
+  const tok = async (userId: string, runId: string, agc?: string) => {
+    const u = await User.findById(userId).select('email tokenVersion').lean<{ email: string; tokenVersion?: number }>();
+    return generateAgentToken({ userId, email: u!.email, tokenVersion: u!.tokenVersion }, runId, 120, agc);
+  };
+  const post = (token: string, path: string, body: unknown) => fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status);
+  const posts = () => SocialPost.countDocuments({});
+  const before = await posts();
+  const c = await prepareSchedule(s);
+  const row = (await AgentConfirmation.findById(c.id))!;
+  const body = bodyOf(row);
+  const approvePath = `/api/social/publisher/drafts/${new mongoose.Types.ObjectId()}/approve`;
+  check((await post(await tok(s.owner, RUN), '/api/social/posts', body)) === 403, 'an agent sign-in without an approval: 403 on posting');
+  check((await post(await tok(s.owner, RUN), approvePath, {})) === 403, 'an agent sign-in without an approval: 403 on approving a Publisher draft');
+  check((await post(await tok(s.owner, RUN, c.id), '/api/social/posts', body)) === 403, 'an approval not yet redeemed (pending): 403');
+  await AgentConfirmation.updateOne({ _id: c.id }, { $set: { status: 'running' } });
+  check((await post(await tok(s.editor, RUN, c.id), '/api/social/posts', body)) === 403, 'someone else\'s approval: 403');
+  check((await post(await tok(s.owner, new mongoose.Types.ObjectId().toString(), c.id), '/api/social/posts', body)) === 403, 'an approval of another run: 403');
+  check((await post(await tok(s.owner, RUN, c.id), '/api/social/posts', { ...body, when: 'now' })) === 403, 'a running approval but a different body: 403');
+  check((await post(await tok(s.owner, RUN, c.id), approvePath, {})) === 403, 'a running approval on another confirm-only route: 403');
+  check((await fetch(`http://127.0.0.1:${port}/api/library`, { headers: { authorization: `Bearer ${await tok(s.owner, RUN, c.id)}` } })).status === 401, 'an approval sign-in is refused on every other route');
+  check((await posts()) === before, 'none of those posted');
+  await AgentConfirmation.updateOne({ _id: c.id }, { $set: { status: 'done' } });
+  check((await post(await tok(s.owner, RUN, c.id), '/api/social/posts', body)) === 403 && (await posts()) === before, 'a used approval: 403');
+}
+
 async function main(): Promise<void> {
   port = await reservePort();
   const redis = await throwawayRedis();
   process.env.MONGODB_URI = await openCheckDb('agent');
   const social = await import('../../../queues/socialPublishQueue');
+  const wrong = await startApp(port + 1).then((a) => { a.server.close(); return false; }, () => true);
+  check(wrong, 'tripwire: an app whose port is not the internal API URL refuses to start');
   const app = await startApp(port);
   try {
     const s = await seed('a');
     await tools(s);
     await agentSignIn(s);
     await approvals(s);
+    await confirmGate(s);
     await idempotentWrites(s);
     await actorAudit(s);
   } catch (e) {

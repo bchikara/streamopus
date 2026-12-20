@@ -38,6 +38,9 @@ export async function reservePort(): Promise<number> {
 }
 
 export async function startApp(port: number): Promise<{ server: Server; port: number }> {
+  // Tripwire: an approval or a run calls internalBaseUrl(); it must be this app, never the dev server on 127.0.0.1:8000.
+  const { internalBaseUrl } = await import('../internalApi');
+  if (internalBaseUrl() !== `http://127.0.0.1:${port}`) throw new Error(`Refusing to start: the agent's internal API is ${internalBaseUrl()}, not this check's app. Call reservePort() before any app module loads.`);
   const express = (await import('express')).default;
   const { requestOrigin } = await import('../../../middleware/requestOrigin');
   const { rejectCrossSite } = await import('../../../middleware/origin');

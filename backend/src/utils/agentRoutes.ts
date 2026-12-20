@@ -14,7 +14,7 @@
 
 const ID = '[a-f0-9]{24}';
 
-export const AGENT_ROUTES: ReadonlyArray<{ method: 'GET' | 'POST'; path: RegExp }> = [
+export const AGENT_ROUTES: ReadonlyArray<{ method: 'GET' | 'POST'; path: RegExp; confirmOnly?: true }> = [
   { method: 'GET', path: /^\/api\/library$/ },
   { method: 'GET', path: new RegExp(`^/api/recordings/${ID}/transcript$`) },
   { method: 'GET', path: /^\/api\/clips$/ },
@@ -27,14 +27,21 @@ export const AGENT_ROUTES: ReadonlyArray<{ method: 'GET' | 'POST'; path: RegExp 
   { method: 'GET', path: /^\/api\/social\/best-times$/ },
   { method: 'GET', path: /^\/api\/social\/insights$/ },
   { method: 'GET', path: /^\/api\/social\/publisher\/drafts$/ },
-  { method: 'POST', path: /^\/api\/social\/posts$/ },
-  { method: 'POST', path: new RegExp(`^/api/social/publisher/drafts/${ID}/approve$`) },
+  // Confirm-only: an agent sign-in reaches these only with `agc`, the approval the person redeemed, and only for its own call (services/agent/confirmGate.ts).
+  { method: 'POST', path: /^\/api\/social\/posts$/, confirmOnly: true },
+  { method: 'POST', path: new RegExp(`^/api/social/publisher/drafts/${ID}/approve$`), confirmOnly: true },
 ];
+
+const pathOf = (path: string): string => path.split('?')[0].replace(/\/+$/, '') || '/';
 
 /** Whether an agent sign-in may call this method and path (the path without its query). */
 export function agentMayCall(method: string, path: string): boolean {
-  const p = path.split('?')[0].replace(/\/+$/, '') || '/';
-  return AGENT_ROUTES.some((r) => r.method === method.toUpperCase() && r.path.test(p));
+  return AGENT_ROUTES.some((r) => r.method === method.toUpperCase() && r.path.test(pathOf(path)));
+}
+
+/** A route an agent sign-in reaches only with a redeemed approval (`agc`). */
+export function confirmOnlyRoute(method: string, path: string): boolean {
+  return AGENT_ROUTES.some((r) => r.confirmOnly && r.method === method.toUpperCase() && r.path.test(pathOf(path)));
 }
 
 /** Loopback addresses: the agent calls its own server, never through a proxy. */
@@ -44,7 +51,9 @@ export function isLoopback(address: string | undefined): boolean {
 }
 
 /** An agent sign-in (`agt`) holds only from this server itself and only on the agent's routes; any other sign-in is unaffected. */
-export function agentSignInHolds(decoded: { agt?: string }, req: { method: string; originalUrl: string; socket?: { remoteAddress?: string } }): boolean {
+export function agentSignInHolds(decoded: { agt?: string; agc?: string }, req: { method: string; originalUrl: string; socket?: { remoteAddress?: string } }): boolean {
   if (!decoded.agt) return true;
-  return isLoopback(req.socket?.remoteAddress) && agentMayCall(req.method, req.originalUrl);
+  if (!isLoopback(req.socket?.remoteAddress) || !agentMayCall(req.method, req.originalUrl)) return false;
+  // The approval sign-in is for its one call: no other route, and a confirm-only route never without it.
+  return decoded.agc ? confirmOnlyRoute(req.method, req.originalUrl) : !confirmOnlyRoute(req.method, req.originalUrl);
 }

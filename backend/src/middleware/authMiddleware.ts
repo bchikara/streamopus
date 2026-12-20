@@ -6,7 +6,7 @@ import { tokenStillValid } from '../services/tokenVersion';
 import { isStaff } from '../services/support/supportStaff';
 import { viewAsAllows } from '../utils/trustRules';
 import type { TokenPayload } from '../utils/jwt';
-import { agentSignInHolds } from '../utils/agentRoutes';
+import { agentGate } from '../services/agent/confirmGate';
 import { setRequestActor } from './requestOrigin';
 
 declare global {
@@ -59,7 +59,12 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
 
     try {
       const decoded = verifyAccessToken(token);
-      if (!agentSignInHolds(decoded, req) || !(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
+      const gate = await agentGate(decoded, req);
+      if (gate === 'forbidden') {
+        res.status(403).json({ success: false, code: 'agent-needs-approval', message: 'Only an action the person approved can do this.' });
+        return;
+      }
+      if (gate !== 'ok' || !(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
       // Every activity line this request writes says an agent run did it (agent-actor-audit).
       if (decoded.agt) setRequestActor('agent', decoded.agt);
       req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' && !decoded.agt ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}), ...(decoded.fam ? { family: decoded.fam } : {}), ...(decoded.agt ? { agentRunId: decoded.agt } : {}) };

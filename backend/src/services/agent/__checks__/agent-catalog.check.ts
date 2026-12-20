@@ -63,6 +63,8 @@ function routes(): void {
   ok(!agentSignInHolds(agent, req('::1', 'DELETE', '/api/projects/' + ID)), 'agent sign-in refused off its routes');
   ok(agentSignInHolds({}, req('10.0.0.8', 'DELETE', '/x')), 'a person\'s sign-in is unaffected');
   ok(isLoopback('::ffff:127.0.0.1') && !isLoopback(undefined), 'loopback addresses');
+  ok(!agentSignInHolds(agent, req('127.0.0.1', 'POST', '/api/social/posts')) && !agentSignInHolds(agent, req('127.0.0.1', 'POST', `/api/social/publisher/drafts/${ID}/approve`)), 'confirm-only routes: never without an approval');
+  ok(!agentSignInHolds({ agt: 'r', agc: 'c' }, req('127.0.0.1', 'GET', '/api/library')) && agentSignInHolds({ agt: 'r', agc: 'c' }, req('127.0.0.1', 'POST', '/api/social/posts')), 'an approval sign-in: its confirm-only route only (the row is checked in the db check)');
 }
 
 function filtering(): void {

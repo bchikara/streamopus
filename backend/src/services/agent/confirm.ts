@@ -84,7 +84,7 @@ export class ConfirmError extends Error {
 }
 
 /** The body actually sent: a post gets a requestKey fixed by the approval, so even the posts table refuses a second post. */
-function bodyOf(c: IAgentConfirmation): Record<string, unknown> {
+export function bodyOf(c: Pick<IAgentConfirmation, '_id' | 'call'>): Record<string, unknown> {
   return c.call.path === '/api/social/posts' ? { ...c.call.body, requestKey: `agentc${String(c._id)}` } : c.call.body;
 }
 
@@ -111,7 +111,7 @@ async function execute(c: IAgentConfirmation, api: InternalApi): Promise<IAgentC
   return saved ?? c;
 }
 
-export async function redeemConfirmation(userId: string, id: string, token: unknown, apiFor: (userId: string, runId: string) => InternalApi = (u, r) => loopbackApi({ userId: u, runId: r })): Promise<IAgentConfirmation> {
+export async function redeemConfirmation(userId: string, id: string, token: unknown, apiFor: (userId: string, runId: string, confirmationId: string) => InternalApi = (u, r, c) => loopbackApi({ userId: u, runId: r, confirmationId: c })): Promise<IAgentConfirmation> {
   const c = await loadOwn(userId, id);
   if (!tokenMatches(token, confirmToken(String(c._id), userId, c.argsHash))) throw new ConfirmError(403, 'wrong-token', 'This approval link is not valid. Open the run again.');
   if (argsHashOf({ userId, runId: String(c.runId), tool: c.tool, input: c.input, call: c.call }) !== c.argsHash) throw new ConfirmError(409, 'changed', 'This approval changed since it was made and cannot be used.');
@@ -121,7 +121,8 @@ export async function redeemConfirmation(userId: string, id: string, token: unkn
   }
   const claimed = await AgentConfirmation.findOneAndUpdate({ _id: c._id, status: 'pending', expiresAt: { $gt: new Date() } }, { $set: { status: 'running', decidedAt: new Date() } }, { new: true });
   if (!claimed) throw new ConfirmError(409, 'decided', 'This was already decided.');
-  return execute(claimed, apiFor(userId, String(claimed.runId as Id)));
+  // The call goes with a sign-in naming this approval (`agc`): only it opens the confirm-only route, and only while running (services/agent/confirmGate.ts).
+  return execute(claimed, apiFor(userId, String(claimed.runId as Id), String(claimed._id)));
 }
 
 export async function declineConfirmation(userId: string, id: string): Promise<IAgentConfirmation> {

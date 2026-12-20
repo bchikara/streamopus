@@ -185,6 +185,8 @@ LiveKit needs no webhook (the API polls egress). Outgoing webhooks to customers 
 | Stream alerts queue | per instance | in memory, one per studio (`services/alerts/alertQueue.ts`): a test alert sent to another instance plays on that instance's queue. Fine at launch; move to Redis before many concurrent shows |
 | Meeting live transcription | per instance | runs where the meeting's socket is |
 
+**Never run a reverse proxy (or anything that forwards outside traffic) on the API's host that talks to the API over 127.0.0.1**: Ask Cue agent sign-ins are trusted only from loopback (`utils/agentRoutes.ts`), so such a proxy would make outside requests look local. Put the load balancer or proxy on its own host or container network, and keep `AGENT_INTERNAL_API_URL` pointing at the API process itself.
+
 Start with 2 API (1 vCPU / 1 GB each) and 1 worker (2-4 vCPU / 4-8 GB). Add workers on queue backlog (`queues.*.oldestWaitingSec`, OPS_MONITORING alerts). `EXPORT_WORKER_CONCURRENCY` (2) and `EXPORT_CHUNK_CONCURRENCY` (2) bound ffmpeg per worker.
 
 ## 10. Smoke test after each deploy

@@ -16,6 +16,8 @@ export interface TokenPayload {
   fam?: string;
   /** An "Ask Cue" agent run acting as the person (services/agent/internalApi.ts): its run id. Only accepted from this server itself (middleware/authMiddleware.ts). */
   agt?: string;
+  /** With `agt`: the approval the person just redeemed (services/agent/confirm.ts). Only such a sign-in reaches a confirm-only route, and only for that approval's own call. */
+  agc?: string;
 }
 
 const getJWTSecret = (): string => {
@@ -52,8 +54,8 @@ export const generateViewAsToken = (user: IUser, staffId: string, minutes: numbe
  * accepted only from the loopback address and only on the routes in
  * utils/agentRoutes.ts. Never sent to a browser or to the model.
  */
-export const generateAgentToken = (user: { userId: string; email: string; tokenVersion?: number }, runId: string, seconds = 120): string => {
-  const payload: TokenPayload = { userId: user.userId, email: user.email, tv: user.tokenVersion ?? 0, agt: runId };
+export const generateAgentToken = (user: { userId: string; email: string; tokenVersion?: number }, runId: string, seconds = 120, confirmationId?: string): string => {
+  const payload: TokenPayload = { userId: user.userId, email: user.email, tv: user.tokenVersion ?? 0, agt: runId, ...(confirmationId ? { agc: confirmationId } : {}) };
   return jwt.sign(payload, getJWTSecret(), { expiresIn: seconds });
 };
 
@@ -67,5 +69,6 @@ export const verifyAccessToken = (token: string): TokenPayload => {
   if (decoded.va !== undefined && typeof decoded.va !== 'string') throw new Error('Not a sign-in token');
   if (decoded.fam !== undefined && typeof decoded.fam !== 'string') throw new Error('Not a sign-in token');
   if (decoded.agt !== undefined && (typeof decoded.agt !== 'string' || decoded.va !== undefined)) throw new Error('Not a sign-in token');
+  if (decoded.agc !== undefined && (typeof decoded.agc !== 'string' || typeof decoded.agt !== 'string')) throw new Error('Not a sign-in token');
   return decoded as TokenPayload;
 };
