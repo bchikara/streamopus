@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isFailure, openReview, reviewComments, reviewHere, type Failure, type ReviewInfo } from '@/lib/review/api';
+import { isFailure, openReview, reviewComments, reviewHere, reviewViewed, type Failure, type ReviewInfo } from '@/lib/review/api';
 import { placeFromServer, threadsOf } from '@/lib/review/anchors';
 import { reviewerKey, saveName, savedName } from '@/lib/review/reviewer';
 import type { CommentSet, Moment } from '@/lib/review/types';
@@ -47,7 +47,7 @@ function useReview(token: string) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [problem, setProblem] = useState('');
   const load = useCallback(async () => {
-    const r = await openReview(token, key);
+    const r = await openReview(token, key, savedName());
     if (isFailure(r)) { setFailure(r); return; }
     setFailure(null);
     setInfo(r);
@@ -107,6 +107,8 @@ export function ReviewPage({ token }: { token: string }) {
   const [, setT] = useState(0);
   useEffect(() => { setName(savedName()); setFocus(new URLSearchParams(window.location.search).get('comment')); }, []);
   const onTime = useCallback((sec: number) => setT(sec), []);
+  const viewed = useRef(false);
+  const onFirstPlay = useCallback(() => { if (viewed.current) return; viewed.current = true; void reviewViewed(token, key, savedName()); }, [token, key]);
   const threads = useMemo(() => threadsOf(info?.comments ?? [], placeFromServer), [info?.comments]);
   const asName = info?.me ? info.me.name ?? 'You' : name.trim();
   useHere(token, key, info?.me ? '' : name.trim(), Boolean(info));
@@ -131,7 +133,7 @@ export function ReviewPage({ token }: { token: string }) {
         <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
         {info?.canDownload && (
           // Frame.io and Vimeo: Download sits by the title, only when the sender allowed it.
-          <a href={info.downloadUrl} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</a>
+          <a href={`${info.downloadUrl}${asName ? `?name=${encodeURIComponent(asName)}` : ''}`} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</a>
         )}
         {info && <span className={`${info.canDownload ? '' : 'ml-auto '}shrink-0 text-[13px] text-[#6B6F76]`}>{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
       </header>
@@ -143,7 +145,7 @@ export function ReviewPage({ token }: { token: string }) {
       )}
       {info && (
         <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 pb-[max(env(safe-area-inset-bottom),24px)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} />
+          <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} onFirstPlay={onFirstPlay} />
           <aside className="space-y-4" data-testid="review-comments">
             {info.approval && <ReviewApproval token={token} reviewerKey={key} name={asName} approval={info.approval} onChange={setApproval} />}
             <h2 className="text-[15px] font-semibold">Comments</h2>

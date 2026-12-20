@@ -7,6 +7,7 @@ import { changeShare, isFailure, listShares, makeShare, revokeShare, type Stream
 import type { ShareAccess, ShareLinkView } from '@/lib/review/types';
 import { BTN_PRIMARY_SM, CHECKBOX, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { LinkPassword, PASS_MIN, PasswordField } from './LinkPassword';
+import { LinkActivity } from './LinkActivity';
 
 /**
  * Share for review (Frame.io's review link, Loom's "anyone with the link"):
@@ -53,6 +54,7 @@ function LinkRow({ s, onChanged }: { s: ShareLinkView; onChanged: () => void }) 
         </div>
       )}
       {!off && <LinkPassword s={s} onChanged={onChanged} />}
+      <LinkActivity id={s.id} />
       {problem && <p role="status" className="text-[12px] text-[#C42A14]">{problem}</p>}
     </li>
   );

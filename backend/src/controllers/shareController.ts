@@ -6,6 +6,7 @@ import { createShare, listShares, ownedShare, ownedShareTarget, parseNewShare, r
 import { logger } from '../utils/logger';
 import { recordActivity } from '../services/activity';
 import { closeLinkSockets } from '../services/review/commentPush';
+import { activityOf } from '../services/review/shareActivity';
 
 /**
  * Review links, owner only: make one for a take or a finished export
@@ -88,5 +89,17 @@ export const deleteShare = async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     logger.error('Revoke review link failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not turn the link off' });
+  }
+};
+
+/** GET /api/shares/:id/activity: who opened, played, commented, downloaded or decided on this link, newest first (owner only). */
+export const getShareActivity = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const s = await ownedShare(req.params.id, me(req));
+    if (!s) { notFound(res); return; }
+    res.json({ success: true, activity: await activityOf(s._id) });
+  } catch (error) {
+    logger.error('Review link activity failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the activity' });
   }
 };

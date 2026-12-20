@@ -25,7 +25,8 @@ import { closeLinkSockets } from './commentPush';
  * failures stay counted and a reviewer who types it right never uses up
  * anything. The link window is absolute: past PASS_LIMITS.link failures in
  * the hour, password entry on that link is paused for everyone and the owner
- * is told once. Redis unreadable = refused (fails closed, no memory fallback).
+ * is told once; the windows are per password version, so changing the
+ * password reopens it at once. Redis unreadable = refused (fails closed, no memory fallback).
  */
 
 /** Failed tries an hour per link and network group, and per link from everywhere. */
@@ -47,7 +48,8 @@ export function passGroup(ip: string): string {
 const groupHash = (shareId: string, ip: string): string =>
   crypto.createHmac('sha256', env.JWT_SECRET).update(`review-pass:${shareId}:${passGroup(ip)}`).digest('hex').slice(0, 32);
 
-const failKeys = (shareId: string, ip: string): [string, string] => [`rl:review-pass-fail:${shareId}:${groupHash(shareId, ip)}`, `rl:review-pass-fail:${shareId}`];
+/** Per password version: a new password starts fresh windows, so the owner reopens a locked link by changing it. */
+const failKeys = (shareId: string, ver: number, ip: string): [string, string] => [`rl:review-pass-fail:${shareId}:v${ver}:${groupHash(shareId, ip)}`, `rl:review-pass-fail:${shareId}:v${ver}`];
 
 interface Locked { _id: unknown; ownerId?: unknown; passHash?: string | null; passVer?: number }
 
@@ -73,10 +75,10 @@ export type UnlockResult = 'ok' | 'wrong' | 'busy' | 'locked' | 'none';
 /** Tells the owner once per window that password entry on their link was paused. Never throws. */
 async function tellOwnerLocked(share: Locked): Promise<void> {
   try {
-    if (!share.ownerId || !(await claimOnce(`rl:review-pass-locked:${String(share._id)}`, HOUR_MS))) return;
+    if (!share.ownerId || !(await claimOnce(`rl:review-pass-locked:${String(share._id)}:v${share.passVer ?? 0}`, HOUR_MS))) return;
     await notify(String(share.ownerId), 'review_link_locked', {
       title: 'Password entry on a review link is paused',
-      body: `Someone tried more than ${PASS_LIMITS.link} wrong passwords on one of your review links in an hour. Nobody can enter a password there for an hour. Change the password or turn the link off if you did not expect this.`,
+      body: `Someone tried more than ${PASS_LIMITS.link} wrong passwords on one of your review links in an hour. Nobody can enter a password there for an hour. Change the password to reopen it now (share the new one only with your reviewers), or turn the link off.`,
     });
   } catch (error) {
     logger.warn('Review link lock notice failed', { error: (error as Error).message });
@@ -87,7 +89,7 @@ async function tellOwnerLocked(share: Locked): Promise<void> {
 export async function unlockLink(share: Locked, typed: unknown, ip: string, res: Response, now = Date.now()): Promise<UnlockResult> {
   if (!share.passHash) return 'none';
   const id = String(share._id);
-  const keys = failKeys(id, ip);
+  const keys = failKeys(id, share.passVer ?? 0, ip);
   let full: number;
   try {
     full = await reserveWindows(keys, [PASS_LIMITS.group, PASS_LIMITS.link], HOUR_MS);

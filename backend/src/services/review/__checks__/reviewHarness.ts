@@ -105,8 +105,8 @@ export async function startReview(name: string): Promise<Harness> {
 }
 
 /** A REST call; `as` signs in with that token, `key` is a reviewer's browser key, `cookie` any cookies, `ip` the caller's address. */
-export function call(port: number, method: string, path: string, opts: { as?: string; key?: string; cookie?: string; body?: unknown; ip?: string } = {}): Promise<Answer> {
-  const headers: Record<string, string> = {};
+export function call(port: number, method: string, path: string, opts: { as?: string; key?: string; cookie?: string; body?: unknown; ip?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
+  const headers: Record<string, string> = { ...opts.headers };
   if (opts.as) headers.Authorization = `Bearer ${opts.as}`;
   if (opts.key) headers['X-Reviewer-Key'] = opts.key;
   if (opts.cookie) headers.Cookie = opts.cookie;

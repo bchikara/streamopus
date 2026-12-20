@@ -5,6 +5,7 @@ import {
   viewApproval, withdrawApproval,
 } from '../services/approvals/flow';
 import { decideViaLink, linkApproval, LinkApprovalError } from '../services/approvals/viaLink';
+import { recordShareActivity } from '../services/review/shareActivity';
 import { openedReview, reviewAuthor } from './reviewController';
 import { DECIDED_COOKIE } from '../utils/linkDecisionGuard';
 import { env } from '../config/env';
@@ -86,5 +87,7 @@ export const postReviewApproval = handle('save the decision', async (req, res) =
     // This browser decided here: a fresh reviewer key from it is refused for this round (utils/linkDecisionGuard.ts).
     res.cookie(DECIDED_COOKIE, done.cookie, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'strict' : 'none', maxAge: DECIDED_MAX_AGE_MS, path: `/api/review/${encodeURIComponent(String(req.params.token))}` });
   }
+  const decision = (req.body as { decision?: unknown } | undefined)?.decision;
+  if (decision === 'approved' || decision === 'changes_requested') void recordShareActivity(o.share, o.actor, decision, author.name);
   res.json({ success: true, approval: await linkApproval(o.share, o.actor) });
 });

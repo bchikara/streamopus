@@ -74,11 +74,11 @@ export interface ReviewInfo extends CommentSet {
   downloadUrl: string;
 }
 
-async function publicCall(token: string, path: string, init: RequestInit, key: string | null): Promise<Body> {
+async function publicCall(token: string, path: string, init: RequestInit, key: string | null, name?: string): Promise<Body> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/review/${encodeURIComponent(token)}${path}`, {
       ...init, credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Reviewer-Key': key } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Reviewer-Key': key } : {}), ...(name ? { 'X-Reviewer-Name': encodeURIComponent(name).slice(0, 200) } : {}) },
     });
     const b = ((await res.json().catch(() => ({}))) ?? {}) as Body;
     return res.ok ? b : { ...b, success: false, status: res.status };
@@ -87,8 +87,9 @@ async function publicCall(token: string, path: string, init: RequestInit, key: s
   }
 }
 
-export async function openReview(token: string, key: string | null): Promise<ReviewInfo | Failure> {
-  const b = await publicCall(token, '', { method: 'GET' }, key);
+/** Opens the review; `name` (typed earlier in this browser) labels the owner's activity line. */
+export async function openReview(token: string, key: string | null, name?: string): Promise<ReviewInfo | Failure> {
+  const b = await publicCall(token, '', { method: 'GET' }, key, name);
   const set = b.success !== false ? asSet(b) : null;
   if (!set) return fail(b, 'This review could not be opened.');
   const media = (b.media ?? {}) as { video?: string; audio?: string };
@@ -121,6 +122,19 @@ export async function reviewHere(token: string, key: string | null, name: string
 export async function unlockReview(token: string, password: string): Promise<true | Failure> {
   const b = await publicCall(token, '/unlock', { method: 'POST', body: JSON.stringify({ password }) }, null);
   return b.success !== false ? true : fail(b, 'That did not work. Try again.');
+}
+
+/** The player started (once per page load): the owner's link activity says "played". */
+export async function reviewViewed(token: string, key: string | null, name: string): Promise<void> {
+  await publicCall(token, '/viewed', { method: 'POST', body: JSON.stringify(name ? { name } : {}) }, key);
+}
+
+export interface ActivityLine { kind: 'opened' | 'viewed' | 'commented' | 'downloaded' | 'approved' | 'changes_requested'; name: string; signedIn: boolean; at: string }
+
+/** Who opened, played, commented on, downloaded or decided on one of the owner's links. */
+export async function shareActivity(id: string): Promise<ActivityLine[] | Failure> {
+  const b = (await api.get(`/api/shares/${id}/activity`)) as Body;
+  return b.success !== false && Array.isArray(b.activity) ? (b.activity as ActivityLine[]) : fail(b, 'The activity could not be loaded.');
 }
 
 export const reviewComments = {

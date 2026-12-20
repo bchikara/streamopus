@@ -16,6 +16,7 @@ import { recordActivity } from '../services/activity';
 import { markReviewer } from '../services/review/reviewPresence';
 import { pushCommentChange } from '../services/review/commentPush';
 import { reviewPassOk, unlockLink } from '../services/review/linkPassword';
+import { recordShareActivity } from '../services/review/shareActivity';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -27,6 +28,9 @@ import { reviewPassOk, unlockLink } from '../services/review/linkPassword';
  */
 
 const MEDIA_LINK_SEC = 3600;
+
+/** The name a reviewer typed earlier, sent URI-encoded in X-Reviewer-Name (only labels the owner's activity line). */
+const headerName = (v: string | undefined): string => { try { return v ? decodeURIComponent(v).slice(0, 80) : ''; } catch { return ''; } };
 
 export interface Opened { share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null }
 
@@ -71,6 +75,7 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
     const o = await openedReview(req, res);
     if (!o) return;
     await recordOpen(o.share, o.actor.kind === 'member' ? o.actor.userId : null);
+    void recordShareActivity(o.share, o.actor, 'opened', o.userName ?? headerName(req.get('x-reviewer-name')));
     const t = o.target;
     const media = o.share.kind === 'export'
       ? { video: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? undefined : 'video', audio: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? 'audio' : undefined }
@@ -142,6 +147,7 @@ export const getReviewDownload = async (req: Request, res: Response): Promise<vo
     }
     if (!key) { res.status(404).json({ success: false, message: 'Nothing to download' }); return; }
     const ext = (/\.([a-z0-9]{2,4})$/i.exec(key)?.[1] ?? 'mp4').toLowerCase();
+    void recordShareActivity(o.share, o.actor, 'downloaded', o.userName ?? (typeof req.query.name === 'string' ? req.query.name : ''));
     res.setHeader('Cache-Control', 'private, no-store');
     res.redirect(302, await getPresignedDownloadUrl(key, DOWNLOAD_LINK_SEC, `${o.target.title || 'Review'}.${ext}`));
   } catch (error) {
@@ -175,6 +181,7 @@ export const postReviewComment = async (req: Request, res: Response): Promise<vo
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     void notifyComment(o.target, made);
     pushCommentChange(o.target, { kind: made.parentId ? 'reply' : 'new', id: String(made._id), internal: made.internal === true });
+    void recordShareActivity(o.share, o.actor, 'commented', author.name);
     res.status(201).json({ ...(await payload(o)), id: String(made._id) });
   } catch (error) {
     logger.error('Review comment failed', error as Error);
@@ -263,5 +270,18 @@ export const postReviewUnlock = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     logger.error('Review unlock failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not check the password' });
+  }
+};
+
+/** POST /api/review/:token/viewed {name?}: the player started (once per page load); the owner's activity says "played". 204. */
+export const postReviewViewed = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openedReview(req, res);
+    if (!o) return;
+    void recordShareActivity(o.share, o.actor, 'viewed', o.userName ?? (req.body as { name?: unknown } | undefined)?.name);
+    res.status(204).end();
+  } catch (error) {
+    logger.error('Review viewed failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not note that' });
   }
 };

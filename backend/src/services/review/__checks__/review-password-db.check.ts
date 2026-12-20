@@ -15,7 +15,8 @@
  * - tries are reserved atomically: 50 concurrent wrong guesses from one group
  *   get exactly the group limit checked
  * - rotating groups hit the absolute per-link ceiling: then nobody gets a try
- *   (even with the right password) and the owner is notified once
+ *   (even with the right password) and the owner is notified once; changing
+ *   the password reopens it at once
  * - Redis down: refused (fails closed)
  *
  *   run (from backend/):  npx tsx src/services/review/__checks__/review-password-db.check.ts
@@ -67,6 +68,11 @@ async function ceiling(h: Harness): Promise<void> {
   await new Promise((r) => setTimeout(r, 300));
   const notes = await Notification.countDocuments({ userId: h.f.owner, kind: 'review_link_locked' });
   check(notes === 1, 'the owner is told once', notes);
+  const ownerOf = (await call(h.port, 'GET', `/api/shares?edit=${h.f.edit}`, { as: h.f.ownerToken })).body.shares as Array<{ id: string; url: string | null }>;
+  const id = ownerOf.find((x) => x.url?.endsWith(token))?.id;
+  await call(h.port, 'PATCH', `/api/shares/${String(id)}`, { as: h.f.ownerToken, body: { password: 'brand new words' } });
+  check(await tryAs(h, token, '10.42.0.1', 'brand new words') === 204, 'a changed password reopens a locked link at once');
+  check(await tryAs(h, token, '10.43.0.1', 'other words') === 401, 'the old password no longer works');
   setPassLimitsForChecks(null);
 }
 

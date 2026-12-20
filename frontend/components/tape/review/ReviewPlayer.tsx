@@ -21,7 +21,7 @@ function follow(video: HTMLVideoElement, audio: HTMLAudioElement): () => void {
   return () => { for (const [e, f] of events) video.removeEventListener(e, f); };
 }
 
-export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; audio?: string; onTime: (sec: number) => void }>(function ReviewPlayer({ video, audio, onTime }, ref) {
+export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; audio?: string; onTime: (sec: number) => void; onFirstPlay?: () => void }>(function ReviewPlayer({ video, audio, onTime, onFirstPlay }, ref) {
   const v = useRef<HTMLVideoElement>(null);
   const a = useRef<HTMLAudioElement>(null);
   const main = () => (video ? v.current : a.current);
@@ -35,9 +35,11 @@ export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; aud
     if (!el) return;
     const on = () => onTime(el.currentTime);
     el.addEventListener('timeupdate', on);
+    const played = () => onFirstPlay?.();
+    el.addEventListener('play', played, { once: true });
     const unfollow = video && audio && v.current && a.current ? follow(v.current, a.current) : () => undefined;
-    return () => { el.removeEventListener('timeupdate', on); unfollow(); };
-  }, [video, audio, onTime]);
+    return () => { el.removeEventListener('timeupdate', on); el.removeEventListener('play', played); unfollow(); };
+  }, [video, audio, onTime, onFirstPlay]);
   if (!video && !audio) return <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">Nothing to play here yet.</div>;
   return (
     <div>
