@@ -12,8 +12,9 @@ import { api, findVideoTake } from './support/editor';
  * - password: a link with a password shows only the password card; a wrong one
  *   says so, the right one opens the review;
  * - download: off by default (no Download button, the route answers 403); the
- *   owner turns it on and the button appears and the route redirects to an attachment;
- * - activity: the owner's link activity lists the comment and the download;
+ *   owner turns it on and the button fetches a signed attachment link with the
+ *   reviewer key in a header (so the download is credited to them) and opens it;
+ * - activity: the owner's link activity lists the comment and the reviewer's download by name;
  * - internal: a Team only comment from the owner is marked internal for the
  *   owner and never shows on the review page;
  * - drawing: a reviewer draws a box on the frame with a comment; the thread is
@@ -99,9 +100,16 @@ test('review links: live comments, password, download, internal comments, drawin
     expect((await raw(page, 'PATCH', `/api/shares/${live.id}`, { allowDownload: true })).status).toBe(200);
     await pa.reload();
     await expect(pa.getByTestId('review-download')).toBeVisible();
-    const on = await a.request.get(`${apiBase}/api/review/${token}/download`, { maxRedirects: 0 });
-    expect(on.status()).toBe(302);
-    expect(on.headers().location ?? '').toContain('attachment');
+    // As the page does it: fetch with the reviewer key in X-Reviewer-Key (never the URL), then go to the signed link.
+    const asked = pa.waitForResponse((r) => r.url().includes(`/api/review/${token}/download?json=1`));
+    const nav = pa.waitForRequest((r) => r.url().includes('response-content-disposition') || r.url().includes('attachment'), { timeout: 15_000 }).catch(() => null);
+    await pa.getByTestId('review-download').click();
+    const answer = await asked;
+    expect(answer.status()).toBe(200);
+    expect(answer.request().headers()['x-reviewer-key']).toBeTruthy();
+    expect(answer.url()).not.toContain('reviewer');
+    expect(decodeURIComponent(String(((await answer.json()) as { url?: string }).url))).toContain('attachment');
+    await nav;
 
     // ---- password
     const locked = await makeLink(page, takeId, { password: 'e2e secret words' });
@@ -120,7 +128,7 @@ test('review links: live comments, password, download, internal comments, drawin
     // ---- the owner's side: the link's activity, the internal comment marked
     const activity = (await raw(page, 'GET', `/api/shares/${live.id}/activity`)).body as { activity?: Array<{ kind: string; name: string }> };
     expect((activity.activity ?? []).some((l) => l.kind === 'commented' && l.name === 'Ana Live')).toBe(true);
-    expect((activity.activity ?? []).some((l) => l.kind === 'downloaded')).toBe(true);
+    expect((activity.activity ?? []).some((l) => l.kind === 'downloaded' && l.name === 'Ana Live')).toBe(true);
     const owned = (await raw(page, 'GET', `/api/comments?take=${takeId}`)).body as { comments?: Array<{ body: string; internal?: boolean }> };
     expect(owned.comments?.find((c) => c.body.startsWith('E2E internal'))?.internal).toBe(true);
   } finally {
