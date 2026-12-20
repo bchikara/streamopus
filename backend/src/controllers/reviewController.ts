@@ -137,7 +137,7 @@ export const getReviewMedia = async (req: Request, res: Response): Promise<void>
 const DOWNLOAD_LINK_SEC = 300;
 
 /**
- * GET /api/review/:token/download: the file itself, as an attachment, only
+ * GET /api/review/:token/download[?json=1]: the file itself, as an attachment, only
  * when the owner allowed downloads on this link (403 `download-off`
  * otherwise: no signed link is ever made). An export also follows the
  * workspace's "Require approval" (403 `approval-required`). A 5-minute link.
@@ -158,9 +158,12 @@ export const getReviewDownload = async (req: Request, res: Response): Promise<vo
     }
     if (!key) { res.status(404).json({ success: false, message: 'Nothing to download' }); return; }
     const ext = (/\.([a-z0-9]{2,4})$/i.exec(key)?.[1] ?? 'mp4').toLowerCase();
-    void recordShareActivity(o.share, o.actor, 'downloaded', o.userName ?? (typeof req.query.name === 'string' ? req.query.name : ''));
+    void recordShareActivity(o.share, o.actor, 'downloaded', o.userName ?? (headerName(req.get('x-reviewer-name')) || (typeof req.query.name === 'string' ? req.query.name : '')));
     res.setHeader('Cache-Control', 'private, no-store');
-    res.redirect(302, await getPresignedDownloadUrl(key, DOWNLOAD_LINK_SEC, `${o.target.title || 'Review'}.${ext}`));
+    const url = await getPresignedDownloadUrl(key, DOWNLOAD_LINK_SEC, `${o.target.title || 'Review'}.${ext}`);
+    // The review page asks with fetch (?json=1) so its reviewer key travels in X-Reviewer-Key, never in a URL, and the download is credited to them.
+    if (req.query.json === '1') { res.json({ success: true, url }); return; }
+    res.redirect(302, url);
   } catch (error) {
     logger.error('Review download failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not download the file' });

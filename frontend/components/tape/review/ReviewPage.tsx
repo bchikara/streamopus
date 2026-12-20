@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isFailure, openReview, reviewComments, reviewHere, reviewViewed, type Failure, type ReviewInfo } from '@/lib/review/api';
+import { isFailure, openReview, reviewComments, reviewDownload, reviewHere, reviewViewed, type Failure, type ReviewInfo } from '@/lib/review/api';
 import { placeFromServer, threadsOf } from '@/lib/review/anchors';
 import { reviewerKey, saveName, savedName } from '@/lib/review/reviewer';
 import type { CommentSet, Moment } from '@/lib/review/types';
@@ -116,6 +116,7 @@ export function ReviewPage({ token }: { token: string }) {
   const onTime = useCallback((sec: number) => setT(sec), []);
   const viewed = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const [dlProblem, setDlProblem] = useState('');
   const onFirstPlay = useCallback(() => { if (viewed.current) return; viewed.current = true; void reviewViewed(token, key, savedName()); }, [token, key]);
   const threads = useMemo(() => threadsOf(info?.comments ?? [], placeFromServer), [info?.comments]);
   const asName = info?.me ? info.me.name ?? 'You' : name.trim();
@@ -126,6 +127,13 @@ export function ReviewPage({ token }: { token: string }) {
     remove: async (id) => { await apply(reviewComments.remove(token, key, id, info?.version)); },
   };
   const now = () => { player.current?.pause(); return player.current?.time() ?? 0; };
+  // fetch, not a plain link: the reviewer key rides in a header so the owner's activity names them (backend getReviewDownload ?json=1).
+  const download = async () => {
+    const r = await reviewDownload(token, key, asName, info?.version);
+    if (isFailure(r)) { setDlProblem(r.error); return; }
+    setDlProblem('');
+    window.location.assign(r.url);
+  };
   const send = async (body: string, m: Moment | null, opts: { shapes?: Shape[] }) => {
     if (!info?.me) saveName(name);
     return apply(reviewComments.post(token, key, asName, body, { ...(m ?? { at: now() }), ...(opts.shapes ? { shapes: opts.shapes } : {}) }, info?.version));
@@ -148,7 +156,7 @@ export function ReviewPage({ token }: { token: string }) {
         )}
         {info?.canDownload && (
           // Frame.io and Vimeo: Download sits by the title, only when the sender allowed it.
-          <a href={`${info.downloadUrl}${asName ? `?name=${encodeURIComponent(asName)}` : ''}`} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</a>
+          <button type="button" onClick={() => void download()} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</button>
         )}
         {info && <span className={`${info.canDownload ? '' : 'ml-auto '}shrink-0 text-[13px] text-[#6B6F76]`}>{info.access === 'comment' ? 'You can comment' : 'View only'}{info.expiresAt ? ` · until ${new Date(info.expiresAt).toLocaleDateString()}` : ''}</span>}
       </header>
@@ -168,7 +176,7 @@ export function ReviewPage({ token }: { token: string }) {
               ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" drawable={Boolean(info.media.video)} onSend={send} />
               : <p className="rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]">This link is for watching. Ask the owner for a link that allows comments.</p>}
             {info.can.comment && !info.me && <ReplyEmailOptIn token={token} reviewerKey={key} />}
-            {problem && <p role="status" className="text-[13px] text-[#C42A14]">{problem}</p>}
+            {(problem || dlProblem) && <p role="status" className="text-[13px] text-[#C42A14]">{problem || dlProblem}</p>}
             <CommentThreads threads={threads} people={info.people} canComment={info.can.comment && Boolean(asName)} actions={actions} onSeek={(sec) => player.current?.seek(sec)} focus={focus} />
           </aside>
         </main>

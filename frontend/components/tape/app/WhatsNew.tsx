@@ -74,7 +74,7 @@ export function WhatsNew() {
         {unread > 0 && <span data-testid="whats-new-dot" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-hidden />}
       </button>
       {open && (
-        <div ref={panel} role="dialog" aria-label="What's new" data-testid="whats-new-panel" className={`absolute right-0 top-full z-40 mt-2 w-[min(380px,calc(100vw-32px))] ${MENU}`}>
+        <div ref={panel} role="dialog" aria-label="What's new" data-testid="whats-new-panel" className={`fixed inset-x-4 top-[72px] z-40 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px] ${MENU}`}>
           <p className="px-3 pb-1.5 pt-1 text-[15px] font-semibold">What&apos;s new in Cue</p>
           <div className="max-h-[min(440px,70vh)] overflow-y-auto border-t border-[#E3E5E8] pt-1">
             {!q.data && q.error && <LoadFailed compact error={q.error} what="what's new" onRetry={q.retry} />}

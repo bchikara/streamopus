@@ -291,14 +291,14 @@ export function LibraryPage() {
 }
 
 /**
- * No takes at all: one action, the same one-click test take as home (straight into the green room's camera and mic
+ * No takes at all: one action, the same one-click first take as home (straight into the green room's camera and mic
  * check), and Drop a file for someone who already has a recording (NN/g: an empty state is where a feature is found).
  */
 function NoTakes() {
   const { record, busy } = useStudioActions();
   return (
     <div className="space-y-4">
-      <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe, with a transcript and clips made for you. Start with a 30 second test." action={<button type="button" onClick={() => void record()} disabled={busy === 'record'} className={BTN_PRIMARY}>Record a test</button>} />
+      <EmptyState title="Nothing recorded yet." body="Your sessions land here, every track kept safe, with a transcript and clips made for you. Record your first take." action={<button type="button" onClick={() => void record()} disabled={busy === 'record'} className={BTN_PRIMARY}>Start recording</button>} />
       <DropFile compact />
     </div>
   );

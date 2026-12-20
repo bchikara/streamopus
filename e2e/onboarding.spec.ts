@@ -62,8 +62,8 @@ test('new account: questions, then a checklist that ticks itself after a test ta
     await expect(page.getByRole('button', { name: /Copy guest link/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Go live/ })).toHaveCount(0);
 
-    // Record a test take: home's one action goes through the green room into the studio.
-    await page.getByRole('button', { name: 'Record a test' }).first().click();
+    // Record a first take: home's one action (Start recording) goes through the green room into the studio.
+    await page.getByRole('button', { name: 'Start recording', exact: true }).first().click();
     await expect(page).toHaveURL(/\/studio\//, { timeout: 120_000 });
     await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
     await page.getByRole('button', { name: /^Record$/ }).click({ timeout: 120_000 });

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, History, Loader2, Sparkles, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { ASK_CUE_EVENT, OUT_LINE, openAskCue, panelState, STATE_LINE, usageLine, type AskCueOpen, type PanelState } from '@/lib/agent/view';
+import { Portal } from '../Portal';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, ICON_BTN_SM, INPUT } from '../ui';
 import { RunHistory } from './RunHistory';
 import { RunView } from './RunView';
@@ -126,16 +127,19 @@ export function AskCuePanel() {
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Portal: the app bar's backdrop-blur makes it the containing block for fixed children, which clipped this sheet to 64 px.
   return (
-    <Sheet open={open} onClose={() => setOpen(false)} width="w-[440px]" header={<div data-ask-cue><Header view={view} setView={setView} onClose={() => setOpen(false)} cue={cue} /></div>}>
-      <div ref={root} data-ask-cue data-testid="ask-cue-panel" aria-labelledby="ask-cue-title" className="space-y-4 p-4">
-        {view === 'history'
-          ? <RunHistory runs={cue.history} onOpen={(id) => { cue.openRun(id); setView('task'); }} />
-          : cue.run
-            ? <RunView run={cue.run} stopping={cue.stopping} onStop={() => void cue.stop()} onChanged={() => void cue.reload()} />
-            : <Composer cue={cue} task={task} setTask={setTask} />}
-      </div>
-    </Sheet>
+    <Portal>
+      <Sheet open={open} onClose={() => setOpen(false)} width="w-[440px]" header={<div data-ask-cue><Header view={view} setView={setView} onClose={() => setOpen(false)} cue={cue} /></div>}>
+        <div ref={root} data-ask-cue data-testid="ask-cue-panel" aria-labelledby="ask-cue-title" className="space-y-4 p-4">
+          {view === 'history'
+            ? <RunHistory runs={cue.history} onOpen={(id) => { cue.openRun(id); setView('task'); }} />
+            : cue.run
+              ? <RunView run={cue.run} stopping={cue.stopping} onStop={() => void cue.stop()} onChanged={() => void cue.reload()} />
+              : <Composer cue={cue} task={task} setTask={setTask} />}
+        </div>
+      </Sheet>
+    </Portal>
   );
 }
 

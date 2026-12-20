@@ -148,6 +148,15 @@ export async function shareActivity(id: string): Promise<ActivityLine[] | Failur
   return b.success !== false && Array.isArray(b.activity) ? (b.activity as ActivityLine[]) : fail(b, 'The activity could not be loaded.');
 }
 
+/**
+ * The file of a link that allows downloads: asked with fetch so the reviewer key goes in X-Reviewer-Key
+ * (never the URL) and the owner's activity names who downloaded; answers a 5-minute signed link.
+ */
+export async function reviewDownload(token: string, key: string | null, name: string, v?: string | null): Promise<{ url: string } | Failure> {
+  const b = await publicCall(token, withV('/download?json=1', v), { method: 'GET' }, key, name);
+  return b.success !== false && typeof b.url === 'string' ? { url: b.url } : fail(b, 'The download did not start. Try again.');
+}
+
 export const reviewComments = {
   /** The comments again, without counting an opening (live push and the slow poll). */
   read: (token: string, key: string | null, v?: string | null) => publicSet(token, withV('/comments', v), { method: 'GET' }, key, 'The comments could not be loaded.'),
