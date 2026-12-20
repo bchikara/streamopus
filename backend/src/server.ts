@@ -33,6 +33,7 @@ import scimRoutes from './routes/scimRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { guestAiGate } from './middleware/guestAiGate';
 import { noOperators } from './middleware/noOperators';
 import { viewAsGuard } from './middleware/viewAsGuard';
 import packRoutes from './routes/packRoutes';
@@ -208,6 +209,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 // No Mongo operators from the outside ({"$ne": null} in place of a token).
 app.use(noOperators);
+// Show guests never start AI work on the show they were added to: one gate before every AI route (middleware/guestAiGate.ts).
+app.use(guestAiGate);
 // Country and device of each request, for the audit log's "from where" (middleware/requestOrigin.ts).
 app.use(requestOrigin);
 // After cookies are read: a cookie-signed change from another site is refused.
