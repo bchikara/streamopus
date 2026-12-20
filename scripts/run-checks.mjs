@@ -457,6 +457,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/ai-copy-guards.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/agent/__checks__/agent-loop.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/agent/__checks__/agent-catalog.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/agent/__checks__/agent-fence.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/ai-feedback.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/metadata/__checks__/metadata-quality.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/repurpose/__checks__/repurpose.check.ts']],
