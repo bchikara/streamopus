@@ -12,6 +12,8 @@ const EVERY_MS = 60_000;
 
 export async function collabPass(now = Date.now()): Promise<void> {
   await sendDueReminders(now);
+  const { sendDigests } = await import('./notifyDigest');
+  await sendDigests(now);
 }
 
 export function startCollabTick(): void {

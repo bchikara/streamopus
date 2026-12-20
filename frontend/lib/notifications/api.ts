@@ -72,11 +72,17 @@ export const LIFECYCLE_LABELS: ReadonlyArray<{ topic: LifecycleTopic; label: str
   { topic: 'usage', label: 'Usage alerts', hint: 'When you reach 80% and 100% of a plan limit in a month.' },
 ];
 
-export interface NotificationSettings { email: NotificationKind[]; lifecycle: LifecycleTopic[]; emailAvailable: boolean }
+/** How comment and approval emails come (backend utils/notifyBatch.ts); @mentions always at once. */
+export type BatchSetting = 'immediate' | '15m' | 'hourly' | 'daily' | 'off';
+export const BATCH_LABELS: ReadonlyArray<{ value: BatchSetting; label: string }> = [
+  { value: '15m', label: 'Every 15 min' }, { value: 'hourly', label: 'Hourly' }, { value: 'daily', label: 'Daily' }, { value: 'immediate', label: 'Each at once' }, { value: 'off', label: 'Off' },
+];
+
+export interface NotificationSettings { email: NotificationKind[]; lifecycle: LifecycleTopic[]; batch: BatchSetting; emailAvailable: boolean }
 
 const isSettings = (b: Record<string, unknown>): NotificationSettings | undefined =>
   Array.isArray(b.email)
-    ? { email: b.email as NotificationKind[], lifecycle: Array.isArray(b.lifecycle) ? (b.lifecycle as LifecycleTopic[]) : [], emailAvailable: b.emailAvailable === true }
+    ? { email: b.email as NotificationKind[], lifecycle: Array.isArray(b.lifecycle) ? (b.lifecycle as LifecycleTopic[]) : [], batch: BATCH_LABELS.some((x) => x.value === b.batch) ? b.batch as BatchSetting : '15m', emailAvailable: b.emailAvailable === true }
     : undefined;
 
 export function loadNotificationSettings(): Promise<NotificationSettings> {
@@ -91,7 +97,11 @@ export async function saveLifecycleTopics(lifecycle: LifecycleTopic[]): Promise<
   return saveSettings({ lifecycle });
 }
 
-async function saveSettings(body: { email?: NotificationKind[]; lifecycle?: LifecycleTopic[] }): Promise<NotificationSettings> {
+export async function saveBatch(batch: BatchSetting): Promise<NotificationSettings> {
+  return saveSettings({ batch });
+}
+
+async function saveSettings(body: { email?: NotificationKind[]; lifecycle?: LifecycleTopic[]; batch?: BatchSetting }): Promise<NotificationSettings> {
   const r = await api.put<unknown>('/api/notifications/settings', body);
   if (r.success === false) throw failureOf(r);
   const s = isSettings(r as unknown as Record<string, unknown>);

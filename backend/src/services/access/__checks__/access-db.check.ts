@@ -124,7 +124,7 @@ async function isolation(w: World): Promise<void> {
   const sent = { sources: [{ id: String(w.otherTake), at: 0 }] };
   check((await src.knownSources(main, src.sourceIdsOf(sent), { userId: w.gus })).size === 0, 'a source id sent by a guest is dropped on save');
   check((await src.knownSources(main, src.sourceIdsOf(sent), { userId: w.gus, keep: [String(w.otherTake)] })).size === 1, 'one a member already stored stays (no data loss on a guest save)');
-  check((await src.addedSources(sent, main, { userId: w.gus })).length === 0, 'and is not played for the guest when not stored');
+  check((await src.addedSources(sent as unknown as Parameters<typeof src.addedSources>[0], main, { userId: w.gus })).length === 0, 'and is not played for the guest when not stored');
   check((await items.otherShows(w.gus, w.show)).length === 0, "the bin lists no other shows to a guest");
   check((await items.otherShows(w.ed, w.show)).length === 1, 'it does to a member');
   await Edit.collection.insertOne({ projectId: w.other, recordingId: w.otherTake, userId: new mongoose.Types.ObjectId(w.own), name: 'Private edit', timeline: { sources: [{ id: String(w.take), at: 0 }] }, createdAt: new Date(), updatedAt: new Date() });

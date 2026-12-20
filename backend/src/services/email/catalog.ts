@@ -16,7 +16,7 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notifica
  * replyTo: who a reply reaches when it is not the From address.
  */
 
-export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle';
+export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle' | 'batch';
 export type ReplyTarget = 'support' | 'sender';
 export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings' | 'lifecycle' | 'members';
 
@@ -106,6 +106,7 @@ const BASE = {
   session_reminder: { group: 'sessions', label: 'Session reminder (a day and an hour before)', required: false, unsubscribe: 'invitee', automated: true },
   session_cancelled: { group: 'sessions', label: 'Session cancelled or you were taken off it', required: true, unsubscribe: 'none', automated: true },
   workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
+  collab_digest: { group: 'notifications', label: 'Batched comment and approval updates not yet read in Cue (every 15 minutes, hourly or daily, per person)', required: false, unsubscribe: 'batch', automated: true },
   show_guest_invite: { group: 'team', label: 'A show was shared with an address that has no Cue account yet', required: true, unsubscribe: 'none', automated: true },
   webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
   webinar_ticket_resume: { group: 'webinar', label: 'Finish paying (paid registration still open)', required: true, unsubscribe: 'registrant', automated: true },

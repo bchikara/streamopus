@@ -600,6 +600,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/approvals/__checks__/post-approval-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/approvals/__checks__/approval-due-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/access/__checks__/access-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/notify-digest-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/social-schedule-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/publish-failure-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/engage/__checks__/engage-db.check.ts'], 'db'],

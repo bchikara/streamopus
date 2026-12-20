@@ -18,7 +18,9 @@ export type UnsubscribeScope =
   /** Meeting follow-ups and action item reminders to this address, from any host. */
   | { t: 'meeting'; email: string }
   /** One lifecycle topic (tips, digest, usage alerts) of one account. */
-  | { t: 'lifecycle'; userId: string; topic: LifecycleTopic };
+  | { t: 'lifecycle'; userId: string; topic: LifecycleTopic }
+  /** The batched comment and approval email of one account (utils/notifyBatch.ts): turns the batch off. */
+  | { t: 'batch'; userId: string };
 
 const b64 = (v: string): string => Buffer.from(v, 'utf8').toString('base64url');
 const unb64 = (v: string): string => Buffer.from(v, 'base64url').toString('utf8');
@@ -32,6 +34,7 @@ function payloadOf(s: UnsubscribeScope): string {
     case 'invitee': return `i|${s.sessionId}|${s.email.trim().toLowerCase()}`;
     case 'meeting': return `m|${s.email.trim().toLowerCase()}`;
     case 'lifecycle': return `l|${s.userId}|${s.topic}`;
+    case 'batch': return `b|${s.userId}`;
   }
 }
 
@@ -41,6 +44,7 @@ function scopeOf(payload: string): UnsubscribeScope | null {
   if (t === 'r' && HEX_ID.test(a ?? '') && b === undefined) return { t: 'registrant', registrantId: a };
   if (t === 'i' && HEX_ID.test(a ?? '') && b && b.includes('@') && b.length <= 254) return { t: 'invitee', sessionId: a, email: b };
   if (t === 'l' && HEX_ID.test(a ?? '') && isLifecycleTopic(b)) return { t: 'lifecycle', userId: a, topic: b };
+  if (t === 'b' && HEX_ID.test(a ?? '') && b === undefined) return { t: 'batch', userId: a };
   if (t === 'm' && a && a.includes('@') && a.length <= 254 && b === undefined) return { t: 'meeting', email: a };
   return null;
 }

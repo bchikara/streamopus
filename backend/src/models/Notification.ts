@@ -67,6 +67,10 @@ export interface INotification extends Document {
   dedupeKey: string;
   /** Where a changing event stands (upload_unfinished: stalled, gaps, failed), so a later step retitles the line instead of adding one. */
   stage?: string;
+  /** Waiting for this person's batched email (utils/notifyBatch.ts, services/notifyDigest.ts). */
+  emailPending?: boolean;
+  /** The digest pass that took it (one send per line, never twice). */
+  digestClaim?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,6 +85,8 @@ const notificationSchema = new Schema<INotification>(
     read: { type: Boolean, default: false },
     dedupeKey: { type: String, required: true, maxlength: 200 },
     stage: { type: String, maxlength: 20 },
+    emailPending: { type: Boolean },
+    digestClaim: { type: String, maxlength: 40 },
   },
   { timestamps: true },
 );
@@ -88,6 +94,8 @@ const notificationSchema = new Schema<INotification>(
 notificationSchema.index({ userId: 1, dedupeKey: 1 }, { unique: true });
 notificationSchema.index({ userId: 1, _id: -1 });
 notificationSchema.index({ userId: 1, read: 1 });
+notificationSchema.index({ emailPending: 1, userId: 1, createdAt: 1 }, { partialFilterExpression: { emailPending: true } });
+notificationSchema.index({ digestClaim: 1 }, { sparse: true });
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: NOTIFICATION_TTL_SECONDS });
 
 export const Notification = mongoose.model<INotification>('Notification', notificationSchema);

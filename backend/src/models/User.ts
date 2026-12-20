@@ -40,7 +40,7 @@ export interface IUser extends Document {
   emailChangeToken?: string;
   emailChangeExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
-  notificationPrefs?: { email: string[]; emailOff?: string[]; lifecycleOff?: string[] };
+  notificationPrefs?: { email: string[]; emailOff?: string[]; lifecycleOff?: string[]; batch?: string };
   /** Last day Cue saw the account signed in (services/lifecycle/activity.ts, at most twice a day); win-back email reads it. */
   lastActiveAt?: Date;
   /** End of the 14-day trial (utils/billing/entitlement.ts). Set at sign-up; older accounts get it on their first sign-in after the release (services/lifecycle/activity.ts). */
@@ -194,6 +194,8 @@ const userSchema = new Schema<IUser>(
       emailOff: { type: [String], default: undefined },
       /** Lifecycle email topics turned off (services/lifecycle/topics.ts: tips, digest, usage); on until turned off. */
       lifecycleOff: { type: [String], default: undefined },
+      /** How comment and approval emails are batched (utils/notifyBatch.ts): immediate, 15m (unset), hourly, daily, off. */
+      batch: { type: String, enum: ['immediate', '15m', 'hourly', 'daily', 'off'] },
     },
     meetingMemoryOff: { type: Boolean },
     useCase: {

@@ -56,6 +56,11 @@ async function offLifecycle(userId: string, topic: string): Promise<UnsubscribeR
   return r.matchedCount ? { ok: true, message: 'Done. Cue will not send you these emails any more. You can turn them back on in Settings, under Notifications.' } : NOT_FOUND;
 }
 
+async function offBatch(userId: string): Promise<UnsubscribeResult> {
+  const r = await User.updateOne({ _id: new mongoose.Types.ObjectId(userId) }, { $set: { 'notificationPrefs.batch': 'off' } });
+  return r.matchedCount ? { ok: true, message: 'Done. Comment and approval updates stay in your Cue inbox; no more emails about them. Mentions still email you. Change it in Settings, under Notifications.' } : NOT_FOUND;
+}
+
 export function applyUnsubscribe(scope: UnsubscribeScope): Promise<UnsubscribeResult> {
   switch (scope.t) {
     case 'notification': return offNotification(scope.userId, scope.kind);
@@ -63,6 +68,7 @@ export function applyUnsubscribe(scope: UnsubscribeScope): Promise<UnsubscribeRe
     case 'invitee': return offInvitee(scope.sessionId, scope.email);
     case 'meeting': return offMeetingMail(scope.email);
     case 'lifecycle': return offLifecycle(scope.userId, scope.topic);
+    case 'batch': return offBatch(scope.userId);
   }
 }
 
@@ -73,6 +79,7 @@ export function describeScope(scope: UnsubscribeScope): string {
     case 'registrant': return 'Stop all emails about this event?';
     case 'invitee': return 'Stop reminders for this session?';
     case 'meeting': return 'Stop meeting follow-ups and action item reminders?';
+    case 'batch': return 'Stop batched comment and approval emails from Cue? Mentions still email you.';
     case 'lifecycle': return scope.topic === 'digest' ? 'Stop the weekly digest from Cue?' : scope.topic === 'usage' ? 'Stop plan usage alerts from Cue?' : 'Stop tips for getting started with Cue?';
   }
 }

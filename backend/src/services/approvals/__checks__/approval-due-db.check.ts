@@ -46,6 +46,8 @@ async function main(): Promise<void> {
   const mk = (name: string, email: string) => User.create({ name, email, provider: 'local', emailVerified: true });
   const [ana, ben, cal] = await Promise.all([mk('Ana Due', 'ana.due@example.test'), mk('Ben Due', 'ben.due@example.test'), mk('Cal Due', 'cal.due@example.test')]);
   const [A, B, C] = [String(ana._id), String(ben._id), String(cal._id)];
+  // Each email at once here; batching is pinned in services/__checks__/notify-digest-db.check.ts.
+  await User.updateMany({ _id: { $in: [ana._id, ben._id, cal._id] } }, { $set: { 'notificationPrefs.batch': 'immediate' } });
   const now = new Date();
   const ws = await Workspace.create({ name: 'Due team', ownerId: ana._id, members: [{ userId: ana._id, role: 'owner', joinedAt: now }, { userId: ben._id, role: 'editor', joinedAt: now }, { userId: cal._id, role: 'editor', joinedAt: now }] });
   const show = await Project.create({ userId: ana._id, workspaceId: ws._id, name: 'Due show' });
