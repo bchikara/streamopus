@@ -13,7 +13,7 @@ import {
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
 import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata } from '../controllers/metadataController';
-import { generateRepurpose, getRepurpose, patchRepurpose, pushRepurposeNotes, restoreRepurpose } from '../controllers/repurposeController';
+import { downloadRepurposePack, generateRepurpose, getRepurpose, patchRepurpose, pushRepurposeNotes, restoreRepurpose } from '../controllers/repurposeController';
 import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers/transcriptCorrectionController';
 import { editTranslationLine, getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
@@ -86,6 +86,9 @@ router.post('/:id/metadata/generate', protect, requireActive('ai', PAYER.recordi
 
 // GET /api/recordings/:id/repurpose — show notes, blog, newsletter, X thread and LinkedIn drafts, whether AI writing is on, and this take's podcast episodes
 router.get('/:id/repurpose', protect, getRepurpose);
+
+// GET /api/recordings/:id/repurpose/pack — one ZIP of the written drafts and the caller's quote cards of this take
+router.get('/:id/repurpose/pack', protect, editorLimiter, downloadRepurposePack);
 
 // POST /api/recordings/:id/repurpose/show-notes/episode — copy the show notes into a podcast episode made from this take
 router.post('/:id/repurpose/show-notes/episode', protect, editorLimiter, pushRepurposeNotes);

@@ -24,6 +24,8 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   repurpose: ['clips', 'clippresets', 'quotecards'],
   publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'scheduledstreams', 'dripcampaigns', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs', 'audiencesnapshots', 'competitors', 'channelstats', 'crmconnections', 'crmsyncs', 'sessionembeds'],
   developer: ['webhookendpoints'],
+  // Ask Cue: what each agent run did and the person's approvals (the audit trail of what an agent proposed and who approved it). An approval restored after its 15 minutes cannot be redeemed.
+  agent: ['agentruns', 'agentconfirmations'],
   setups: ['setups', 'brands', 'docversions', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
 };
 

@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
+import { requireActive } from '../middleware/planGate';
+import { PAYER } from '../services/billing/payers';
 import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import { aiRank, previewQuote, suggestQuotes } from '../controllers/quoteController';
 import {
@@ -21,8 +23,8 @@ router.post('/preview', protect, editorLimiter, previewQuote);
 // GET /api/quotes?recordingIds=a,b — saved cards for these takes
 router.get('/', protect, listQuoteCards);
 
-// POST /api/quotes — save a card and draw its PNG
-router.post('/', protect, heavyWorkLimiter, createQuoteCard);
+// POST /api/quotes — save a card and draw its PNG. A read-only account makes nothing new (402, the take's payer, as audiograms).
+router.post('/', protect, requireActive('export', PAYER.recordingBody), heavyWorkLimiter, createQuoteCard);
 
 // GET /api/quotes/:id — one card (polled while its video is made)
 router.get('/:id', protect, getQuoteCard);

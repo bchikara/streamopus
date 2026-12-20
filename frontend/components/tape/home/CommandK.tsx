@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Search } from 'lucide-react';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { helpAnswers, matches, searchWords } from '@/lib/tools/registry';
+import { askCueCommand } from '@/lib/agent/view';
 
 /**
  * ⌘K (Raycast / Linear): every place and action in the studio by typing.
@@ -15,6 +16,9 @@ import { helpAnswers, matches, searchWords } from '@/lib/tools/registry';
  * first with the tools that do it (lib/tools/registry.ts helpAnswers), and the
  * question's filler words are dropped before matching (Descript asks its
  * assistant for a tool in plain words; Linear's palette matches any word).
+ * Anything else typed is offered to Ask Cue, the agent ("Ask Cue: <text>",
+ * lib/agent/view.ts): first when nothing matches, last otherwise (Linear
+ * and Notion hand a palette query that is not a command to their AI).
  */
 
 export interface Command { id: string; label: string; hint?: string; href?: string; run?: () => void; keywords?: string }
@@ -84,7 +88,10 @@ export function CommandK({ open, onClose, commands }: { open: boolean; onClose: 
     const words = searchWords(q);
     const answers: Command[] = helpAnswers(q);
     const hit = commands.filter((c) => matches(`${c.label} ${c.hint ?? ''} ${c.keywords ?? ''}`, words) && !answers.some((a) => a.href === c.href));
-    return [...answers, ...hit].slice(0, 10);
+    const found = [...answers, ...hit].slice(0, 10);
+    const ask = askCueCommand(q, found.length);
+    if (!ask) return found;
+    return found.length ? [...found.slice(0, 9), ask] : [ask];
   }, [commands, q]);
   useEffect(() => { if (open) { setQ(''); setI(0); setTimeout(() => input.current?.focus(), 10); } }, [open]);
   const panel = useFocusScope(open, onClose);
@@ -122,7 +129,7 @@ export function CommandK({ open, onClose, commands }: { open: boolean; onClose: 
                     {c.hint && <span className={`ml-3 shrink-0 text-[13px] ${k === i ? 'text-white/60' : 'text-[#6B6F76]'}`}>{c.hint}</span>}
                   </button>
                 </li>
-              )) : <li role="option" aria-selected={false} aria-disabled="true" className="px-3 py-3 text-[15px] text-[#6B6F76]">Nothing matches. Try a show name.</li>}
+              )) : <li role="option" aria-selected={false} aria-disabled="true" className="px-3 py-3 text-[15px] text-[#6B6F76]">Nothing matches. Try a show name, or type what you want Cue to do.</li>}
             </ul>
           </motion.div>
         </motion.div>

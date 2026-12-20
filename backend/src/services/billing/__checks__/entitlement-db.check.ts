@@ -106,6 +106,24 @@ async function home(m: M, owner: Id, member: Id) {
   return { ws, show, rec, edit, clip, ses, post, acc };
 }
 
+/**
+ * POST /api/quotes as wired in routes/quoteRoutes.ts (the gate right after protect): a quote card on a take in a
+ * read-only workspace is refused 402 'read-only', on a paid one it goes on (tracker ux-bulk-quick-wins: Make all).
+ */
+async function quoteCardGate(member: Id, paidRec: Id, endedRec: Id): Promise<void> {
+  const { default: router } = await import('../../../routes/quoteRoutes');
+  type Layer = { route?: { path: string; methods: Record<string, boolean>; stack: Array<{ handle: (req: Request, res: Response, next: () => void) => Promise<void> }> } };
+  const layer = (router.stack as unknown as Layer[]).find((l) => l.route?.path === '/' && l.route.methods.post);
+  const gate = layer?.route?.stack[1]?.handle;
+  check(Boolean(gate), 'POST /api/quotes has a gate after protect');
+  if (!gate) return;
+  const ended = await run(gate, member, {}, { recordingId: String(endedRec) });
+  check(refused(ended), 'a quote card on a read-only take is refused (402 read-only)', ended);
+  check(allowed(await run(gate, member, {}, { recordingId: String(paidRec) })), 'a quote card on a paid take goes on');
+  const none = await run(gate, member, {}, { recordingId: String(oid()) });
+  check(none.status === 404 && !none.next, 'a quote card on an unknown take is refused (404)', none);
+}
+
 async function resourceGates(m: M): Promise<void> {
   const paid = await person(m, 'paid', { trialEndsAt: new Date(Date.now() - 40 * DAY), billing: { status: 'active', plan: 'business', subscriptionId: 'sub_p' } });
   const ended = await person(m, 'ended', { trialEndsAt: new Date(Date.now() - DAY) });
@@ -138,6 +156,7 @@ async function resourceGates(m: M): Promise<void> {
     check(current === P.ws ? allowed(post) : refused(post), `${where}: a new post follows the workspace it lands in`);
   }
   check(refused(await run(requireActive('schedule', PAYER.self), ended.id)) && allowed(await run(requireActive('schedule', PAYER.self), paid.id)), 'a new session follows the caller');
+  await quoteCardGate(member.id, P.rec, X.rec);
   // Fail closed: no resource, or no account that pays for it, is never let through.
   const unknown = await run(requireActive('export', PAYER.editParam), member.id, { id: String(oid()) });
   check(unknown.status === 404 && !unknown.next, 'an unknown resource is refused (404), never let through', unknown);

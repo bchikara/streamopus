@@ -1,0 +1,219 @@
+import type { AgentUsage, Approval, RunStatus, RunStep, RunSummary } from './api';
+
+/**
+ * What the Ask Cue panel says, in plain words (pure, checked by
+ * lib/agent/__checks__/ask-cue-view.check.mjs). Everything the model wrote
+ * is shown as text only: these helpers return strings, never markup.
+ */
+
+export const ASK_CUE_EVENT = 'cue:ask-cue-open';
+export interface AskCueOpen { task?: string; start?: boolean }
+
+/** Opens the panel from anywhere (⌘K, the app bar, a recording's button). `start`: begin at once (the person typed the task themselves). */
+export function openAskCue(detail: AskCueOpen = {}): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<AskCueOpen>(ASK_CUE_EVENT, { detail }));
+}
+
+/**
+ * ⌘K's way into Ask Cue (components/tape/home/CommandK.tsx): what the person
+ * typed, when it is not a known command, becomes "Ask Cue: <text>". Offered
+ * when nothing matches, or when the text reads as a request (three words or
+ * more) even if a place matched one word of it. One or two words that match
+ * a place ("lib") never offer it. Enter opens the panel and starts the task:
+ * the person wrote it, so it needs no second press (the panel shows the
+ * steps, Stop and every approval).
+ */
+
+export interface AskCommand { id: string; label: string; hint: string; run: () => void }
+
+export function askCueText(q: string): string {
+  return q.replace(/\s+/g, ' ').trim().slice(0, 2000);
+}
+
+export function askCueCommand(q: string, found: number): AskCommand | null {
+  const text = askCueText(q);
+  if (text.length < 3) return null;
+  const words = text.split(' ').length;
+  if (found > 0 && words < 3) return null;
+  const shown = text.length > 70 ? `${text.slice(0, 69)}…` : text;
+  return { id: 'ask-cue', label: `Ask Cue: ${shown}`, hint: 'AI', run: () => openAskCue({ task: text, start: true }) };
+}
+
+/** The first job (agent-job-recording-to-posts): one recording to clips, posts and a schedule, all waiting for approval. */
+export function recordingToPostsTask(name: string): string {
+  const n = name.replace(/\s+/g, ' ').trim().slice(0, 120) || 'my latest recording';
+  return `Find the best 5 clips in "${n}", draft posts for my connected accounts, and schedule one a day starting tomorrow.`;
+}
+
+export type PanelState =
+  | { kind: 'loading' }
+  | { kind: 'unavailable' }
+  | { kind: 'read-only' }
+  | { kind: 'out'; why: 'plan' | 'month' | 'day' | 'ai' }
+  | { kind: 'ready'; tasksLeft: number | null };
+
+export function panelState(u: { usage: AgentUsage; available: boolean } | null): PanelState {
+  if (!u) return { kind: 'loading' };
+  if (!u.available) return { kind: 'unavailable' };
+  const s = u.usage;
+  if (!s.enforced) return { kind: 'ready', tasksLeft: null };
+  if (s.readOnly) return { kind: 'read-only' };
+  if (s.tasksLeft > 0) return { kind: 'ready', tasksLeft: s.tasksLeft };
+  if (s.tasksAllowed <= 0) return { kind: 'out', why: 'plan' };
+  if (s.tasksUsed >= s.tasksAllowed) return { kind: 'out', why: 'month' };
+  if (s.usedToday >= s.dailyCap) return { kind: 'out', why: 'day' };
+  return { kind: 'out', why: 'ai' };
+}
+
+export const STATE_LINE: Record<Exclude<PanelState['kind'], 'ready' | 'loading'>, string> = {
+  unavailable: 'Ask Cue is coming soon to Cue. Everything it would do still works by hand.',
+  'read-only': 'Your trial has ended, so Ask Cue is paused. Choose a plan to carry on.',
+  out: '',
+};
+
+export const OUT_LINE: Record<'plan' | 'month' | 'day' | 'ai', string> = {
+  plan: 'Ask Cue is part of a paid plan. Choose a plan to turn it on.',
+  month: 'You have used this month’s Ask Cue tasks. They come back next month, or choose a plan with more.',
+  day: 'You have used today’s Ask Cue tasks. Try again tomorrow.',
+  ai: 'Your AI allowance for this month is used up. It comes back next month, or choose a plan with more.',
+};
+
+/** One line under the box: what a task costs. */
+export function usageLine(u: AgentUsage | null, state: PanelState): string {
+  if (!u || state.kind !== 'ready') return '';
+  const held = `About $${u.estimateUsd.toFixed(2)} of AI is set aside while it works; what it does not use comes back.`;
+  if (state.tasksLeft === null) return `Uses 1 task. ${held}`;
+  return `Uses 1 of your ${state.tasksLeft} task${state.tasksLeft === 1 ? '' : 's'} left. ${held}`;
+}
+
+/** Why a start was refused, by the server's code. */
+export function refusalLine(code: string | undefined, status: number, message: string): string {
+  if (code === 'ai-unavailable') return STATE_LINE.unavailable;
+  if (code === 'busy') return 'Ask Cue is already working on a task. Stop it or wait for it to finish.';
+  if (code === 'read-only') return STATE_LINE['read-only'];
+  if (code === 'plan-feature') return OUT_LINE.plan;
+  if (code === 'agent-limit') return OUT_LINE.month;
+  if (code === 'agent-daily') return OUT_LINE.day;
+  if (code === 'ai-limit') return OUT_LINE.ai;
+  if (status === 0) return 'Cue could not be reached. Check your connection and try again.';
+  if (status === 429) return 'That is a lot of tasks at once. Wait a minute and try again.';
+  return message || 'Could not start the task. Try again.';
+}
+
+const TOOL_LABEL: Record<string, string> = {
+  recordings_list: 'Looked at your recordings',
+  recording_transcript_summary: 'Read a recording’s transcript',
+  clips_list: 'Looked at the clips',
+  accounts_list: 'Checked your connected accounts',
+  posts_list: 'Looked at your posts',
+  best_times: 'Checked the best times to post',
+  analytics_summary: 'Read your results',
+  publisher_drafts_list: 'Looked at the Publisher’s drafts',
+  clips_find: 'Looked for the best clips',
+  clip_create: 'Made a clip',
+  clip_render: 'Started making a clip’s video',
+  posts_draft: 'Wrote a post draft',
+  posts_schedule: 'Prepared a post to schedule',
+  publisher_approve_draft: 'Prepared a Publisher draft to approve',
+};
+
+export const toolLabel = (tool: string | undefined): string => (tool && TOOL_LABEL[tool]) || 'Used a tool';
+
+/** The line a step shows (plain text). Approvals are cards of their own, so they read as "waits for you". */
+export function stepLine(s: RunStep): string {
+  if (s.kind === 'text') return (s.text ?? '').trim();
+  if (s.kind === 'approval') return `${toolLabel(s.tool)}: waits for your approval`;
+  return s.ok === false ? `${toolLabel(s.tool)} (did not work)` : toolLabel(s.tool);
+}
+
+export const STATUS_LABEL: Record<RunStatus, string> = {
+  running: 'Working', done: 'Done', stopped: 'Stopped', timeout: 'Took too long', limit: 'Hit its step limit',
+  budget: 'Hit its spending limit', refused: 'Declined the task', failed: 'Did not finish',
+};
+
+/** The end line under a finished run. */
+export function endLine(status: RunStatus, reason?: string): string {
+  if (status === 'done') return 'Done. Nothing leaves Cue until you approve it.';
+  if (status === 'stopped') return 'Stopped. It was not counted as a task.';
+  if (status === 'timeout') return 'It ran out of time (5 minutes) and stopped. It was not counted as a task.';
+  if (status === 'limit') return 'It reached the most steps one task may take. What it made so far is below.';
+  if (status === 'budget') return 'It reached the most AI one task may use. What it made so far is below.';
+  if (status === 'refused') return 'Ask Cue would not do this task. Try asking another way.';
+  if (reason === 'interrupted') return 'Cue restarted while it worked, so it stopped. It was not counted as a task.';
+  return 'Something went wrong on Cue’s side and it stopped. It was not counted as a task. Try again.';
+}
+
+export const isOver = (s: RunStatus): boolean => s !== 'running';
+
+/** History row: the cost in tasks, never dollars. */
+export function runCost(r: Pick<RunSummary, 'status' | 'counted'>): string {
+  if (r.status === 'running') return 'Working';
+  return r.counted ? '1 task' : 'Not counted';
+}
+
+const PLATFORM: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' };
+export const platformName = (p: unknown): string => (typeof p === 'string' && PLATFORM[p]) || 'a connected account';
+
+export const EDITABLE_TEXT = ['title', 'description', 'caption', 'commentary', 'text'] as const;
+const FIELD_LABEL: Record<string, string> = { title: 'Title', description: 'Description', caption: 'Caption', commentary: 'Post text', text: 'Post text' };
+export const fieldLabel = (k: string): string => FIELD_LABEL[k] ?? k;
+
+export interface AccountRef { id: string; name: string; handle?: string }
+
+export interface ApprovalView {
+  what: string; platform: string; account: string; when: string;
+  /** YouTube only: private, unlisted or public. */
+  privacy: string | null;
+  /** The words, in the order shown; keys can be edited (backend approvalEdits.ts). */
+  fields: Array<{ key: string; label: string; value: string }>;
+  editable: boolean;
+  edited: boolean;
+}
+
+function whenText(p: Record<string, unknown>, fmt: (iso: string) => string): string {
+  if (p.when === 'queue') return 'At your next free posting time';
+  const at = typeof p.scheduled_at === 'string' ? p.scheduled_at : typeof p.proposed_at === 'string' ? p.proposed_at : '';
+  return at ? fmt(at) : 'At the Publisher’s proposed time';
+}
+
+export function approvalView(a: Approval, accounts: AccountRef[], fmt: (iso: string) => string): ApprovalView {
+  const p = a.preview ?? {};
+  const fields = (p.fields && typeof p.fields === 'object' ? p.fields : {}) as Record<string, unknown>;
+  const platform = platformName(p.platform);
+  const acc = accounts.find((x) => x.id === p.account_id);
+  return {
+    what: a.tool === 'publisher_approve_draft' ? `Approve a Publisher post on ${platform}` : `Schedule a post on ${platform}`,
+    platform,
+    account: acc ? `${acc.name}${acc.handle ? ` (${acc.handle})` : ''}` : 'An account that is no longer connected',
+    when: whenText(p, fmt),
+    privacy: p.platform === 'youtube' && typeof fields.privacy === 'string' ? fields.privacy : null,
+    fields: EDITABLE_TEXT.filter((k) => typeof fields[k] === 'string').map((k) => ({ key: k, label: fieldLabel(k), value: String(fields[k]) })),
+    editable: a.tool === 'posts_schedule' && a.status === 'pending',
+    edited: p.edited === true,
+  };
+}
+
+/** The edits to send: only keys the person changed. */
+export function changedEdits(view: ApprovalView, draft: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of view.fields) if (draft[f.key] !== undefined && draft[f.key] !== f.value) out[f.key] = draft[f.key];
+  if (view.privacy !== null && draft.privacy !== undefined && draft.privacy !== view.privacy) out.privacy = draft.privacy;
+  return out;
+}
+
+export const APPROVAL_STATUS: Record<string, string> = {
+  pending: 'Waiting for you', running: 'Sending', done: 'Approved', failed: 'Did not go through', declined: 'Declined', expired: 'Ran out of time',
+};
+
+/** Pending approvals the person can act on now (they carry a token). */
+export const actionable = (list: Approval[]): Approval[] => list.filter((a) => a.status === 'pending' && Boolean(a.token));
+
+/** After a refused Approve: what to say. 502 = try again (nothing happened); 409/410/403/404 = not done. */
+export function confirmFailLine(status: number, message: string): string {
+  if (status === 502 || status === 0) return 'It did not go through yet. Nothing was posted; try again.';
+  if (status === 410) return 'This approval ran out of time. Ask Cue to prepare it again.';
+  if (status === 409) return message || 'This was already decided.';
+  if (status === 403) return 'This approval is not valid any more. Close and reopen the task.';
+  if (status === 404) return 'This approval was not found.';
+  return message || 'It did not go through. Try again.';
+}

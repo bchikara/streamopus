@@ -28,7 +28,7 @@ export function fetchTransport(apiKey: string): LlmTransport {
         ...req.headers,
       },
       body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(req.timeoutMs),
+      signal: req.signal ? AbortSignal.any([req.signal, AbortSignal.timeout(req.timeoutMs)]) : AbortSignal.timeout(req.timeoutMs),
     });
     const body: unknown = await res.json().catch(() => null);
     return { status: res.status, retryAfterSec: retryAfter(res.headers), body };

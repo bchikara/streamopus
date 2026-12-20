@@ -39,8 +39,19 @@ export const ACTIVITY_ACTIONS = [
   'white_label.on', 'white_label.off', 'white_label.changed', 'domain.added', 'domain.verified', 'domain.unverified', 'domain.removed',
   'content_export.requested',
   'publishing.settings', 'autopilot.on', 'autopilot.off',
+  // Ask Cue (services/agent/audit.ts): each write an agent run made or prepared, and the person's decision on a prepared action.
+  'agent.tool_called', 'agent.action_approved', 'agent.action_declined',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/**
+ * Who or what made a change (agent-actor-audit): a person's own click, an
+ * autopilot worker, an Ask Cue agent run acting as the person (with its run
+ * id), or an API key acting as its maker. The person is always the actor;
+ * `via` says how.
+ */
+export const ACTIVITY_VIA = ['person', 'autopilot', 'agent', 'api_key'] as const;
+export type ActivityVia = (typeof ACTIVITY_VIA)[number];
 
 export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'member', 'setup', 'live', 'approval', 'developer', 'pack', 'security', 'connection', 'billing', 'brand', 'publishing'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
@@ -49,7 +60,7 @@ const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
   member: 'member', workspace: 'member', setup: 'setup', template: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
   account: 'security', two_step: 'security', sso: 'security', scim: 'security', audit: 'security', connection: 'connection', billing: 'billing',
-  brand_kit: 'brand', white_label: 'brand', domain: 'security', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
+  brand_kit: 'brand', white_label: 'brand', domain: 'security', content_export: 'export', publishing: 'publishing', autopilot: 'publishing', agent: 'publishing',
 };
 
 /**

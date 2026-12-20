@@ -10,6 +10,7 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { ownerSuspended } from '../services/trust/holds';
 import { keyRefusedBySso, SSO_KEY_MESSAGE } from '../services/sso/apiKeyPolicy';
+import { setRequestActor } from './requestOrigin';
 
 /**
  * Sign-in for the public API (/api/v1): `Authorization: Bearer cue_live_...`
@@ -104,6 +105,8 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     if (!(await withinLimit(req, res, String(row._id)))) return;
     touch(row._id, row.lastUsedAt, row.lastUsedCountry, req);
     res.locals.api = { keyId: row._id, workspaceId: ws._id, makerId: String(row.createdBy), makerRole, role, scopes: row.scopes } satisfies ApiContext;
+    // Activity lines written for this request say an API key acted (agent-actor-audit).
+    setRequestActor('api_key');
     next();
   } catch (error) {
     logger.error('API key check failed', error as Error);

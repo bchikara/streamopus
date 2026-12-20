@@ -19,3 +19,13 @@ export function estimateCostUsd(model: string, inputTokens: number, outputTokens
   const usd = (inputTokens * p.inputPerMTok + outputTokens * p.outputPerMTok) / 1_000_000;
   return Math.round(usd * 1_000_000) / 1_000_000;
 }
+
+/**
+ * A call with prompt caching (the agent loop, services/agent/loop.ts): cache
+ * reads at a twentieth of the input price, 5-minute cache writes at 1.25x.
+ */
+export function estimateCachedCostUsd(model: string, t: { input: number; output: number; cacheRead: number; cacheWrite: number }): number {
+  const p = PRICES[model] ?? FALLBACK;
+  const usd = (t.input * p.inputPerMTok + t.cacheRead * p.inputPerMTok * 0.05 + t.cacheWrite * p.inputPerMTok * 1.25 + t.output * p.outputPerMTok) / 1_000_000;
+  return Math.round(usd * 1_000_000) / 1_000_000;
+}

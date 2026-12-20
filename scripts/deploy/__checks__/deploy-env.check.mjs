@@ -40,6 +40,25 @@ const requiredVars = rows.filter((r) => r.prod === '**required**').map((r) => r.
 const notInTemplate = requiredVars.filter((v) => !templateVars.includes(v));
 t('every variable required in production is in the template', notInTemplate.length === 0, notInTemplate);
 
+// Test-only switches never belong in a production env (security review 2026-12-20): the backend ignores
+// them under NODE_ENV=production (utils/__checks__/test-stubs-prod.check.ts), and no deploy file may set them.
+const TEST_ONLY = ['AGENT_FAKE_MODEL', 'SOCIAL_STUB', 'BILLING_STUB'];
+const setsTestOnly = (text) => text.split('\n')
+  .map((l) => l.trim())
+  .filter((l) => l && !l.startsWith('#'))
+  .flatMap((l) => TEST_ONLY.filter((v) => new RegExp(`^(-\\s*)?["']?${v}["']?\\s*[=:]`).test(l)));
+t('the test-only rule catches a production env that sets one', setsTestOnly('NODE_ENV=production\nAGENT_FAKE_MODEL=1\n      - SOCIAL_STUB=true\n      BILLING_STUB: "1"\n# SOCIAL_STUB=1').join() === 'AGENT_FAKE_MODEL,SOCIAL_STUB,BILLING_STUB');
+const deployFiles = [];
+(function collect(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) collect(p);
+    else if (/\.(ya?ml|env|example)$|^\.env/.test(e.name)) deployFiles.push(p);
+  }
+})(path.join(root, 'deploy'));
+const stubbed = deployFiles.flatMap((f) => setsTestOnly(fs.readFileSync(f, 'utf8')).map((v) => `${path.relative(root, f)}: ${v}`));
+t(`no production deploy file sets ${TEST_ONLY.join(', ')}`, deployFiles.length > 0 && stubbed.length === 0, stubbed);
+
 // Frontend build-time variables (inlined by next build).
 const SKIP = new Set(['node_modules', '.next', '__checks__']);
 const publicVars = new Set();

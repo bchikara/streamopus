@@ -1,0 +1,43 @@
+import type { ApiAnswer } from '../internalApi';
+import type { JsonSchema } from '../../llm/types';
+import type { ToolContext } from './types';
+
+/**
+ * Calls one internal route for a tool and turns a refusal into a short,
+ * helpful line the model can act on (or pass to the person). The route's own
+ * message is Cue's wording; it is cut short and never logged.
+ */
+
+const short = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : '');
+
+export function refusal(a: ApiAnswer): string {
+  const msg = short(a.body.message);
+  const code = short(a.body.code);
+  if (a.status === 401) return 'The person\'s sign-in ended. Stop and ask them to sign in again.';
+  if (a.status === 402) return `The person's plan does not allow this${code ? ` (${code})` : ''}. ${msg} Stop and tell them; do not retry.`;
+  if (a.status === 403) return `Not allowed: ${msg || 'the person cannot do this here.'} Do not retry.`;
+  if (a.status === 404) return `Not found: ${msg || 'check the id with a list tool.'}`;
+  if (a.status === 409) return `Cannot do this now: ${msg || 'the item is in a state that does not allow it.'}`;
+  if (a.status === 429) return 'Cue is rate limiting this. Wait and do something else, or stop and tell the person.';
+  if (a.status === 503) return `Not set up on Cue yet: ${msg || 'this feature is coming soon.'} Tell the person.`;
+  if (a.status >= 500) return 'Cue had a problem with this. Try once more later or tell the person.';
+  return `Refused: ${msg || `status ${a.status}`}.`;
+}
+
+export async function ask(ctx: ToolContext, method: 'GET' | 'POST', path: string, o: { query?: Record<string, string>; body?: unknown; idempotencyKey?: string } = {}): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; error: string }> {
+  const a = await ctx.api.call(method, path, { ...o, signal: ctx.signal });
+  if (a.status >= 200 && a.status < 300) return { ok: true, body: a.body };
+  return { ok: false, error: refusal(a) };
+}
+
+/** A Mongo id the model passed: checked before any call, so a guessed or mangled id gets a clear answer. */
+export const isId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{24}$/.test(v);
+
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+export const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+
+/** A strict tool schema: every field required, nothing extra (strict tool use). */
+export function schema(properties: Record<string, JsonSchema>): JsonSchema {
+  return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
+}

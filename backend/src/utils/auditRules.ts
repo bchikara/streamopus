@@ -42,9 +42,12 @@ export interface AuditCsvLine {
   count: number;
   country?: string | null;
   device?: string;
+  /** How: person, autopilot, agent (with its run), api_key (agent-actor-audit). */
+  via?: string;
+  agentRunId?: string;
 }
 
-const CSV_HEAD: Cell[] = ['Time (UTC)', 'Person', 'Action', 'Kind', 'On', 'Detail', 'Times', 'Country', 'Device'];
+const CSV_HEAD: Cell[] = ['Time (UTC)', 'Person', 'Action', 'Kind', 'On', 'Detail', 'Times', 'Country', 'Device', 'Via', 'Agent run'];
 
 /**
  * The audit log as CSV (RFC 4180, BOM for Excel, formula injection defused
@@ -54,7 +57,7 @@ const CSV_HEAD: Cell[] = ['Time (UTC)', 'Person', 'Action', 'Kind', 'On', 'Detai
 export function auditCsv(lines: AuditCsvLine[], truncated: boolean): string {
   const rows: Cell[][] = [CSV_HEAD];
   for (const l of lines) {
-    rows.push([l.at, l.actor, l.action, typeOf(l.action), l.targetName || l.targetKind, l.detail ?? '', l.count, l.country ?? '', l.device ?? '']);
+    rows.push([l.at, l.actor, l.action, typeOf(l.action), l.targetName || l.targetKind, l.detail ?? '', l.count, l.country ?? '', l.device ?? '', l.via ?? 'person', l.agentRunId ?? '']);
   }
   if (truncated) rows.push([`Stopped at ${MAX_EXPORT_ROWS} rows. Narrow the dates to download the rest.`]);
   return toCsv(rows);

@@ -1,3 +1,4 @@
+import { internalIdempotency } from '../middleware/idempotency';
 import { requireActive, requireFeature } from '../middleware/planGate';
 import { PAYER } from '../services/billing/payers';
 import { Router } from 'express';
@@ -23,6 +24,7 @@ import { competitorAddLimiter } from '../middleware/analyticsLimits';
 import { getInsights, getPerformance, getPerformanceCsv, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X, going live by signing in (YouTube, Twitch) (controllers/socialController.ts, socialLiveController.ts, services/social/). */
+/** Optional Idempotency-Key on the writes the Ask Cue agent makes (middleware/idempotency.ts): a retried step never posts twice. */
 const router = Router();
 
 // The platform sends the browser back here; no sign-in header on that redirect (state + cookie say who it is).
@@ -56,7 +58,7 @@ router.delete('/competitors/:id', deleteCompetitor);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 // Its own, higher limit: scheduling a week of clips in one sitting (middleware/scaleLimits.ts).
-router.post('/posts', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), postScheduleLimiter, postPosts);
+router.post('/posts', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), postScheduleLimiter, internalIdempotency(), postPosts);
 router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
@@ -75,7 +77,7 @@ router.post('/publisher/pause', postPublisherPause);
 router.post('/publisher/run', fullAccountOnly, requireActive('publish', PAYER.targetWorkspace), heavyWorkLimiter, postPublisherRun);
 router.get('/publisher/drafts', getPublisherDrafts);
 router.patch('/publisher/drafts/:id', patchPublisherDraft);
-router.post('/publisher/drafts/:id/approve', fullAccountOnly, requireActive('publish', PAYER.draftParam), heavyWorkLimiter, postApproveDraft);
+router.post('/publisher/drafts/:id/approve', fullAccountOnly, requireActive('publish', PAYER.draftParam), heavyWorkLimiter, internalIdempotency(), postApproveDraft);
 router.post('/publisher/drafts/:id/reject', postRejectDraft);
 router.get('/publisher/log', getPublisherLog);
 // Results of published posts (controllers/socialInsightsController.ts).

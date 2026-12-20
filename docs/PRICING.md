@@ -26,6 +26,7 @@ The numbers live in ONE place: `backend/src/config/plans.ts` (`PLANS`, `TRIAL`, 
 | White label, custom domain | no | no | no | yes |
 | "Made with Cue" on exports and clips | always | removable | removable | removable |
 | AI writing per month (model cost) | $1 | $3 | $8 | $25 |
+| Ask Cue agent tasks per month ** | 8 | 25 | 70 | 200 |
 | AI avatar minutes | 1 | 5 | 20 | 60 |
 
 The trial's caps count over the whole trial, not per calendar month (a trial across a month end does not get two allowances).
@@ -41,6 +42,14 @@ From `reports/Cue infrastructure cost at scale.md` (managed stack as built, 1,00
 With every cap used in full the worst-case monthly cost is Creator $15.4, Pro $26.6, Business $53.3, i.e. **about 45% gross margin at the monthly price** even for a user who maxes everything, and about 60% once the report's video cuts land (browser-mixed restream, self-hosted SFU). Typical users use far less, so blended margin is much higher. Yearly prices are lower (Creator $24, worst case 36%), still positive for the rare maxed user. A trial account costs at most about $5 even used in full, which bounds sign-up abuse. `utils/billing/__checks__/entitlement.check.ts` fails if a change to `plans.ts` drops any paid plan below 45% worst-case margin.
 
 Live caps are the ones that matter (live video is two thirds of the bill); recording and storage caps are generous. Keep the caps stable: changing them is a pricing change, not a tuning knob.
+
+## Ask Cue agent tasks (added 2026-12-20, OWNER SIGN-OFF NEEDED on the numbers **)
+
+\*\* Suggested by the plan (`reports/AI agent that operates Cue.md`), not yet agreed by the owner: trial 8, Creator 25, Pro 70, Business 200 (`plans.ts agentTasks`); read-only 0. Re-price once real per-task cost comes out of the evals (`services/agent/__eval__`).
+
+- **One pool.** A task is one Ask Cue run. Every model turn is metered under `agent` in the same monthly AI pool as AI writing (`aiWritingUsd`), so the dollar cap and the 45% margin rule above are unchanged; the task count is what people see ("tasks left"). Tasks left = the smallest of the month's tasks left, today's cap left (at most 20 a day, `AGENT_DAILY_MAX`) and what the pool left can hold at $0.15 a task (`AGENT_TASK_ESTIMATE_USD`). A typical task is about $0.11 on Sonnet 5.5 with caching (modelled, not measured).
+- **Estimate, hold, refund.** At start the estimate is held (a pending usage row, the 24-hour hold); at the end it is released. A finished run counts as a task and its turns count against the pool; a run the person stops, or that fails, times out or is refused, is refunded (its turns never count). Per run: at most 12 model turns, 25 tool calls, 5 minutes and $0.60.
+- **Refusals** (402, `code`): `read-only`, `plan-feature` (0 tasks), `agent-limit` (month), `agent-daily`, `ai-limit` (pool). Only with `USAGE_ENFORCE`, like every limit. `GET /api/agent/usage` gives the numbers.
 
 ## Meetings (added 2026-12-19, OWNER SIGN-OFF NEEDED on the numbers *)
 

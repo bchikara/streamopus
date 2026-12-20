@@ -1,3 +1,4 @@
+import { internalIdempotency } from '../middleware/idempotency';
 import { requireActive } from '../middleware/planGate';
 import { PAYER } from '../services/billing/payers';
 import { Router } from 'express';
@@ -24,12 +25,12 @@ const router = Router();
 router.get('/', protect, listClips);
 
 // POST /api/clips/detect — (re)run detection for a recording
-router.post('/detect', protect, requireActive('ai', PAYER.recordingBody), heavyWorkLimiter, detectClipsForRecording);
+router.post('/detect', protect, requireActive('ai', PAYER.recordingBody), heavyWorkLimiter, internalIdempotency(), detectClipsForRecording);
 
 // Directed clipping: a prompt, a length range and a count, or a transcript selection (controllers/clipDirectController.ts)
 router.get('/direct/options', protect, getDirectOptions);
 router.post('/direct', protect, requireActive('ai', PAYER.recordingBody), heavyWorkLimiter, postDirect);
-router.post('/selection', protect, requireActive('ai', PAYER.recordingBody), heavyWorkLimiter, postSelection);
+router.post('/selection', protect, requireActive('ai', PAYER.recordingBody), heavyWorkLimiter, internalIdempotency(), postSelection);
 
 // PATCH /api/clips/:id — rename, or keep vs. discard
 router.patch('/:id', protect, updateClip);
@@ -79,7 +80,7 @@ router.patch('/:id/formats', protect, setClipFormats);
 router.post('/:id/fit', protect, requireActive('export', PAYER.clipParam), fitClipToFormats);
 
 // POST /api/clips/:id/render — cut the kept clip in every shape its platforms need
-router.post('/:id/render', protect, requireActive('export', PAYER.clipParam), heavyWorkLimiter, renderClipById);
+router.post('/:id/render', protect, requireActive('export', PAYER.clipParam), heavyWorkLimiter, internalIdempotency(), renderClipById);
 
 // GET /api/clips/:id/download?aspect=1:1 — short-lived signed URL for a rendered clip (the main file without aspect)
 router.get('/:id/download', protect, getClipDownloadUrl);

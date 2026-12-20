@@ -6,6 +6,8 @@ import { tokenStillValid } from '../services/tokenVersion';
 import { isStaff } from '../services/support/supportStaff';
 import { viewAsAllows } from '../utils/trustRules';
 import type { TokenPayload } from '../utils/jwt';
+import { agentGate } from '../services/agent/confirmGate';
+import { setRequestActor } from './requestOrigin';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
@@ -16,6 +18,7 @@ declare global {
         /** ms; when this sign-in last proved who the person is. */ authAt?: number;
         /** A staff member viewing as this person (read only, middleware/viewAsGuard.ts). */ viewAs?: string;
         /** The refresh family of this sign-in (utils/jwt.ts `fam`); absent on older and view-as tokens. */ family?: string;
+        /** An "Ask Cue" agent run acting as this person (utils/jwt.ts `agt`), from this server only. */ agentRunId?: string;
       };
     }
   }
@@ -56,8 +59,15 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
 
     try {
       const decoded = verifyAccessToken(token);
-      if (!(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
-      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}), ...(decoded.fam ? { family: decoded.fam } : {}) };
+      const gate = await agentGate(decoded, req);
+      if (gate === 'forbidden') {
+        res.status(403).json({ success: false, code: 'agent-needs-approval', message: 'Only an action the person approved can do this.' });
+        return;
+      }
+      if (gate !== 'ok' || !(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
+      // Every activity line this request writes says an agent run did it (agent-actor-audit).
+      if (decoded.agt) setRequestActor('agent', decoded.agt);
+      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' && !decoded.agt ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}), ...(decoded.fam ? { family: decoded.fam } : {}), ...(decoded.agt ? { agentRunId: decoded.agt } : {}) };
     } catch {
       res.status(401).json({ success: false, code: 'token-expired', message: 'Invalid or expired token. Please sign in again.' });
       return;
@@ -101,7 +111,7 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     if (token) {
       try {
         const decoded = verifyAccessToken(token);
-        if (await signInHolds(decoded, req.method, req.originalUrl)) req.user = { userId: decoded.userId, email: decoded.email, ...(decoded.va ? { viewAs: decoded.va } : {}) };
+        if (!decoded.agt && await signInHolds(decoded, req.method, req.originalUrl)) req.user = { userId: decoded.userId, email: decoded.email, ...(decoded.va ? { viewAs: decoded.va } : {}) };
       } catch {
         // Invalid token — continue without user attached
       }

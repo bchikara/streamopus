@@ -9,6 +9,7 @@ import { usePublishing } from '@/lib/social/usePublishing';
 import { formatInZone } from '@/lib/social/zoned';
 import { createDrip, planDrip, type DripAsk, type DripPlan, type DripPlatform, type PlanItem } from '@/lib/social/dripApi';
 import { PlatformMark } from './PlatformMark';
+import { preselected } from '@/lib/clips/keepMany';
 
 /**
  * Drip clips over days (tracker social-crosspost-drip). Pattern from
@@ -66,7 +67,11 @@ function Review({ plan, items, setItems }: { plan: DripPlan; items: PlanItem[]; 
   );
 }
 
-export function DripDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+/**
+ * `preselect`: clips kept a moment ago on a session's Moments (library/MomentBulk), ticked and listed first so the
+ * user does not tick them again (tracker ux-bulk-quick-wins).
+ */
+export function DripDialog({ open, onClose, onDone, preselect }: { open: boolean; onClose: () => void; onDone: () => void; preselect?: string[] }) {
   const pub = usePublishing();
   const accounts = useMemo(() => pub.accounts.filter((a) => a.platform !== 'twitch' && (a.can?.publish ?? true) && pub.platforms?.[a.platform]?.setUp), [pub.accounts, pub.platforms]);
   const [clips, setClips] = useState<SourceItem[] | null>(null);
@@ -76,7 +81,14 @@ export function DripDialog({ open, onClose, onDone }: { open: boolean; onClose: 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [key] = useState(newKey);
-  useEffect(() => { void listSources().then((r) => setClips(r.ok ? r.value.filter((s) => s.kind === 'clip') : [])); }, []);
+  useEffect(() => {
+    void listSources().then((r) => {
+      const p = preselected(r.ok ? r.value.filter((s) => s.kind === 'clip') : [], preselect ?? []);
+      setClips(p.list);
+      if (p.picked.length) setAsk((x) => ({ ...x, clips: p.picked }));
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the carried set is read once, when the dialog opens
+  }, []);
   const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const doPlan = async () => {
     setBusy(true); setProblem('');
@@ -97,6 +109,7 @@ export function DripDialog({ open, onClose, onDone }: { open: boolean; onClose: 
     <Modal open={open} onClose={onClose} title="Drip clips" description="Spread clips into your posting times over the coming days. Nothing posts until you schedule it." footer={footer} maxWidth="max-w-2xl">
       {plan ? <Review plan={plan} items={items} setItems={setItems} /> : (
         <div className="space-y-4">
+          {preselect?.length ? <p className="text-[14px] text-[#4A4E55]" data-testid="drip-carried">{ask.clips.length} kept clip{ask.clips.length === 1 ? '' : 's'} ticked. Pick the accounts.</p> : null}
           {clips === null ? <p className="text-[14px] text-[#4A4E55]">Loading clips…</p> : <Pick clips={clips} picked={ask.clips} toggle={(id) => setAsk({ ...ask, clips: flip(ask.clips, id) })} />}
           <fieldset className="flex flex-wrap gap-2"><legend className="mb-1 text-[13px] text-[#6B6F76]">Post to</legend>
             {accounts.map((a) => (

@@ -96,5 +96,5 @@ export function useRepurpose(takeId: string) {
   }, [base, put]);
 
   const cancelReplace = useCallback(() => setS((x) => ({ ...x, askReplace: null })), []);
-  return { s, generate, save, restore, pushToEpisode, cancelReplace };
+  return { s, generate, save, restore, pushToEpisode, cancelReplace, put };
 }

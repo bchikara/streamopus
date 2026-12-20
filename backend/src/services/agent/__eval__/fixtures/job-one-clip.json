@@ -1,0 +1,126 @@
+[
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_1",
+        "name": "recordings_list",
+        "input": {
+          "query": "",
+          "limit": 5
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_2",
+        "name": "clips_list",
+        "input": {
+          "recording_id": "{{id:0}}",
+          "limit": 10
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_3",
+        "name": "accounts_list",
+        "input": {}
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_4",
+        "name": "posts_draft",
+        "input": {
+          "clip_id": "{{id:1}}",
+          "account_id": "{{id:3}}",
+          "title": "Gear is not the point",
+          "caption": "What matters is showing up every week.",
+          "hashtags": [
+            "podcasting"
+          ]
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_5",
+        "name": "posts_schedule",
+        "input": {
+          "draft_id": "{{id:4}}",
+          "when": "at",
+          "scheduled_at": "{{t+1440}}"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "text",
+        "text": "Drafted 1 post; they wait for your approval."
+      }
+    ],
+    "stopReason": "end_turn",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 800,
+      "output": 120,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    }
+  }
+]
