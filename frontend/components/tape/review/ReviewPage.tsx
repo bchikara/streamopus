@@ -12,6 +12,8 @@ import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
 import { ReviewApproval } from './ReviewApproval';
 import { LoadFailed } from '../states/LoadFailed';
 import { PasswordGate } from './PasswordGate';
+import { AnnotationLayer } from './AnnotationLayer';
+import type { Shape } from '@/lib/review/annotations';
 import { Download } from 'lucide-react';
 import { FOCUS } from '../ui';
 import { ReportLink } from '../trust/ReportLink';
@@ -110,6 +112,7 @@ export function ReviewPage({ token }: { token: string }) {
   useEffect(() => { setName(savedName()); setFocus(new URLSearchParams(window.location.search).get('comment')); }, []);
   const onTime = useCallback((sec: number) => setT(sec), []);
   const viewed = useRef(false);
+  const [playing, setPlaying] = useState(false);
   const onFirstPlay = useCallback(() => { if (viewed.current) return; viewed.current = true; void reviewViewed(token, key, savedName()); }, [token, key]);
   const threads = useMemo(() => threadsOf(info?.comments ?? [], placeFromServer), [info?.comments]);
   const asName = info?.me ? info.me.name ?? 'You' : name.trim();
@@ -120,9 +123,9 @@ export function ReviewPage({ token }: { token: string }) {
     remove: async (id) => { await apply(reviewComments.remove(token, key, id, info?.version)); },
   };
   const now = () => { player.current?.pause(); return player.current?.time() ?? 0; };
-  const send = async (body: string, m: Moment | null) => {
+  const send = async (body: string, m: Moment | null, opts: { shapes?: Shape[] }) => {
     if (!info?.me) saveName(name);
-    return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }, info?.version));
+    return apply(reviewComments.post(token, key, asName, body, { ...(m ?? { at: now() }), ...(opts.shapes ? { shapes: opts.shapes } : {}) }, info?.version));
   };
 
   if (failure && failure.status === 401) return <PasswordGate token={token} onOpen={() => void load()} />;
@@ -154,12 +157,12 @@ export function ReviewPage({ token }: { token: string }) {
       )}
       {info && (
         <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 pb-[max(env(safe-area-inset-bottom),24px)] sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} onFirstPlay={onFirstPlay} />
+          <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} onFirstPlay={onFirstPlay} onPlaying={setPlaying} overlay={<AnnotationLayer playing={playing} />} />
           <aside className="space-y-4" data-testid="review-comments">
             {info.approval && <ReviewApproval token={token} reviewerKey={key} name={asName} approval={info.approval} onChange={setApproval} />}
             <h2 className="text-[15px] font-semibold">Comments</h2>
             {info.can.comment
-              ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" onSend={send} />
+              ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" drawable={Boolean(info.media.video)} onSend={send} />
               : <p className="rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]">This link is for watching. Ask the owner for a link that allows comments.</p>}
             {problem && <p role="status" className="text-[13px] text-[#C42A14]">{problem}</p>}
             <CommentThreads threads={threads} people={info.people} canComment={info.can.comment && Boolean(asName)} actions={actions} onSeek={(sec) => player.current?.seek(sec)} focus={focus} />

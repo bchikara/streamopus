@@ -14,6 +14,7 @@ import { OverlayStage } from './overlays/OverlayStage';
 import { SIDE_PANELS } from './panels';
 import { COMMENTS_PANEL } from './comments/CommentsPanel';
 import { Preview } from './preview/Preview';
+import { AnnotationLayer } from '../review/AnnotationLayer';
 import { timelineNeeds } from './timeline/geometry';
 import { overlayLanes } from './timeline/Rows';
 import { punchRows } from './timeline/PunchRow';
@@ -173,7 +174,7 @@ function Ready({ edit, source, added, access }: { edit: Edit; source: EditSource
         <>
           <div className="flex min-h-0 flex-1">
             <div className="relative flex min-w-0 flex-1 flex-col">
-              <Preview editor={editor} overlay={<OverlayStage editor={editor} />} captions={<CaptionLayer editor={editor} />} />
+              <Preview editor={editor} overlay={<><OverlayStage editor={editor} /><AnnotationLayer playing={editor.playing.playing} /></>} captions={<CaptionLayer editor={editor} />} />
               <p aria-live="polite" className={`pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
             </div>
             <Splitter axis="x" invert label="Resize the side panel" size={sideW} onSize={setSideW} onReset={resetSideW} />

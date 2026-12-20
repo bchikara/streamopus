@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, CornerDownRight, Lock, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, CornerDownRight, Lock, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { draw } from '@/lib/review/annotations';
 import { timecode } from '@/lib/edit/timeline';
 import { REMOVED_LABEL } from '@/lib/review/anchors';
 import { segments } from '@/lib/review/mentions';
@@ -68,8 +69,9 @@ function Thread({ t, people, canComment, actions, onSeek, focused }: { t: ShownT
       className={`rounded-[14px] border bg-white p-3 ${focused ? 'border-black shadow-[0_3px_0_0_#000]' : 'border-[#E3E5E8]'} ${r.resolved ? 'opacity-70' : ''}`}>
       <div className="mb-1.5 flex items-center gap-2">
         {t.time !== null
-          ? <button type="button" data-testid="comment-jump" onClick={() => onSeek(t.time as number)} title="Jump the player here" className={`rounded-full bg-black px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white hover:bg-[#2B2E33] ${FOCUS}`}>{timecode(t.time)}{t.end !== null ? ` – ${timecode(t.end)}` : ''}</button>
+          ? <button type="button" data-testid="comment-jump" onClick={() => { onSeek(t.time as number); draw.show(r.shapes); }} title={r.shapes?.length ? 'Jump the player here and show the drawing' : 'Jump the player here'} className={`rounded-full bg-black px-2 py-0.5 text-[12px] font-semibold tabular-nums text-white hover:bg-[#2B2E33] ${FOCUS}`}>{timecode(t.time)}{t.end !== null ? ` – ${timecode(t.end)}` : ''}</button>
           : <span data-testid="comment-removed" className="rounded-full bg-[#F1F2F4] px-2 py-0.5 text-[12px] font-medium text-[#4A4E55]">{REMOVED_LABEL[t.state === 'media-removed' ? 'media-removed' : 'cut']}</span>}
+        {r.shapes?.length ? <span data-testid="comment-has-drawing" title="Has a drawing on the frame" className="inline-flex items-center text-[#4A4E55]"><Pencil size={12} aria-label="Has a drawing" /></span> : null}
         {r.resolved && <span className="text-[12px] text-[#4A4E55]">Resolved{r.resolvedBy ? ` by ${r.resolvedBy}` : ''}</span>}
         {r.canResolve && (
           <button type="button" data-testid="comment-resolve" onClick={() => void actions.resolve(r.id, !r.resolved)} className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium ring-1 ring-[#E3E5E8] hover:ring-black ${FOCUS}`}>

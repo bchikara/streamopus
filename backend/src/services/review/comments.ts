@@ -5,6 +5,7 @@ import { editedToSource, placeAnchor, type Placement } from '../../utils/reviewA
 import { can, isAuthor, type Actor } from './access';
 import type { Person } from './people';
 import type { Target } from './targets';
+import { readShapes, type Shape } from '../../utils/annotations';
 
 /**
  * Reading and writing review comments for one stream (services/review/targets.ts).
@@ -13,7 +14,7 @@ import type { Target } from './targets';
  */
 
 type Id = mongoose.Types.ObjectId;
-export type CommentLean = Pick<IComment, 'parentId' | 'at' | 'end' | 'body' | 'mentions' | 'author' | 'resolved' | 'resolvedBy' | 'resolvedAt' | 'editedAt' | 'createdAt' | 'exportId' | 'internal'> & { _id: Id };
+export type CommentLean = Pick<IComment, 'parentId' | 'at' | 'end' | 'body' | 'mentions' | 'author' | 'resolved' | 'resolvedBy' | 'resolvedAt' | 'editedAt' | 'createdAt' | 'exportId' | 'internal' | 'shapes'> & { _id: Id };
 
 export interface CommentView {
   id: string; parentId: string | null; at: number | null; end: number | null; body: string;
@@ -24,13 +25,15 @@ export interface CommentView {
   canDelete: boolean; canResolve: boolean;
   /** Team only: the owner's pages show it with a lock; a review link never receives it. */
   internal: boolean;
+  /** Drawing on the frame (collab-frame-annotations), first comment of a thread only. */
+  shapes?: Shape[];
 }
 
 export function streamFilter(t: Target): Record<string, unknown> {
   return { stream: t.stream, recordingId: t.recordingId, ...(t.streamId ? { streamId: t.streamId } : {}) };
 }
 
-const FIELDS = 'parentId at end body mentions author resolved resolvedBy resolvedAt editedAt createdAt exportId internal';
+const FIELDS = 'parentId at end body mentions author resolved resolvedBy resolvedAt editedAt createdAt exportId internal shapes';
 /** What a review-link visitor may read: never an internal comment (filtered in the query, so it is never even loaded). */
 const forGuests = (guest: boolean) => (guest ? { internal: { $ne: true } } : {});
 
@@ -60,13 +63,14 @@ export function viewComments(rows: CommentLean[], t: Target, actor: Actor, peopl
       editedAt: c.editedAt ? new Date(c.editedAt).toISOString() : null,
       canDelete: can(actor, 'delete', now, authorFacts(c)), canResolve: !c.parentId && can(actor, 'resolve', now, authorFacts(root)),
       internal: c.internal === true,
+      ...(c.shapes?.length && !c.parentId ? { shapes: c.shapes } : {}),
     };
     if (placeIn?.doc && typeof c.at === 'number' && !c.parentId) view.place = placeAnchor(placeIn.doc, c.at, typeof c.end === 'number' ? c.end : undefined, placeIn.offset ?? 0);
     return view;
   });
 }
 
-export interface NewComment { body: string; at?: number; end?: number; parentId?: string; internal?: boolean }
+export interface NewComment { body: string; at?: number; end?: number; parentId?: string; internal?: boolean; shapes?: Shape[] }
 
 /** The request body as a new comment, or a reason it is refused. `limit`: the stream's length (0 when unknown). */
 export function parseNewComment(input: unknown, limit: number): NewComment | { error: string } {
@@ -79,12 +83,15 @@ export function parseNewComment(input: unknown, limit: number): NewComment | { e
     return { body, parentId: b.parentId };
   }
   const internal = b.internal === true ? { internal: true } : {};
+  const drawn = readShapes(b.shapes);
+  if ('error' in drawn) return drawn;
+  const shapes = drawn.shapes.length ? { shapes: drawn.shapes } : {};
   const max = limit > 0 ? limit + 1 : 24 * 3600;
   const at = typeof b.at === 'number' && Number.isFinite(b.at) ? b.at : Number.NaN;
   if (!(at >= 0 && at <= max)) return { error: 'Pick a moment in the video' };
   const end = typeof b.end === 'number' && Number.isFinite(b.end) ? b.end : undefined;
   if (end !== undefined && !(end > at && end <= max)) return { error: 'The end of the range must be after its start' };
-  return { body, at: Math.round(at * 1000) / 1000, ...(end !== undefined ? { end: Math.round(end * 1000) / 1000 } : {}), ...internal };
+  return { body, at: Math.round(at * 1000) / 1000, ...(end !== undefined ? { end: Math.round(end * 1000) / 1000 } : {}), ...internal, ...shapes };
 }
 
 /** Moves a time on an export's file onto its edit's source axis. Other streams keep their own clock. */
@@ -120,7 +127,7 @@ export async function createComment(t: Target, input: NewComment, author: Author
   return Comment.create({
     ownerId: t.ownerId, projectId: t.projectId, recordingId: t.recordingId, stream: t.stream, streamId: t.streamId,
     editId: t.editId, ...(viaExport ? { exportId: t.exportId } : {}), ...(input.parentId ? { parentId: input.parentId } : {}), ...time,
-    body: input.body, mentions, ...(internal ? { internal: true } : {}),
+    body: input.body, mentions, ...(internal ? { internal: true } : {}), ...(!input.parentId && input.shapes?.length ? { shapes: input.shapes } : {}),
     author: { name: author.name, ...(author.userId ? { userId: author.userId } : {}), ...(author.reviewerId ? { reviewerId: author.reviewerId } : {}), ...(author.shareId ? { shareId: author.shareId } : {}) },
   });
 }

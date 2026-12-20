@@ -5,6 +5,8 @@ import { Clock, Lock, X } from 'lucide-react';
 import { timecode } from '@/lib/edit/timeline';
 import { suggest, typingMention, type Mentionable } from '@/lib/review/mentions';
 import type { Moment } from '@/lib/review/types';
+import { draw, type Shape } from '@/lib/review/annotations';
+import { DrawTools } from './DrawTools';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, MENU, MENU_ITEM } from '../ui';
 
 /**
@@ -24,7 +26,9 @@ interface Props {
   /** Asks for a name first (a reviewer without an account). */
   askName?: { value: string; onChange: (v: string) => void };
   placeholder: string;
-  onSend: (body: string, moment: Moment | null, opts: { internal: boolean }) => Promise<boolean>;
+  onSend: (body: string, moment: Moment | null, opts: { internal: boolean; shapes?: Shape[] }) => Promise<boolean>;
+  /** Offer drawing on the frame (collab-frame-annotations): a layer over the player must be mounted. */
+  drawable?: boolean;
   /** Offer the "Team only" switch (the owner's pages; never a review link). */
   allowInternal?: boolean;
   onCancel?: () => void;
@@ -85,7 +89,7 @@ function useMentionMenu(people: ReadonlyArray<Mentionable>, box: RefObject<HTMLT
   return { menu, setMenu, update, pick, menuKey };
 }
 
-export function CommentComposer({ people, now, askName, placeholder, onSend, onCancel, autoFocus, testId = 'comment-box', allowInternal }: Props) {
+export function CommentComposer({ people, now, askName, placeholder, onSend, onCancel, autoFocus, testId = 'comment-box', allowInternal, drawable }: Props) {
   const [internal, setInternal] = useState(false);
   const [body, setBody] = useState('');
   const [moment, setMoment] = useState<Moment | null>(null);
@@ -110,7 +114,9 @@ export function CommentComposer({ people, now, askName, placeholder, onSend, onC
     if (!text || sending) return;
     if (askName && !askName.value.trim()) { setHint('Add your name first, so the owner knows who wrote this.'); return; }
     setSending(true);
-    const ok = await onSend(text, now ? moment ?? { at: Math.max(0, now()) } : null, { internal: allowInternal === true && internal });
+    const shapes = drawable ? draw.get().shapes : [];
+    const ok = await onSend(text, now ? moment ?? { at: Math.max(0, now()) } : null, { internal: allowInternal === true && internal, ...(shapes.length ? { shapes } : {}) });
+    if (ok && drawable) draw.reset();
     setSending(false);
     if (ok) { setBody(''); setMoment(null); setHint(''); }
   };
@@ -132,6 +138,7 @@ export function CommentComposer({ people, now, askName, placeholder, onSend, onC
       </div>
       {now && moment && <TimeChip moment={moment} onRetake={takeTime} onEnd={addEnd} onClearEnd={() => setMoment({ at: moment.at })} />}
       {hint && <p role="status" className="text-[12px] text-[#4A4E55]">{hint}</p>}
+      {drawable && now && <DrawTools onStart={() => { if (!moment) takeTime(); }} />}
       <div className="flex items-center justify-end gap-2">
         {allowInternal && (
           <button type="button" role="switch" aria-checked={internal} data-testid={`${testId}-internal`} onClick={() => setInternal((v) => !v)}

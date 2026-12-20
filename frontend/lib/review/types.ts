@@ -1,3 +1,5 @@
+import type { Shape } from './annotations';
+
 /**
  * Review comments and links (backend services/review/, models/Comment.ts,
  * models/ShareLink.ts). Shapes mirror the backend views.
@@ -18,6 +20,8 @@ export interface ReviewComment {
   canDelete: boolean; canResolve: boolean;
   /** Team only (never sent to a review link); absent on older answers. */
   internal?: boolean;
+  /** A drawing on the frame (collab-frame-annotations), first comment of a thread only. */
+  shapes?: Shape[];
 }
 
 export interface Person { id: string; name: string; owner?: boolean }

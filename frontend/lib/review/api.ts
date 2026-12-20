@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { LinkApproval } from '@/lib/approvals/api';
+import type { Shape } from './annotations';
 import type { Abilities, CommentSet, Moment, Person, ReviewComment, ShareAccess, ShareLinkView } from './types';
 
 /**
@@ -150,7 +151,7 @@ export async function shareActivity(id: string): Promise<ActivityLine[] | Failur
 export const reviewComments = {
   /** The comments again, without counting an opening (live push and the slow poll). */
   read: (token: string, key: string | null, v?: string | null) => publicSet(token, withV('/comments', v), { method: 'GET' }, key, 'The comments could not be loaded.'),
-  post: (token: string, key: string | null, name: string, body: string, where: Moment | { parentId: string }, v?: string | null) =>
+  post: (token: string, key: string | null, name: string, body: string, where: (Moment & { shapes?: Shape[] }) | { parentId: string }, v?: string | null) =>
     publicSet(token, withV('/comments', v), { method: 'POST', body: JSON.stringify({ name, body, ...where }) }, key, 'The comment was not saved. Try again.'),
   resolve: (token: string, key: string | null, id: string, resolved: boolean, v?: string | null) =>
     publicSet(token, withV(`/comments/${id}`, v), { method: 'PATCH', body: JSON.stringify({ resolved }) }, key, 'That did not change. Try again.'),
