@@ -37,7 +37,11 @@ function PostLine({ c }: { c: InboxComment }) {
 
 type Busy = '' | 'send' | 'draft' | 'other';
 
-export function CommentPane({ c, onChange, onLeave }: { c: InboxComment; onChange: (next: InboxComment) => void; onLeave: (next: InboxComment) => void }) {
+export function CommentPane({ c, onChange, onLeave, onText }: {
+  c: InboxComment; onChange: (next: InboxComment) => void; onLeave: (next: InboxComment) => void;
+  /** The reply as typed, so a bulk send uses what is in the box, not the older saved draft (BulkReplies). */
+  onText?: (id: string, text: string) => void;
+}) {
   const [text, setText] = useState(c.draft?.text ?? '');
   const [busy, setBusy] = useState<Busy>('');
   const [problem, setProblem] = useState('');
@@ -74,7 +78,7 @@ export function CommentPane({ c, onChange, onLeave }: { c: InboxComment; onChang
       {replyable && !quiet && (
         <div className="mt-5">
           <label htmlFor={`reply-${c.id}`} className="text-[14px] font-medium">Reply</label>
-          <textarea id={`reply-${c.id}`} ref={box} value={text} rows={4} maxLength={1000} onChange={(e) => setText(e.target.value)} onBlur={keepDraft}
+          <textarea id={`reply-${c.id}`} ref={box} value={text} rows={4} maxLength={1000} onChange={(e) => { setText(e.target.value); onText?.(c.id, e.target.value); }} onBlur={keepDraft}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
             placeholder={c.category === 'question' ? 'Write your answer' : 'Write a reply'} className={`mt-1.5 resize-y ${INPUT}`} />
           <p className="mt-1 text-[13px] text-[#6B6F76]">{c.draft && text === c.draft.text ? DRAFT_NOTE[c.draft.by] : ''}</p>
