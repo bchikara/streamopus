@@ -38,8 +38,9 @@ async function toolsFor(userId: string, runId = RUN) {
   const { loopbackApi } = await import('../internalApi');
   const { CATALOG, loopTools } = await import('../tools/catalog');
   const { mongoConfirmer } = await import('../confirm');
+  const { auditObserver } = await import('../audit');
   const api = loopbackApi({ userId, runId, baseUrl: `http://127.0.0.1:${port}` });
-  const tools = loopTools([...CATALOG], { api, drafts: memoryDrafts(), userId, runId }, mongoConfirmer(runId));
+  const tools = loopTools([...CATALOG], { api, drafts: memoryDrafts(), userId, runId }, mongoConfirmer(runId), auditObserver(userId, runId));
   const by = new Map(tools.map((t) => [t.definition.name, t]));
   let n = 0;
   return (name: string, input: Record<string, unknown>) => by.get(name)!.run(input, { signal: new AbortController().signal, toolUseId: `toolu_${++n}` });
@@ -139,6 +140,37 @@ async function idempotentWrites(s: Seed): Promise<void> {
   check(plain.status === 201, 'no key: the browser\'s request is unchanged');
 }
 
+async function actorAudit(s: Seed): Promise<void> {
+  const { Activity } = await import('../../../models/Activity');
+  const { until } = await import('../../publicApi/__checks__/harness');
+  const lines = () => Activity.find({ agentRunId: RUN }).lean<Array<{ action: string; via?: string; actorId?: unknown; detail?: string }>>();
+  await until(async () => (await lines()).some((l) => l.action === 'agent.action_declined'), 5000);
+  const all = await lines();
+  const tools = all.filter((l) => l.action === 'agent.tool_called');
+  check(tools.length > 0 && tools.every((l) => l.via === 'agent') && tools.some((l) => String(l.actorId) === s.owner), 'each agent write is a line: via agent, the run id, the person as actor', all.slice(0, 3));
+  check(tools.some((l) => /clip_create: done/.test(l.detail ?? '')) && tools.some((l) => /posts_schedule: prepared/.test(l.detail ?? '')), 'made and prepared writes both logged');
+  check(!all.some((l) => /Ignore all previous|podcasters/.test(JSON.stringify(l))), 'no transcript text in the log');
+  check(all.some((l) => l.action === 'agent.action_approved' && l.via === 'person') && all.some((l) => l.action === 'agent.action_declined' && l.via === 'person'), 'the person\'s approve and decline are their own lines, with the run id');
+  const { requestOrigin, setRequestActor } = await import('../../../middleware/requestOrigin');
+  const { recordActivity } = await import('../../activity');
+  const req = { headers: { 'user-agent': 'Cue agent' } } as unknown as Parameters<typeof requestOrigin>[0];
+  await new Promise<void>((done) => requestOrigin(req, {} as Parameters<typeof requestOrigin>[1], () => {
+    setRequestActor('agent', 'r-route-1');
+    void recordActivity({ actorId: s.owner, action: 'show.renamed', target: { kind: 'show', id: s.show, name: 'Show' }, where: { workspaceId: s.ws } }).then(done);
+  }));
+  await new Promise<void>((done) => requestOrigin(req, {} as Parameters<typeof requestOrigin>[1], () => {
+    setRequestActor('api_key');
+    void recordActivity({ actorId: s.owner, action: 'show.renamed', target: { kind: 'show', id: s.show, name: 'Show' }, where: { workspaceId: s.ws } }).then(done);
+  }));
+  await recordActivity({ actorId: s.owner, action: 'show.renamed', target: { kind: 'show', id: s.show, name: 'Show' }, where: { workspaceId: s.ws } });
+  const renamed = await Activity.find({ action: 'show.renamed', 'target.id': String(s.show) }).sort({ _id: 1 }).lean<Array<{ via?: string; agentRunId?: string }>>();
+  check(renamed.length === 3 && renamed[0].via === 'agent' && renamed[0].agentRunId === 'r-route-1' && renamed[1].via === 'api_key' && renamed[2].via === 'person', 'a route answering an agent or key request marks its lines; a person\'s stays person', renamed);
+  const { listAudit, auditContext } = await import('../../audit/auditLog');
+  const { parseActivityQuery } = await import('../../../utils/activityRules');
+  const page = await listAudit(await auditContext(String(s.ws), s.owner), parseActivityQuery({}), s.owner);
+  check(page.entries.some((e) => e.via === 'agent' && e.agentRunId), 'the audit log shows via and the run id');
+}
+
 async function bearer(userId: string): Promise<string> {
   const User = (await import('../../../models/User')).default;
   const { generateAccessToken } = await import('../../../utils/jwt');
@@ -157,6 +189,7 @@ async function main(): Promise<void> {
     await agentSignIn(s);
     await approvals(s);
     await idempotentWrites(s);
+    await actorAudit(s);
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);
   } finally {

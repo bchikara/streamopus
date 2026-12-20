@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { ConfirmError, confirmationView, declineConfirmation, redeemConfirmation } from '../services/agent/confirm';
+import { auditDecision } from '../services/agent/audit';
 
 /**
  * The person's Approve / Decline on an action an "Ask Cue" run prepared
@@ -29,6 +30,7 @@ export const postConfirm = async (req: Request, res: Response): Promise<void> =>
   try {
     const c = await redeemConfirmation(userId, String(req.params.id), (req.body as { token?: unknown } | undefined)?.token);
     const ok = c.status === 'done';
+    auditDecision(userId, String(c.runId), c.tool, 'approved', c.result?.status);
     res.status(ok ? 200 : c.status === 'pending' ? 502 : 409).json({ success: ok, confirmation: confirmationView(c), ...(ok ? {} : { message: c.result?.message ?? 'It did not go through. Try again.' }) });
   } catch (e) { fail(res, e, 'approve it'); }
 };
@@ -38,6 +40,8 @@ export const postDecline = async (req: Request, res: Response): Promise<void> =>
   const userId = personOnly(req, res);
   if (!userId) return;
   try {
-    res.json({ success: true, confirmation: confirmationView(await declineConfirmation(userId, String(req.params.id))) });
+    const c = await declineConfirmation(userId, String(req.params.id));
+    auditDecision(userId, String(c.runId), c.tool, 'declined');
+    res.json({ success: true, confirmation: confirmationView(c) });
   } catch (e) { fail(res, e, 'decline it'); }
 };
