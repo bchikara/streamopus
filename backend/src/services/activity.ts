@@ -6,7 +6,7 @@ import User from '../models/User';
 import { logger } from '../utils/logger';
 import {
   activityFilter, DEBOUNCED, foldsInto, ONCE, SESSION_GAP_MS, typeOf, visibleEntry,
-  type ActivityAction, type ActivityQuery, type ActivityType, type Viewer,
+  type ActivityAction, type ActivityQuery, type ActivityType, type ActivityVia, type Viewer,
 } from '../utils/activityRules';
 import { docHome, type OwnedDoc } from '../utils/workspaceRoles';
 import { personalWorkspace } from './workspaceAccess';
@@ -35,6 +35,9 @@ export interface ActivityInput {
   target: { kind: ActivityTargetKind; id: unknown; name?: string };
   where: ActivityWhere;
   detail?: string;
+  /** How it was done; unset = read from the request in progress (an agent or API key sign-in), else a person. Autopilot callers pass 'autopilot'. */
+  via?: ActivityVia;
+  agentRunId?: string;
 }
 
 /** The workspace a document lives in (its own, or its maker's personal one, made if missing). */
@@ -63,12 +66,20 @@ const clip = (v: string | undefined, max: number): string | undefined => (v ? v.
 
 /** Extends the same person's last save of the same thing when it is within a working session. True when it did. */
 async function fold(base: Record<string, unknown>, input: ActivityInput, targetId: string, now: Date): Promise<boolean> {
-  const prev = await Activity.findOne({ workspaceId: base.workspaceId, actorId: base.actorId, action: input.action, 'target.id': targetId, lastAt: { $gte: new Date(now.getTime() - SESSION_GAP_MS) } })
+  const prev = await Activity.findOne({ workspaceId: base.workspaceId, actorId: base.actorId, action: input.action, 'target.id': targetId, via: { $nin: ['agent', 'api_key', 'autopilot'] }, lastAt: { $gte: new Date(now.getTime() - SESSION_GAP_MS) } })
     .sort({ lastAt: -1 }).select('actorId action target lastAt').lean<Pick<IActivity, 'actorId' | 'action' | 'target' | 'lastAt'> & { _id: Id }>();
   const yes = foldsInto(prev && { actorId: prev.actorId ? String(prev.actorId) : null, action: prev.action, targetId: prev.target.id, lastAt: prev.lastAt }, { actorId: input.actorId, action: input.action, targetId, at: now });
   if (!yes || !prev) return false;
   await Activity.updateOne({ _id: prev._id }, { $set: { lastAt: now, 'target.name': base.targetName }, $inc: { count: 1 } });
   return true;
+}
+
+/** Who acted how: the line's own `via`, else the request's (an agent run or an API key), else a person. */
+function actorField(input: ActivityInput): { via: ActivityVia; agentRunId?: string } {
+  const o = currentOrigin();
+  const via = input.via ?? o?.via ?? 'person';
+  const run = input.agentRunId ?? (via === 'agent' ? o?.agentRunId : undefined);
+  return { via, ...(run ? { agentRunId: run.slice(0, 24) } : {}) };
 }
 
 /** Where the request came from (country and device, never an address), when the line is written while answering one. */
@@ -85,12 +96,14 @@ async function write(input: ActivityInput): Promise<void> {
   const actorId = input.actorId && validId(input.actorId) ? oid(input.actorId) : null;
   const targetName = clip(input.target.name, 200) ?? '';
   const base = { workspaceId: place.workspaceId, actorId, targetName };
-  if (DEBOUNCED.has(input.action) && actorId && (await fold(base, input, targetId, now))) return;
+  const actor = actorField(input);
+  // Only a person's saves fold: an agent's or a key's line stays its own, so the log says who acted how.
+  if (DEBOUNCED.has(input.action) && actorId && actor.via === 'person' && (await fold(base, input, targetId, now))) return;
   const row = {
     workspaceId: place.workspaceId, ...(place.projectId ? { projectId: place.projectId } : {}), actorId,
     ...(input.actorName ? { actorName: clip(input.actorName, 80) } : {}), action: input.action,
     target: { kind: input.target.kind, id: targetId, name: targetName }, ...(input.detail ? { detail: clip(input.detail, 200) } : {}),
-    count: 1, at: now, lastAt: now, ...originField(),
+    count: 1, at: now, lastAt: now, ...originField(), ...actor,
   };
   if (ONCE.has(input.action)) {
     await Activity.updateOne({ workspaceId: place.workspaceId, action: input.action, 'target.id': targetId }, { $setOnInsert: row }, { upsert: true });
@@ -115,9 +128,12 @@ export interface ActivityView {
   target: { kind: ActivityTargetKind; id: string; name: string }; detail?: string; count: number; at: string; lastAt: string; projectId?: string;
   /** Audit log only (owners and admins): where it came from. */
   from?: { country: string | null; device: string };
+  /** How the actor acted, when not by their own click: an agent run (with its id), autopilot, an API key. */
+  via?: ActivityVia;
+  agentRunId?: string;
 }
 
-export type Row = Pick<IActivity, 'action' | 'actorId' | 'actorName' | 'target' | 'detail' | 'count' | 'at' | 'lastAt' | 'projectId' | 'from'> & { _id: Id };
+export type Row = Pick<IActivity, 'action' | 'actorId' | 'actorName' | 'target' | 'detail' | 'count' | 'at' | 'lastAt' | 'projectId' | 'from' | 'via' | 'agentRunId'> & { _id: Id };
 
 export async function namesOf(rows: Row[]): Promise<Map<string, string>> {
   const ids = [...new Set(rows.filter((r) => r.actorId).map((r) => String(r.actorId)))];
@@ -135,6 +151,7 @@ export function viewActivity(r: Row, names: Map<string, string>, viewer: Viewer)
     target: { kind: r.target.kind, id: hidden ? '' : r.target.id, name: shown.name },
     ...(shown.detail ? { detail: shown.detail } : {}), count: r.count ?? 1,
     at: new Date(r.at).toISOString(), lastAt: new Date(r.lastAt ?? r.at).toISOString(), ...(r.projectId ? { projectId: String(r.projectId) } : {}),
+    ...(r.via && r.via !== 'person' ? { via: r.via } : {}), ...(r.agentRunId ? { agentRunId: r.agentRunId } : {}),
   };
 }
 

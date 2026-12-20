@@ -2,11 +2,17 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-12-19 (live code and 3D sources, see START HERE); 2026-12-17 (adv-scorm-lms); 2026-12-12 (edit-mask-chroma-stabilize); 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
+_Last updated: 2026-12-20 (Ask Cue backend foundations); 2026-12-19 (live code and 3D sources, see START HERE); 2026-12-17 (adv-scorm-lms); 2026-12-12 (edit-mask-chroma-stabilize); 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
 
 ---
 
 ## START HERE
+
+**2026-12-20: Ask Cue agent, phase 1 backend foundations (reports/AI agent that operates Cue.md; branch `agent-foundations`, not merged; no UI yet).** `backend/src/services/agent/`, REST `/api/agent`, notes in backend/CLAUDE.md "Ask Cue agent".
+- Tool-use loop on the plain-REST LLM transport (Sonnet 5.5, prompt caching, limits 12 turns / 25 tool calls / 5 min / $0.60, stop), 14 job-shaped tools that call Cue's own /api on loopback as the person (agent sign-in only from loopback, only on `utils/agentRoutes.ts`).
+- Tier 3 (schedule a post, approve a Publisher draft) never runs from the model: preview + single-use token, redeemed only by the person's click (`POST /api/agent/confirmations/:id/confirm`). Untrusted text fenced; no web, URL or email tools; answers plain text.
+- Idempotency-Key on the internal writes the agent uses; Activity `via` (person/autopilot/agent/api_key) + run id; AgentRun log with SSE + socket progress; `agent` meter in the AI pool shown as tasks left (8/25/70/200, OWNER SIGN-OFF in docs/PRICING.md).
+- Checks: agent-loop, agent-catalog, agent-fence (pure), agent-db, agent-runs-db, agent-eval-db (20 eval tasks, scripted + recorded fixtures; real model only with AGENT_EVAL_REAL + --spend-ok). e2e `e2e/ask-cue-api.spec.ts` (not yet run). Next: the panel (design-inspiration pass first).
 
 **2026-12-19: live code and 3D sources (tracker live-presentation-misc, rest of it; branch `presentation-sources`, not merged).** Research: OBS/StreamYard/Riverside have no code or 3D source (people screen-share VS Code or Sketchfab); Carbon / ray.so code cards (language, theme, size, line focus), VS Code Live Share "follow" and Figma spotlight (one presenter drives, everyone sees that view), Sketchfab / Google model-viewer (drag to orbit, scroll to zoom, turntable that resumes where you let go), Prezi Video (content beside the presenter).
 - Add source > Live code and 3D model (widget kinds `code`, `model`). Starting look saved with the scene; what the presenter types or turns lives on the Session (`liveSources`, by layer id, like `slides`) and is written into the stage state's scenes (`utils/liveSources.ts withLiveSources`), so the studio, guests' What viewers see, /egress and the program recording draw the same thing; the code typed live is kept with the session.

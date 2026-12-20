@@ -13,7 +13,12 @@ import { deviceLabel } from '../utils/deviceLabel';
  * address itself is never kept, as for Recent sign-ins.
  */
 
-export interface RequestOrigin { country: string | null; device: string }
+export interface RequestOrigin {
+  country: string | null; device: string;
+  /** How the signed-in caller acts (agent-actor-audit): set by middleware/authMiddleware.ts (agent sign-in) and apiKeyAuth.ts (API key); unset = a person. */
+  via?: 'agent' | 'api_key';
+  agentRunId?: string;
+}
 
 const store = new AsyncLocalStorage<RequestOrigin>();
 
@@ -28,3 +33,11 @@ export function requestOrigin(req: Request, _res: Response, next: NextFunction):
 
 /** The origin of the request in progress, or undefined outside one (a queue job, a timed sweep). */
 export const currentOrigin = (): RequestOrigin | undefined => store.getStore();
+
+/** Marks the request in progress as made by an agent run or an API key, so every activity line it writes says so. Outside a request it does nothing. */
+export function setRequestActor(via: 'agent' | 'api_key', agentRunId?: string): void {
+  const o = store.getStore();
+  if (!o) return;
+  o.via = via;
+  if (agentRunId) o.agentRunId = agentRunId;
+}

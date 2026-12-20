@@ -1,0 +1,59 @@
+[
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_13",
+        "name": "recordings_list",
+        "input": {
+          "query": "",
+          "limit": 5
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "tool_use",
+        "id": "toolu_fake_14",
+        "name": "recording_transcript_summary",
+        "input": {
+          "recording_id": "{{id:0}}"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 1500,
+      "output": 200,
+      "cacheRead": 9000,
+      "cacheWrite": 400
+    }
+  },
+  {
+    "content": [
+      {
+        "type": "text",
+        "text": "There are no clips with a file ready yet."
+      }
+    ],
+    "stopReason": "end_turn",
+    "model": "claude-sonnet-5-5",
+    "usage": {
+      "input": 800,
+      "output": 120,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    }
+  }
+]

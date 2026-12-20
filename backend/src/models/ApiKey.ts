@@ -59,10 +59,14 @@ export const ApiKey = mongoose.model<IApiKey>('ApiKey', ApiKeySchema);
  * One Idempotency-Key a key sent with a POST, with the answer given, so a
  * retried request returns the same answer instead of acting twice (Stripe's
  * rule: 24 hours; the same key with a different request is refused).
+ * `scope: 'user'` rows are the internal write routes' (middleware/idempotency.ts
+ * internalIdempotency, used by the Ask Cue agent): `keyId` then holds the
+ * person's user id and there is no workspace.
  */
 export interface IApiIdempotency extends Document {
   keyId: mongoose.Types.ObjectId;
-  workspaceId: mongoose.Types.ObjectId;
+  scope?: 'key' | 'user';
+  workspaceId?: mongoose.Types.ObjectId;
   idemKey: string;
   /** SHA-256 of method, path and body. */
   fingerprint: string;
@@ -75,7 +79,8 @@ export interface IApiIdempotency extends Document {
 
 const ApiIdempotencySchema = new Schema<IApiIdempotency>({
   keyId: { type: Schema.Types.ObjectId, ref: 'ApiKey', required: true },
-  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
+  scope: { type: String, enum: ['key', 'user'], default: 'key' },
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', index: true },
   idemKey: { type: String, required: true },
   fingerprint: { type: String, required: true },
   state: { type: String, enum: ['running', 'done'], required: true },

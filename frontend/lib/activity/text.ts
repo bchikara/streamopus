@@ -37,6 +37,7 @@ const VERB: Record<string, string> = {
   'white_label.on': 'turned on white label for', 'white_label.off': 'turned off white label for', 'white_label.changed': 'changed white label for',
   'domain.added': 'added the custom domain', 'domain.verified': 'verified the custom domain', 'domain.unverified': 'stopped serving the custom domain (its DNS records are gone)', 'domain.removed': 'removed the custom domain',
   'publishing.settings': 'changed publishing settings for', 'autopilot.on': 'turned on autopilot for', 'autopilot.off': 'turned off autopilot for',
+  'agent.tool_called': 'had Ask Cue do', 'agent.action_approved': 'approved what Ask Cue prepared:', 'agent.action_declined': 'declined what Ask Cue prepared:',
   'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of', 'pack.exported': 'exported the show pack', 'pack.built': 'made the show pack',
 };
 
