@@ -6,6 +6,7 @@ import { looksLikeToken } from '../utils/reviewToken';
 import { shareByToken, targetOfShare } from '../services/review/shares';
 import { guestRoom, linkRoom, streamKeyOf, type CloseReason } from '../services/review/commentPush';
 import { reviewPassOk } from '../services/review/linkPassword';
+import { pickVersion } from '../services/review/versionStack';
 
 /**
  * Review pages (/review/<token>) connect with the link's token instead of an
@@ -63,7 +64,8 @@ async function openLink(token: string, cookie: string | undefined): Promise<Revi
   const found = looksLikeToken(token) ? await shareByToken(token) : null;
   if (!found) return 'missing';
   if ('status' in found) return found.status === 404 ? 'missing' : 'closed';
-  const target = await targetOfShare(found.share);
+  // A stacked link plays its newest version (services/review/versionStack.ts); every version shares one comment stream.
+  const target = (await pickVersion(found.share, null))?.target ?? await targetOfShare(found.share);
   if (!target) return 'closed';
   if (!reviewPassOk(found.share, cookie)) return 'password';
   const shareId = String(found.share._id);

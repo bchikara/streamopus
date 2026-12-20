@@ -37,6 +37,7 @@ function LinkRow({ s, onChanged }: { s: ShareLinkView; onChanged: () => void }) 
     <li data-testid="share-link" data-state={s.state} className="space-y-2 p-3">
       <div className="flex items-center gap-2 text-[13px]">
         <span className="min-w-0 flex-1 truncate font-medium">{s.title}</span>
+        {s.stack && <span className="shrink-0 rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] font-medium" title="Shows the newest export; older ones can be picked on the page">Newest version</span>}
         <span className="shrink-0 text-[#6B6F76]">{off ? (s.state === 'revoked' ? 'Turned off' : 'Expired') : `${s.access === 'comment' ? 'Can comment' : 'Can view'}, ${until(s.expiresAt)}`}</span>
       </div>
       {!off && s.url && (

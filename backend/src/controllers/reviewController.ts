@@ -17,6 +17,7 @@ import { markReviewer } from '../services/review/reviewPresence';
 import { pushCommentChange } from '../services/review/commentPush';
 import { reviewPassOk, unlockLink } from '../services/review/linkPassword';
 import { recordShareActivity } from '../services/review/shareActivity';
+import { commentsOfVersion, pickVersion, type VersionView } from '../services/review/versionStack';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -32,12 +33,17 @@ const MEDIA_LINK_SEC = 3600;
 /** The name a reviewer typed earlier, sent URI-encoded in X-Reviewer-Name (only labels the owner's activity line). */
 const headerName = (v: string | undefined): string => { try { return v ? decodeURIComponent(v).slice(0, 80) : ''; } catch { return ''; } };
 
-export interface Opened { share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null }
+export interface Opened {
+  share: ShareLean; target: Target & { files?: Array<{ key: string; contentType: string }> }; actor: Actor; userName: string | null;
+  /** A stacked link (collab-link-version-stack): every version and the one shown (`?v=`, else the newest). */
+  version: { versions: VersionView[]; current: VersionView } | null;
+}
 
 export async function openedReview(req: Request, res: Response): Promise<Opened | null> {
   const found = await shareByToken(req.params.token);
   if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return null; }
-  const target = await targetOfShare(found.share);
+  const picked = await pickVersion(found.share, req.query.v);
+  const target = picked?.target ?? await targetOfShare(found.share);
   if (!target) { res.status(410).json({ success: false, message: 'What was shared here is no longer available', state: 'closed' }); return null; }
   const userId = req.user?.userId ? String(req.user.userId) : null;
   // A link with a password: everyone but the owner needs the pass from POST /unlock (services/review/linkPassword.ts).
@@ -55,14 +61,17 @@ export async function openedReview(req: Request, res: Response): Promise<Opened 
   } else {
     actor = { kind: 'reviewer', reviewerId: reviewerIdOf(req.get('x-reviewer-key'), String(found.share._id)) ?? '', link };
   }
-  return { share: found.share, target, actor, userName };
+  return { share: found.share, target, actor, userName, version: picked ? { versions: picked.versions, current: picked.current } : null };
 }
 
 async function payload(o: Opened): Promise<Record<string, unknown>> {
   const people = await peopleFor(o.target);
   const placeIn = o.share.kind === 'export' && o.target.doc ? o.target : undefined;
   // Internal (team-only) comments are never loaded for anyone but the owner (collab-internal-comments).
-  const comments = viewComments(await loadComments(o.target, o.actor.kind !== 'owner'), o.target, o.actor, people, placeIn);
+  const rows = await loadComments(o.target, o.actor.kind !== 'owner');
+  // On a stacked link each version keeps its own threads.
+  const shown = o.version ? commentsOfVersion(rows, o.version.current.id, o.version.current.latest) : rows;
+  const comments = viewComments(shown, o.target, o.actor, people, placeIn);
   return {
     success: true, comments, people: people.map(({ id, name }) => ({ id, name })), can: abilities(o.actor, Date.now()),
     me: o.actor.kind === 'reviewer' ? null : { name: o.userName, owner: o.actor.kind === 'owner' },
@@ -77,6 +86,7 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
     await recordOpen(o.share, o.actor.kind === 'member' ? o.actor.userId : null);
     void recordShareActivity(o.share, o.actor, 'opened', o.userName ?? headerName(req.get('x-reviewer-name')));
     const t = o.target;
+    const vq = o.version ? `?v=${o.version.current.id}` : '';
     const media = o.share.kind === 'export'
       ? { video: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? undefined : 'video', audio: (t.files?.[0]?.contentType ?? '').startsWith('audio/') ? 'audio' : undefined }
       : await takeMediaKeys(t.recordingId).then((k) => ({ video: k.video ? 'video' : undefined, audio: k.audio ? 'audio' : undefined }));
@@ -85,7 +95,8 @@ export const getReview = async (req: Request, res: Response): Promise<void> => {
       expiresAt: o.share.expiresAt ? new Date(o.share.expiresAt).toISOString() : null,
       approval: await linkApproval(o.share, o.actor),
       canDownload: o.share.allowDownload === true || o.actor.kind === 'owner',
-      media: { ...(media.video ? { video: `/api/review/${req.params.token}/media/video` } : {}), ...(media.audio ? { audio: `/api/review/${req.params.token}/media/audio` } : {}) },
+      media: { ...(media.video ? { video: `/api/review/${req.params.token}/media/video${vq}` } : {}), ...(media.audio ? { audio: `/api/review/${req.params.token}/media/audio${vq}` } : {}) },
+      versions: o.version?.versions ?? [], version: o.version?.current.id ?? null,
     });
   } catch (error) {
     logger.error('Open review link failed', error as Error);

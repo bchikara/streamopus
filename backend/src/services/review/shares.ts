@@ -23,9 +23,11 @@ export interface ShareView {
   id: string; kind: 'take' | 'export'; targetId: string; title: string; url: string | null; access: 'comment' | 'view';
   expiresAt: string | null; state: LinkState; opens: number; members: number; createdAt: string;
   hasPassword: boolean; allowDownload: boolean;
+  /** Follows the edit's newest export (version stack). */
+  stack: boolean;
 }
 
-export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt' | 'passHash' | 'passVer' | 'allowDownload'> & { _id: Id };
+export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt' | 'passHash' | 'passVer' | 'allowDownload' | 'stack'> & { _id: Id };
 
 const webBase = () => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
 
@@ -39,7 +41,7 @@ export function viewShare(s: ShareLean, title: string, now = Date.now()): ShareV
     id: String(s._id), kind: s.kind, targetId: String(s.kind === 'take' ? s.recordingId : s.exportId), title,
     url: state === 'open' ? reviewUrl(s.sealed) : null, access: s.access, expiresAt: s.expiresAt ? s.expiresAt.toISOString() : null,
     state, opens: s.opens ?? 0, members: (s.members ?? []).length, createdAt: new Date(s.createdAt).toISOString(),
-    hasPassword: Boolean(s.passHash), allowDownload: s.allowDownload === true,
+    hasPassword: Boolean(s.passHash), allowDownload: s.allowDownload === true, stack: s.stack === true,
   };
 }
 
@@ -49,7 +51,7 @@ export async function ownedShareTarget(kind: unknown, id: unknown, userId: strin
   return t && t.ownerId === userId ? t : null;
 }
 
-export interface NewShare { access: 'comment' | 'view'; expiresAt: Date | null; password: string | null; allowDownload: boolean }
+export interface NewShare { access: 'comment' | 'view'; expiresAt: Date | null; password: string | null; allowDownload: boolean; stack: boolean }
 
 export function parseNewShare(b: unknown, now = Date.now()): NewShare | { error: string } {
   const body = (b ?? {}) as Record<string, unknown>;
@@ -60,7 +62,8 @@ export function parseNewShare(b: unknown, now = Date.now()): NewShare | { error:
   const pass = readNewPassword(body.password ?? null);
   if ('error' in pass) return pass;
   if (body.allowDownload !== undefined && typeof body.allowDownload !== 'boolean') return { error: 'allowDownload must be true or false' };
-  return { access, expiresAt, password: pass.password, allowDownload: body.allowDownload === true };
+  if (body.stack !== undefined && typeof body.stack !== 'boolean') return { error: 'stack must be true or false' };
+  return { access, expiresAt, password: pass.password, allowDownload: body.allowDownload === true, stack: body.stack !== false };
 }
 
 export async function createShare(t: Target, kind: 'take' | 'export', input: NewShare): Promise<{ share: ShareLean; token: string } | { error: string; status: number }> {
@@ -73,6 +76,8 @@ export async function createShare(t: Target, kind: 'take' | 'export', input: New
     ...(kind === 'export' ? { exportId: t.exportId } : {}), tokenHash: hash, sealed: seal(token), access: input.access,
     ...(input.expiresAt ? { expiresAt: input.expiresAt, purgeAt: purgeAtOf({ expiresAt: input.expiresAt }) } : {}), members: [],
     ...(input.password ? { passHash: await hashPassword(input.password) } : {}), allowDownload: input.allowDownload,
+    // Only an export of an edit has versions to stack.
+    ...(kind === 'export' && t.editId ? { stack: input.stack } : {}),
   });
   return { share: row.toObject() as ShareLean, token };
 }

@@ -46,17 +46,19 @@ function useReview(token: string) {
   const [info, setInfo] = useState<ReviewInfo | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [problem, setProblem] = useState('');
+  // A stacked link's chosen version (collab-link-version-stack); null = the newest.
+  const [v, setV] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const r = await openReview(token, key, savedName());
+    const r = await openReview(token, key, savedName(), v);
     if (isFailure(r)) { setFailure(r); return; }
     setFailure(null);
     setInfo(r);
-  }, [token, key]);
+  }, [token, key, v]);
   const refresh = useCallback(async () => {
-    const r = await reviewComments.read(token, key);
+    const r = await reviewComments.read(token, key, v);
     if (isFailure(r)) { if (r.status === 410 || r.status === 404 || r.status === 401) setFailure(r); return; }
     setInfo((cur) => (cur ? { ...cur, ...r } : cur));
-  }, [token, key]);
+  }, [token, key, v]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const id = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, SLOW_POLL_MS);
@@ -72,7 +74,7 @@ function useReview(token: string) {
     return true;
   }, []);
   const setApproval = useCallback((approval: LinkApproval) => setInfo((cur) => (cur ? { ...cur, approval } : cur)), []);
-  return { key, info, failure, problem, apply, setApproval, load };
+  return { key, info, failure, problem, apply, setApproval, load, setV };
 }
 
 const HERE_MS = 20_000;
@@ -100,7 +102,7 @@ function useHere(token: string, key: string | null, name: string, open: boolean)
 }
 
 export function ReviewPage({ token }: { token: string }) {
-  const { key, info, failure, problem, apply, setApproval, load } = useReview(token);
+  const { key, info, failure, problem, apply, setApproval, load, setV } = useReview(token);
   const player = useRef<ReviewPlayerHandle>(null);
   const [name, setName] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -113,14 +115,14 @@ export function ReviewPage({ token }: { token: string }) {
   const asName = info?.me ? info.me.name ?? 'You' : name.trim();
   useHere(token, key, info?.me ? '' : name.trim(), Boolean(info));
   const actions: ThreadActions = {
-    reply: (parentId, body) => apply(reviewComments.post(token, key, asName, body, { parentId })),
-    resolve: async (id, resolved) => { await apply(reviewComments.resolve(token, key, id, resolved)); },
-    remove: async (id) => { await apply(reviewComments.remove(token, key, id)); },
+    reply: (parentId, body) => apply(reviewComments.post(token, key, asName, body, { parentId }, info?.version)),
+    resolve: async (id, resolved) => { await apply(reviewComments.resolve(token, key, id, resolved, info?.version)); },
+    remove: async (id) => { await apply(reviewComments.remove(token, key, id, info?.version)); },
   };
   const now = () => { player.current?.pause(); return player.current?.time() ?? 0; };
   const send = async (body: string, m: Moment | null) => {
     if (!info?.me) saveName(name);
-    return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }));
+    return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }, info?.version));
   };
 
   if (failure && failure.status === 401) return <PasswordGate token={token} onOpen={() => void load()} />;
@@ -131,6 +133,13 @@ export function ReviewPage({ token }: { token: string }) {
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#E3E5E8] py-3 pl-[max(env(safe-area-inset-left),20px)] pr-[max(env(safe-area-inset-right),20px)] max-sm:pl-[max(env(safe-area-inset-left),16px)] max-sm:pr-[max(env(safe-area-inset-right),16px)]">
         <span className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-bold">Cue</span>
         <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
+        {info && info.versions.length > 1 && (
+          // Frame.io's version stack: one link, a version picker by the title; comments stay with their version.
+          <select value={info.version ?? ''} onChange={(e) => { const pick = info.versions.find((x) => x.id === e.target.value); setV(pick && !pick.latest ? pick.id : null); }}
+            aria-label="Version" data-testid="review-version" className={`shrink-0 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium ${FOCUS}`}>
+            {info.versions.map((x) => <option key={x.id} value={x.id}>{`v${x.number}${x.latest ? ' (newest)' : ''} · ${new Date(x.at).toLocaleDateString()}`}</option>)}
+          </select>
+        )}
         {info?.canDownload && (
           // Frame.io and Vimeo: Download sits by the title, only when the sender allowed it.
           <a href={`${info.downloadUrl}${asName ? `?name=${encodeURIComponent(asName)}` : ''}`} data-testid="review-download" className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}><Download size={13} aria-hidden /> Download</a>
