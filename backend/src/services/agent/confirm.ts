@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { AgentConfirmation, type IAgentConfirmation } from '../../models/AgentConfirmation';
 import { logger } from '../../utils/logger';
+import { applyApprovalEdits } from './approvalEdits';
 import { loopbackApi, type InternalApi } from './internalApi';
 import type { Confirmer } from './tools/catalog';
 
@@ -84,8 +85,15 @@ export class ConfirmError extends Error {
 }
 
 /** The body actually sent: a post gets a requestKey fixed by the approval, so even the posts table refuses a second post. */
-export function bodyOf(c: Pick<IAgentConfirmation, '_id' | 'call'>): Record<string, unknown> {
-  return c.call.path === '/api/social/posts' ? { ...c.call.body, requestKey: `agentc${String(c._id)}` } : c.call.body;
+/**
+ * The body actually sent, the same for the call (execute) and the gate that
+ * lets it through (confirmGate.ts): the prepared call, with the person's own
+ * edits stored on the row at their click (approvalEdits.ts) applied on top.
+ */
+export function bodyOf(c: Pick<IAgentConfirmation, '_id' | 'call' | 'tool' | 'preview' | 'edits'>): Record<string, unknown> {
+  const edited = applyApprovalEdits(c, c.edits);
+  const body = edited.ok ? edited.body : c.call.body;
+  return c.call.path === '/api/social/posts' ? { ...body, requestKey: `agentc${String(c._id)}` } : body;
 }
 
 async function loadOwn(userId: string, id: string): Promise<IAgentConfirmation> {
@@ -111,7 +119,13 @@ async function execute(c: IAgentConfirmation, api: InternalApi): Promise<IAgentC
   return saved ?? c;
 }
 
-export async function redeemConfirmation(userId: string, id: string, token: unknown, apiFor: (userId: string, runId: string, confirmationId: string) => InternalApi = (u, r, c) => loopbackApi({ userId: u, runId: r, confirmationId: c })): Promise<IAgentConfirmation> {
+/**
+ * `edits`: the person's own changes to a prepared post, sent with their click
+ * (approvalEdits.ts: words and YouTube privacy only). Checked here, stored on
+ * the row in the same write that claims it (`edits`, read by bodyOf), and
+ * kept on its preview, so the record shows what was really scheduled.
+ */
+export async function redeemConfirmation(userId: string, id: string, token: unknown, apiFor: (userId: string, runId: string, confirmationId: string) => InternalApi = (u, r, c) => loopbackApi({ userId: u, runId: r, confirmationId: c }), edits?: unknown): Promise<IAgentConfirmation> {
   const c = await loadOwn(userId, id);
   if (!tokenMatches(token, confirmToken(String(c._id), userId, c.argsHash))) throw new ConfirmError(403, 'wrong-token', 'This approval link is not valid. Open the run again.');
   if (argsHashOf({ userId, runId: String(c.runId), tool: c.tool, input: c.input, call: c.call }) !== c.argsHash) throw new ConfirmError(409, 'changed', 'This approval changed since it was made and cannot be used.');
@@ -119,7 +133,9 @@ export async function redeemConfirmation(userId: string, id: string, token: unkn
     await AgentConfirmation.updateOne({ _id: c._id, status: 'pending' }, { $set: { status: 'expired' } });
     throw new ConfirmError(410, 'expired', 'This approval ran out. Ask Cue to prepare it again.');
   }
-  const claimed = await AgentConfirmation.findOneAndUpdate({ _id: c._id, status: 'pending', expiresAt: { $gt: new Date() } }, { $set: { status: 'running', decidedAt: new Date() } }, { new: true });
+  const edited = applyApprovalEdits(c, edits);
+  if (!edited.ok) throw new ConfirmError(400, 'edits', edited.message);
+  const claimed = await AgentConfirmation.findOneAndUpdate({ _id: c._id, status: 'pending', expiresAt: { $gt: new Date() } }, { $set: { status: 'running', decidedAt: new Date(), ...(edited.changed ? { preview: edited.preview, edits } : { edits: null }) } }, { new: true });
   if (!claimed) throw new ConfirmError(409, 'decided', 'This was already decided.');
   // The call goes with a sign-in naming this approval (`agc`): only it opens the confirm-only route, and only while running (services/agent/confirmGate.ts).
   return execute(claimed, apiFor(userId, String(claimed.runId as Id), String(claimed._id)));

@@ -65,6 +65,8 @@ export interface AiEnv {
   AGENT_INTERNAL_API_URL: string;
   /** Offline only: lets the Ask Cue evals (services/agent/__eval__/run.ts --mode=real|record) call the real model with ANTHROPIC_API_KEY. Never set in the app, CI or checks. */
   AGENT_EVAL_REAL: boolean;
+  /** Test stacks only (ignored in production): Ask Cue runs use a scripted model (services/agent/e2eModel.ts) instead of Anthropic, so the panel can be tested end to end with no key and no spend. */
+  AGENT_FAKE_MODEL: boolean;
   /** Stripe billing (config/billing.ts). Without the secret key, the webhook secret and at least one price, payments are "not set up": everyone stays on their current plan and the Billing page says so. */
   STRIPE_SECRET_KEY: string;
   /** Signing secret of the billing webhook <API>/api/billing/webhook. */
@@ -138,6 +140,7 @@ export const aiEnv: AiEnv = {
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
   AGENT_INTERNAL_API_URL: optional('AGENT_INTERNAL_API_URL', ''),
   AGENT_EVAL_REAL: bool('AGENT_EVAL_REAL', false),
+  AGENT_FAKE_MODEL: !IS_PROD && bool('AGENT_FAKE_MODEL', false),
   STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
   STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),
   STRIPE_PRICE_CREATOR_MONTHLY: optional('STRIPE_PRICE_CREATOR_MONTHLY', ''),

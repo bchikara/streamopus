@@ -23,12 +23,13 @@ function personOnly(req: Request, res: Response): string | null {
   return req.user.userId;
 }
 
-/** POST /api/agent/confirmations/:id/confirm {token}: runs the prepared action once. */
+/** POST /api/agent/confirmations/:id/confirm {token, edits?}: runs the prepared action once (with the person's own word or privacy changes, services/agent/approvalEdits.ts). */
 export const postConfirm = async (req: Request, res: Response): Promise<void> => {
   const userId = personOnly(req, res);
   if (!userId) return;
   try {
-    const c = await redeemConfirmation(userId, String(req.params.id), (req.body as { token?: unknown } | undefined)?.token);
+    const body = req.body as { token?: unknown; edits?: unknown } | undefined;
+    const c = await redeemConfirmation(userId, String(req.params.id), body?.token, undefined, body?.edits);
     const ok = c.status === 'done';
     auditDecision(userId, String(c.runId), c.tool, 'approved', c.result?.status);
     res.status(ok ? 200 : c.status === 'pending' ? 502 : 409).json({ success: ok, confirmation: confirmationView(c), ...(ok ? {} : { message: c.result?.message ?? 'It did not go through. Try again.' }) });

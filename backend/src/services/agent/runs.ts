@@ -12,6 +12,7 @@ import { AGENT_KEEP_MS, mongoConfirmer } from './confirm';
 import { plainText, taskText } from './fence';
 import { loopbackApi, type InternalApi } from './internalApi';
 import { LOOP_DEFAULTS, runAgentLoop, type LoopOptions } from './loop';
+import { e2eModel } from './e2eModel';
 import { transportModel } from './model';
 import { publish } from './progress';
 import { AGENT_SYSTEM } from './prompt';
@@ -54,10 +55,12 @@ export class RunError extends Error {
 const controllers = new Map<string, AbortController>();
 const STALE_MS = LOOP_DEFAULTS.runTimeoutMs + 2 * 60_000;
 
+/** AGENT_FAKE_MODEL (test stacks only, off in production): the scripted model, no Anthropic call. */
 export function appRunDeps(budget: RunBudget): RunDeps {
+  const fake = env.AGENT_FAKE_MODEL;
   return {
-    available: env.ANTHROPIC_API_KEY.trim().length > 0,
-    model: transportModel({ apiKey: env.ANTHROPIC_API_KEY, transport: fetchTransport(env.ANTHROPIC_API_KEY) }),
+    available: fake || env.ANTHROPIC_API_KEY.trim().length > 0,
+    model: fake ? e2eModel() : transportModel({ apiKey: env.ANTHROPIC_API_KEY, transport: fetchTransport(env.ANTHROPIC_API_KEY) }),
     modelId: LLM_MODELS.default,
     budget,
     apiFor: (userId, runId, forwardedFor) => loopbackApi({ userId, runId, forwardedFor }),

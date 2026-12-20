@@ -21,6 +21,8 @@ export interface IAgentConfirmation extends Document {
   preview: Record<string, unknown>;
   input: Record<string, unknown>;
   call: { method: 'POST'; path: string; body: Record<string, unknown> };
+  /** The person's own changes sent with their Approve (services/agent/approvalEdits.ts), applied on top of `call`; null = none. */
+  edits?: Record<string, unknown> | null;
   /** SHA-256 over user, run, tool, input and call: checked again when the click is redeemed. */
   argsHash: string;
   status: ConfirmationStatus;
@@ -41,6 +43,7 @@ const AgentConfirmationSchema = new Schema<IAgentConfirmation>({
   input: { type: Schema.Types.Mixed, default: {}, immutable: true },
   call: { type: Schema.Types.Mixed, required: true, immutable: true },
   argsHash: { type: String, required: true, immutable: true },
+  edits: { type: Schema.Types.Mixed, default: null },
   status: { type: String, enum: ['pending', 'running', 'done', 'failed', 'declined', 'expired'], default: 'pending' },
   expiresAt: { type: Date, required: true },
   decidedAt: { type: Date },
