@@ -137,15 +137,15 @@ export function CallSheetHome() {
 }
 
 /**
- * Before the first take: one calm line with one action (record a test), and
+ * Before the first take: one calm line with one action (start recording), and
  * Drop a file for someone who already has a recording (Notion's and Linear's
  * empty pages: one direct action plus the other way in).
  */
 function FirstSteps({ onRecord, busy }: { onRecord: () => void; busy: boolean }) {
   return (
     <div className="space-y-4">
-      <EmptyState title="Nothing recorded yet." body="Record a 30 second test. The green room checks your camera and mic first."
-        action={<button type="button" onClick={onRecord} disabled={busy} className={BTN_PRIMARY}>Record a test</button>} />
+      <EmptyState title="Nothing recorded yet." body="Record your first take. The green room checks your camera and mic first."
+        action={<button type="button" onClick={onRecord} disabled={busy} className={BTN_PRIMARY}>Start recording</button>} />
       <DropFile compact />
     </div>
   );
