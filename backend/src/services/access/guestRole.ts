@@ -35,9 +35,9 @@ export async function guestRoleOn(userId: string, projectId: Id): Promise<GuestR
 /** Is this person only a guest on the show (not in its workspace)? Used to keep AI features from guests. */
 export async function isGuestOnly(userId: string, projectId: unknown): Promise<boolean> {
   if (!projectId || !mongoose.Types.ObjectId.isValid(String(projectId))) return false;
-  const { projectAccess } = await import('../workspaceAccess');
-  const a = await projectAccess(userId, projectId, 'view');
-  return a.ok && Boolean(a.guest);
+  const { isShowMember } = await import('../workspaceAccess');
+  if (await isShowMember(userId, projectId)) return false;
+  return (await guestRoleOn(userId, new mongoose.Types.ObjectId(String(projectId)))) !== null;
 }
 
 /** Editor guests of a workspace not already members: each takes a seat. */

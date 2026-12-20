@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type WorkspaceRole } from '../utils/workspaceRoles';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { blockedByTwoStepRule } from './twoStep/enrolled';
+import { currentOrigin } from '../middleware/requestOrigin';
 import { guestRoleOn, guestWorkspaceRole } from './access/guestRole';
 import type { GuestRole } from '../models/ShowGuest';
 
@@ -127,6 +128,7 @@ type ProjectLean = Pick<IProject, 'userId' | 'workspaceId' | 'name'> & { _id: Id
 /** `guest`: the caller is not in the workspace, only a guest on this one show (models/ShowGuest.ts). */
 export type ProjectAccess = { ok: true; project: ProjectLean; role: WorkspaceRole; guest?: GuestRole } | { ok: false; status: 403 | 404; message: string };
 
+export const GUEST_NO_AI_MESSAGE = 'Guests on a show cannot use AI features. Ask whoever shared it to run this.';
 export const GUEST_ONLY_MESSAGE = 'You were added to this show as a guest who can comment. Ask whoever shared it for edit access.';
 export const VIEW_ONLY_MESSAGE = 'You can view and comment in this workspace, not change things. Ask an admin for Editor access.';
 
@@ -143,6 +145,8 @@ export async function projectAccess(userId: string, projectId: unknown, action: 
   const guest = project && !member ? await guestRoleOn(userId, project._id) : null;
   const role = member ?? (guest ? guestWorkspaceRole(guest) : null);
   if (!project || !can(role, 'view') || !role) return { ok: false, status: 404, message: 'Show not found' };
+  // An Ask Cue run (agent sign-in) never reads a show its person is only a guest on: the model would process it (guests get no AI).
+  if (guest && currentOrigin()?.via === 'agent') return { ok: false, status: 403, message: GUEST_NO_AI_MESSAGE };
   if (!can(role, action)) return { ok: false, status: 403, message: guest ? GUEST_ONLY_MESSAGE : VIEW_ONLY_MESSAGE };
   return { ok: true, project, role, ...(guest ? { guest } : {}) };
 }
