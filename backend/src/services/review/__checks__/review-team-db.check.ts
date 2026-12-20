@@ -87,6 +87,29 @@ async function main(): Promise<void> {
   check(seen(vw, 'comments:changed').length === n, 'and hears nothing more');
   check((await call(port, 'GET', q, { as: m.viewerToken })).status === 404, 'and REST answers 404');
 
+  // A show guest (collab-access) who may comment: comments on the show they were added to, never on another show of the workspace.
+  {
+    const User = (await import('../../../models/User')).default;
+    const { ShowGuest } = await import('../../../models/ShowGuest');
+    const { Project, Recording, Edit } = await import('../../../models/Project');
+    const { generateAccessToken } = await import('../../../utils/jwt');
+    const gid = oid();
+    await User.collection.insertOne({ _id: gid, name: 'Gus Guest', email: 'gus@example.test', tokenVersion: 0, provider: 'local' });
+    await ShowGuest.create({ projectId: f.project, workspaceId: m.ws, email: 'gus@example.test', userId: gid, role: 'commenter', invitedBy: new mongoose.Types.ObjectId(f.owner) });
+    const [p2, r2, e2] = [oid(), oid(), oid()];
+    await Project.collection.insertOne({ _id: p2, userId: new mongoose.Types.ObjectId(f.owner), workspaceId: m.ws, name: 'Other show' });
+    await Recording.collection.insertOne({ _id: r2, projectId: p2, name: 'Other take', duration: 60, status: 'ready' });
+    const cut = await Edit.collection.findOne({ _id: new mongoose.Types.ObjectId(f.edit) });
+    await Edit.collection.insertOne({ ...cut, _id: e2, projectId: p2, recordingId: r2 });
+    const gTok = generateAccessToken(await User.findById(gid) as InstanceType<typeof User>);
+    const onShow = await call(port, 'POST', '/api/comments', { as: gTok, body: { edit: f.edit, body: 'guest note', at: 6 } });
+    check(onShow.status === 201, 'a show guest commenter comments on that show', onShow.status);
+    check((await call(port, 'GET', q, { as: gTok })).status === 200, 'and reads its comments');
+    const other = await call(port, 'POST', '/api/comments', { as: gTok, body: { edit: String(e2), body: 'should not land', at: 1 } });
+    check(other.status === 404, 'but not on another show of the workspace (404)', other.status);
+    check((await call(port, 'GET', `/api/comments?edit=${String(e2)}`, { as: gTok })).status === 404, 'nor reads its comments');
+  }
+
   for (const l of [ed, vw, out, guest]) l.socket.close();
   await h.done();
   finish();
