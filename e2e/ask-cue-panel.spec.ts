@@ -171,6 +171,8 @@ test.describe('Ask Cue panel (mocked API)', () => {
     await signIn(page);
     await page.goto('/dashboard/library');
     const tools = page.getByTestId('quick-actions').first();
+    // Wait for the Library to load before deciding it has no recordings (isVisible does not wait).
+    await tools.waitFor({ state: 'visible', timeout: 30_000 }).catch(() => undefined);
     test.skip(!(await tools.isVisible().catch(() => false)), 'The test account has no recordings in its Library.');
     await tools.click();
     await page.getByTestId('quick-ask-cue').click();
