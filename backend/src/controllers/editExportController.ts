@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { Export } from '../models/Project';
 import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
-import { addedSources, sanitizeForTake } from '../services/editSources';
+import { addedSources, sanitizeForTake, sourceIdsOf } from '../services/editSources';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
 import { planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
 import { fourKGate } from '../services/export/fourK';
@@ -93,9 +93,10 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
       res.status(409).json({ success: false, code: 'rev', message: 'This edit was changed somewhere else while the export was starting. Reload the editor, then export.' });
       return;
     }
-    const clean = await sanitizeForTake(edit.timeline, recording);
+    const viewer = { userId, keep: sourceIdsOf(edit.timeline) };
+    const clean = await sanitizeForTake(edit.timeline, recording, viewer);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
-    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording, viewer));
     if (want.kind === 'video' || want.kind === 'still' || want.kind === 'gif') {
       if (!sources.some((src) => src.still || seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
       const sharp = want.resolution === '4k' ? await sharpness(sources, clean.doc) : null;
@@ -158,9 +159,10 @@ export const getExportSharpness = async (req: Request, res: Response): Promise<v
     const edit = await ownedEdit(req.params.id, userId, actionFor(req));
     const recording = edit && await ownedRecording(String(edit.recordingId), userId, actionFor(req));
     if (!edit || !recording) { notFound(res); return; }
-    const clean = await sanitizeForTake(edit.timeline, recording);
+    const viewer = { userId, keep: sourceIdsOf(edit.timeline) };
+    const clean = await sanitizeForTake(edit.timeline, recording, viewer);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
-    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording, viewer));
     const gate = await proCodecGate(edit.projectId);
     res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs(), locked: gate.locked, ...(gate.why ? { lockedWhy: gate.why } : {}) });
   } catch (error) {

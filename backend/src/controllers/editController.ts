@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Edit, Export } from '../models/Project';
 import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
-import { addedSources, sanitizeForTake } from '../services/editSources';
+import { addedSources, sanitizeForTake, sourceIdsOf } from '../services/editSources';
 import { versionAfterSave } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
@@ -127,7 +127,7 @@ export const getEdit = async (req: Request, res: Response): Promise<void> => {
     const edit = await ownedEdit(req.params.id, userIdOf(req), 'view');
     const recording = edit && await ownedRecording(String(edit.recordingId), userIdOf(req), 'view');
     if (!edit || !recording) { notFound(res); return; }
-    const [source, sources, access] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording), editAccess(req.params.id, userIdOf(req))]);
+    const [source, sources, access] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording, { userId: userIdOf(req), keep: sourceIdsOf(edit.timeline) }), editAccess(req.params.id, userIdOf(req))]);
     // `access`: whether the caller may change it (viewers see the editor read only; collab-coediting).
     res.json({ success: true, edit: view(edit), source, sources, access: { canEdit: access?.canEdit ?? false, role: access?.role ?? 'viewer' } });
   } catch (error) {
@@ -163,7 +163,7 @@ async function changesFrom(body: { name?: unknown; doc?: unknown }, edit: EditLe
   if (body.doc !== undefined) {
     const recording = await ownedRecording(String(edit.recordingId), userId);
     if (!recording) return { status: 404, message: 'Not found' };
-    const clean = await sanitizeForTake(body.doc, recording);
+    const clean = await sanitizeForTake(body.doc, recording, { userId, keep: sourceIdsOf(edit.timeline) });
     if (!clean.ok) return { status: 400, message: clean.message };
     const timeline = await keepOwnSounds(clean.doc, userId, edit.userId ? String(edit.userId) : undefined);
     set.timeline = timeline;
@@ -250,7 +250,7 @@ export const duplicateEdit = async (req: Request, res: Response): Promise<void> 
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
     }
-    const clean = await sanitizeForTake(edit.timeline, recording);
+    const clean = await sanitizeForTake(edit.timeline, recording, { userId, keep: sourceIdsOf(edit.timeline) });
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const copy = await insertEdit(userId, recording, `${edit.name.slice(0, MAX_NAME - 5)} copy`, clean.doc);
     logEdit(userId, 'edit.created', { id: copy.id, name: copy.name, projectId: edit.projectId }, `copy of ${edit.name}`);

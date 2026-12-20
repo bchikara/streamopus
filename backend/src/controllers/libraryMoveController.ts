@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { Project, Recording } from '../models/Project';
 import Session from '../models/Session';
 import { logger } from '../utils/logger';
-import { canInProject, projectAccess } from '../services/workspaceAccess';
+import { memberProjectAccess } from '../services/workspaceAccess';
 
 /**
  * POST /api/library/:key/move {showId}: move a Library item (one take,
@@ -23,14 +23,15 @@ export const moveLibraryItem = async (req: Request, res: Response): Promise<void
       res.status(400).json({ success: false, message: 'Pick a show' });
       return;
     }
-    const access = await projectAccess(userId, showId, 'edit');
+    // Guests never move takes in or out of a show (memberProjectAccess).
+    const access = await memberProjectAccess(userId, showId, 'edit');
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
     const target = access.project;
 
     // Only takes in shows the caller may change move.
     const found = await Recording.find(recId ? { _id: recId } : { sessionId: id }).select('_id projectId').lean<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId }[]>();
     const editable = new Set<string>();
-    for (const pid of new Set(found.map((r) => String(r.projectId)))) if (await canInProject(userId, pid, 'edit')) editable.add(pid);
+    for (const pid of new Set(found.map((r) => String(r.projectId)))) if ((await memberProjectAccess(userId, pid, 'edit')).ok) editable.add(pid);
     const recs = found.filter((r) => editable.has(String(r.projectId)));
     if (recs.length === 0) { res.status(404).json({ success: false, message: 'Not found in your library' }); return; }
 

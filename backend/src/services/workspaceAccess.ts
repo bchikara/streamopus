@@ -147,6 +147,19 @@ export async function projectAccess(userId: string, projectId: unknown, action: 
   return { ok: true, project, role, ...(guest ? { guest } : {}) };
 }
 
+export const GUEST_NOT_ALLOWED = 'Guests on a show cannot do this. Ask a member of the workspace.';
+
+/**
+ * projectAccess for things only workspace MEMBERS may do to a show (delete or
+ * rename it, move takes between shows, read its history): a guest on the show
+ * gets 403 (services/access/guests.ts).
+ */
+export async function memberProjectAccess(userId: string, projectId: unknown, action: WorkspaceAction): Promise<ProjectAccess> {
+  const access = await projectAccess(userId, projectId, action);
+  if (access.ok && access.guest) return { ok: false, status: 403, message: GUEST_NOT_ALLOWED };
+  return access;
+}
+
 /** The yes/no form, for the many places that answer 404 either way. */
 export async function canInProject(userId: string, projectId: unknown, action: WorkspaceAction): Promise<boolean> {
   try {
@@ -157,15 +170,28 @@ export async function canInProject(userId: string, projectId: unknown, action: W
   }
 }
 
+/** Ask about the whole workspace without a viewer: server work only (an export job reading sources already checked). */
+export const ANY_VIEWER = Symbol('any-viewer');
+
+/** Is this person a MEMBER of the show's workspace (not only a guest on the show)? */
+export async function isShowMember(userId: string, projectId: unknown): Promise<boolean> {
+  const pid = asId(projectId);
+  const show = pid ? await Project.findById(pid).select('userId workspaceId').lean<ProjectLean>() : null;
+  return Boolean(show && (await roleForDoc(userId, show)));
+}
+
 /**
  * The shows in the same workspace as this one (itself included), for the
  * editor's media bin and added sources: an edit may use any show of its
- * workspace, never another workspace's.
+ * workspace, never another workspace's. Only for a MEMBER of that workspace:
+ * a guest on the show (or anyone else) gets the show alone (security review
+ * 2026-12-20: a guest must never reach the workspace's other shows).
  */
-export async function sameWorkspaceShows(projectId: unknown): Promise<Id[]> {
+export async function sameWorkspaceShows(projectId: unknown, viewer: string | typeof ANY_VIEWER): Promise<Id[]> {
   const pid = asId(projectId);
   const show = pid ? await Project.findById(pid).select('userId workspaceId').lean<ProjectLean>() : null;
   if (!show) return pid ? [pid] : [];
+  if (viewer !== ANY_VIEWER && !(await roleForDoc(viewer, show))) return [show._id];
   return (await Project.find(await homeFilter(show)).distinct('_id')) as Id[];
 }
 

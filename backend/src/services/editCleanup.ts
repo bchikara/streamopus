@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { buildEditSource, type EditSource, type OwnedRecording } from './editSource';
-import { oneSource } from './editSources';
+import { oneSource, type SourceViewer } from './editSources';
 import { sourceActivity } from './editShots';
 import { peaksFor, type PeaksTrack } from './trackPeaks';
 import { FILLER_LANGS, findFillers, findSilences, type CleanupWord, type Filler, type Silence } from '../utils/cleanupDetect';
@@ -99,9 +99,9 @@ async function cleanupSource(source: EditSource, ask: CleanupAsk): Promise<Sourc
   return { fillers: wordItems(words, ask, fillersSupported), silences, boring, boringState, language, fillersSupported, silencesSupported };
 }
 
-export async function cleanupFor(recording: OwnedRecording, ask: CleanupAsk): Promise<CleanupAnswer> {
+export async function cleanupFor(recording: OwnedRecording, ask: CleanupAsk, viewer: SourceViewer): Promise<CleanupAnswer> {
   const started = Date.now();
-  const added = (await Promise.all(ask.sources.map((id) => oneSource(recording, id)))).filter((s): s is EditSource => s !== null);
+  const added = (await Promise.all(ask.sources.map((id) => oneSource(recording, id, viewer)))).filter((s): s is EditSource => s !== null);
   const take = await buildEditSource(recording);
   const [main, ...rest] = await Promise.all([take, ...added].map((s) => cleanupSource(s, ask)));
   if (main === 'preparing' || rest.some((r) => r === 'preparing')) return { status: 'preparing' };

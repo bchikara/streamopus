@@ -31,7 +31,7 @@ export class ApprovalError extends Error {
 function fail(status: number, message: string): never { throw new ApprovalError(status, message); }
 function check(v: Verdict): void { if (!v.ok) fail(v.status, v.message); }
 
-interface Loaded { t: ApprovalTarget; ws: WorkspaceRules | null; role: WorkspaceRole; row: ApprovalRow | null; state: ApprovalState }
+interface Loaded { t: ApprovalTarget; ws: WorkspaceRules | null; role: WorkspaceRole; row: ApprovalRow | null; state: ApprovalState; guest: boolean }
 
 /** The target, the caller's role over its show, and its approval. 404 when the caller cannot see it. */
 export async function loadFor(userId: string, kind: unknown, id: unknown): Promise<Loaded> {
@@ -39,7 +39,7 @@ export async function loadFor(userId: string, kind: unknown, id: unknown): Promi
   const access = t ? await projectAccess(userId, t.projectId, 'view') : null;
   if (!t || !access?.ok) return fail(404, 'Not found');
   const [ws, row] = await Promise.all([workspaceRules(t.workspaceId), approvalRow(t.kind, t.id)]);
-  return { t, ws, role: access.role, row, state: stateOf(row) };
+  return { t, ws, role: access.role, row, state: stateOf(row), guest: Boolean(access.guest) };
 }
 
 /** An open review link of the target that allows comments (approval through links needs one). */
@@ -105,6 +105,8 @@ function namedApprovers(ws: WorkspaceRules | null, raw: unknown, requesterId: st
 export async function requestApproval(userId: string, kind: unknown, id: unknown, body: RequestBody): Promise<void> {
   const l = await loadFor(userId, kind, id);
   if (!canRequest(l.role)) fail(403, 'Viewers cannot ask for approval. Ask an admin for Editor access.');
+  // A guest on the show never names workspace members (they cannot see the member list).
+  if (l.guest) fail(403, 'Guests on a show cannot ask for approval. Ask whoever shared it.');
   if (!l.t.ready) fail(409, 'Only a finished export can be sent for approval.');
   const approvers = namedApprovers(l.ws, body.approvers, userId);
   const viaLink = body.viaLink === true;
@@ -236,7 +238,7 @@ export function abilitiesOf(l: Loaded, userId: string): { request: boolean; deci
   const role = roleOf(l.ws, userId) ?? l.role;
   const isApprover = l.state.approvers.some((a) => a.userId === userId);
   return {
-    request: canRequest(l.role) && l.t.ready && l.state.status !== 'in_review' && l.state.status !== 'approved',
+    request: !l.guest && canRequest(l.role) && l.t.ready && l.state.status !== 'in_review' && l.state.status !== 'approved',
     decide: decideVerdict(l.state, { kind: 'member', userId, role }).ok,
     withdraw: withdrawVerdict(l.state, userId, role).ok,
     reopen: reopenVerdict(l.state, role).ok,

@@ -97,6 +97,50 @@ async function guests(w: World): Promise<void> {
   check(!(await acc.projectAccess(w.gus, w.show, 'view')).ok, 'a removed guest loses access');
 }
 
+/**
+ * Security review 2026-12-20: nothing widens a guest to the workspace. An
+ * editor guest on the shared show cannot add or keep another show's
+ * recordings in an edit, list the other shows or their edits, read the
+ * show's history (member names), see the approval member list, or delete,
+ * rename or move takes of the show.
+ */
+async function isolation(w: World): Promise<void> {
+  const g = await import('../guests');
+  const acc = await import('../../workspaceAccess');
+  const src = await import('../../editSources');
+  const items = await import('../../mediaBin/items');
+  const flow = await import('../../approvals/flow');
+  const { ownedRecording } = await import('../../editSource');
+  const { Edit } = await import('../../../models/Project');
+  await g.addGuest(w.own, w.show, { email: 'gus.ac@example.test', role: 'editor' });
+  check((await acc.sameWorkspaceShows(w.show, w.gus)).map(String).join() === String(w.show), 'a guest widens to their one show only');
+  check((await acc.sameWorkspaceShows(w.show, w.ed)).length === 2, 'a member widens to the whole workspace');
+  const main = await ownedRecording(String(w.take), w.gus);
+  check(main !== null, 'the editor guest opens the shared take in the editor');
+  if (!main) return;
+  check((await src.oneSource(main, String(w.otherTake), { userId: w.gus })) === null, "a guest cannot add another show's recording to an edit");
+  const memberMain = await ownedRecording(String(w.take), w.ed);
+  check(Boolean(memberMain) && (await src.oneSource(memberMain!, String(w.otherTake), { userId: w.ed })) !== null, 'a member can');
+  const sent = { sources: [{ id: String(w.otherTake), at: 0 }] };
+  check((await src.knownSources(main, src.sourceIdsOf(sent), { userId: w.gus })).size === 0, 'a source id sent by a guest is dropped on save');
+  check((await src.knownSources(main, src.sourceIdsOf(sent), { userId: w.gus, keep: [String(w.otherTake)] })).size === 1, 'one a member already stored stays (no data loss on a guest save)');
+  check((await src.addedSources(sent, main, { userId: w.gus })).length === 0, 'and is not played for the guest when not stored');
+  check((await items.otherShows(w.gus, w.show)).length === 0, "the bin lists no other shows to a guest");
+  check((await items.otherShows(w.ed, w.show)).length === 1, 'it does to a member');
+  await Edit.collection.insertOne({ projectId: w.other, recordingId: w.otherTake, userId: new mongoose.Types.ObjectId(w.own), name: 'Private edit', timeline: { sources: [{ id: String(w.take), at: 0 }] }, createdAt: new Date(), updatedAt: new Date() });
+  check((await items.editsUsing(w.gus, w.take)).length === 0, "a guest never sees another show's edits");
+  check((await items.editsUsing(w.ed, w.take)).length === 1, 'a member does');
+  for (const [what, a] of [['delete or rename the show', 'edit'], ['read the show history (member names)', 'view']] as const) {
+    const r = await acc.memberProjectAccess(w.gus, w.show, a);
+    check(!r.ok && r.status === 403, `a guest cannot ${what}`);
+  }
+  const l = await flow.loadFor(w.gus, 'take', String(w.take));
+  check(!flow.abilitiesOf(l, w.gus).request, 'a guest is not offered approval requests (no member list)');
+  check((await refusal(flow.requestApproval(w.gus, 'take', String(w.take), { approvers: [w.own] }))) === 403, 'and cannot ask for one');
+  check((await refusal(flow.loadFor(w.gus, 'take', String(w.otherTake)))) === 404, "another show's approval is 404");
+  await Edit.deleteMany({ projectId: w.other });
+}
+
 async function requests(w: World): Promise<void> {
   const r = await import('../requests');
   const acc = await import('../../workspaceAccess');
@@ -144,6 +188,9 @@ async function main(): Promise<void> {
   const w: World = { own: id(own), adm: id(adm), ed: id(ed), gus: id(gus), out: id(out), ws: ws._id as Id, show: show._id as Id, other: other._id as Id, take: take._id as Id, otherTake: otherTake._id as Id };
   try {
     await guests(w);
+    await isolation(w);
+    const { ShowGuest: Guests } = await import('../../../models/ShowGuest');
+    await Guests.deleteMany({ email: 'gus.ac@example.test' });
     await requests(w);
   } finally {
     await Promise.all([
