@@ -94,8 +94,9 @@ function Panel({ q, onOpen, onAllRead, onOlder, panelRef }: {
   panelRef: React.Ref<HTMLDivElement>; q: ReturnType<typeof useInbox>; onOpen: (n: AppNotification) => void; onAllRead: () => void; onOlder: () => void;
 }) {
   const data = q.data;
+  // Phones: pinned under the bar across the screen, as the Getting started panel; anchored to the bell it ran off the left edge.
   return (
-    <div ref={panelRef} role="dialog" aria-label="Notifications" className={`absolute right-0 top-full z-40 mt-2 w-[min(380px,calc(100vw-32px))] ${MENU}`}>
+    <div ref={panelRef} role="dialog" aria-label="Notifications" className={`fixed inset-x-4 top-[72px] z-40 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px] ${MENU}`}>
       <div className="flex items-center justify-between gap-3 px-3 pb-1.5 pt-1">
         <p className="text-[15px] font-semibold">Notifications</p>
         {data && data.unread > 0 && (

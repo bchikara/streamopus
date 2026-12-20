@@ -56,7 +56,7 @@ export function ChecklistLauncher() {
       </button>
       {open && (
         <div ref={panel} role="dialog" aria-label="Getting started" data-testid="checklist-panel"
-          className="fixed inset-x-4 top-[72px] z-40 rounded-[20px] border-2 border-black bg-white p-4 shadow-[0_4px_0_0_#000] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px]">
+          className="fixed inset-x-4 top-[72px] z-40 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-[20px] border-2 border-black bg-white p-4 shadow-[0_4px_0_0_#000] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px]">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium text-[#4A4E55]">{done} of {total} done</p>
