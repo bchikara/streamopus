@@ -22,6 +22,8 @@ import { nextQueueTime } from './postingSchedule';
 import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
 import { markSponsored } from './paidPartnership';
 import { applySponsor } from '../../utils/payments/sponsorRules';
+import { dropPostApprovals, holdForApproval, holdNewPosts, needsApproval } from '../approvals/postGate';
+import { workspaceRules } from '../approvals/target';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -59,7 +61,7 @@ export interface PostView {
   /** The AI label (aiDisclosure.ts): how it was given, and whether the source required it. */
   aiDisclosure?: PostDisclosure;
   /** Held until the account is reconnected (postFailure.ts) or its recording leaves the Trash (trashHold.ts) or the owner is unsuspended; nothing is lost. */
-  hold?: 'reconnect' | 'suspended' | 'trash';
+  hold?: 'reconnect' | 'suspended' | 'trash' | 'approval';
   /** Deleted on the platform from Cue (AI activity undo). */
   removedAt?: string;
   /** Why it stopped: reconnect (lost access), policy (the platform refused it), gave-up (5 tries), other. */
@@ -176,8 +178,11 @@ export async function createPosts(userId: string, body: unknown, extra: Record<s
     if (isDuplicate(e)) return (await earlier(userId, key)).map((p) => postView(p, userId));
     throw e;
   }
-  for (const p of made) await enqueueStart(p);
-  return made.map((p) => postView(p, userId));
+  // "Approval required before posting": held with a request before any turn is queued.
+  const held = new Set(await holdNewPosts(made, (body as { approvers?: unknown }).approvers));
+  for (const p of made) if (!held.has(String(p._id))) await enqueueStart(p);
+  const fresh = held.size ? await SocialPost.find({ _id: { $in: made.map((p) => p._id) } }) : made;
+  return fresh.map((p) => postView(p, userId));
 }
 
 /** The calendar: posts of the current workspace, newest time first (scheduled ones by their time). */
@@ -218,11 +223,13 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
   if (WAITING.includes(post.status)) {
     await dropPostJob(id, post.jobSeq);
     await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'cancelled', purgeAt: new Date(Date.now() + KEEP_MS) }, $unset: { hold: 1, failure: 1, nextTryAt: 1 } });
+    await dropPostApprovals([post._id]);
     return 'cancelled';
   }
   await SocialPost.deleteOne({ _id: post._id });
   await deleteMetricsOf({ postIds: [post._id] });
   await DocVersion.deleteMany({ kind: 'post', docId: post._id });
+  await dropPostApprovals([post._id]);
   return 'removed';
 }
 
@@ -250,6 +257,12 @@ export async function editPost(userId: string, id: string, body: unknown): Promi
   const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, aiDisclosure: built.disclosure, ...(waiting ? { status: 'scheduled' } : {}) };
   const updated = await SocialPost.findOneAndUpdate({ _id: post._id, status: post.status }, { $set: set }, { new: true });
   if (!updated) throw new PostError(409, 'It started sending meanwhile, so it was not changed.');
+  // A changed post under "Approval required before posting" needs a fresh approval.
+  const ws = await workspaceRules(updated.workspaceId);
+  if (waiting && needsApproval(ws, { ...updated.toObject(), userId: new mongoose.Types.ObjectId(userId) })) {
+    await holdForApproval({ ...updated.toObject(), userId: new mongoose.Types.ObjectId(userId) }, ws, [], true);
+    return postView((await SocialPost.findById(updated._id)) as ISocialPost, userId);
+  }
   if (waiting) await enqueueStart(updated);
   return postView(updated, userId);
 }
@@ -274,4 +287,5 @@ export async function deletePostsOf(userId: Id): Promise<void> {
   await deleteAudienceOf({ userId });
   await deleteCompetitorsOf({ userId });
   if (ids.length) await DocVersion.deleteMany({ kind: 'post', docId: { $in: ids } });
+  await dropPostApprovals(ids);
 }

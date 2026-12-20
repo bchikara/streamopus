@@ -43,6 +43,12 @@ export interface ApprovalState {
   /** Anyone holding a review link of it with comment access may decide too. */
   viaLink: boolean;
   links: LinkDecisionState[];
+  /**
+   * A social post under the workspace rule "Approval required before posting":
+   * one approval is enough, and an owner or admin may decide without being
+   * named (Canva's design approval: any one approver releases it).
+   */
+  anyOne?: boolean;
 }
 
 const ok: Verdict = { ok: true };
@@ -84,7 +90,9 @@ export type DecideActor =
 export function decideVerdict(state: ApprovalState, actor: DecideActor): Verdict {
   if (state.status !== 'in_review') return no(409, 'This is not waiting for a decision.');
   if (actor.kind === 'member') {
-    if (!state.approvers.some((a) => a.userId === actor.userId)) return no(403, 'Only the people asked can approve this.');
+    const named = state.approvers.some((a) => a.userId === actor.userId);
+    if (!named && state.anyOne && actor.userId !== state.requestedBy && can(actor.role, 'members')) return ok;
+    if (!named) return no(403, 'Only the people asked can approve this.');
     if (!actor.role || !APPROVER_ROLES.includes(actor.role)) return no(403, 'Your role in this workspace no longer allows approving.');
     return ok;
   }
@@ -95,17 +103,20 @@ export function decideVerdict(state: ApprovalState, actor: DecideActor): Verdict
 }
 
 /** The status the decisions add up to. */
-export function statusOf(approvers: ApproverState[], links: LinkDecisionState[]): ApprovalStatus {
+export function statusOf(approvers: ApproverState[], links: LinkDecisionState[], anyOne = false): ApprovalStatus {
   if (approvers.some((a) => a.decision === 'changes_requested') || links.some((l) => l.decision === 'changes_requested')) return 'changes_requested';
+  if (anyOne) return approvers.some((a) => a.decision === 'approved') || links.some((l) => l.decision === 'approved') ? 'approved' : 'in_review';
   if (approvers.length > 0) return approvers.every((a) => a.decision === 'approved') ? 'approved' : 'in_review';
   return links.some((l) => l.decision === 'approved') ? 'approved' : 'in_review';
 }
 
 /** The state after a decision (the caller checked decideVerdict first). A link holder's later decision replaces their earlier one. */
 export function applyDecision(state: ApprovalState, actor: DecideActor, decision: Exclude<Decision, 'pending'>): ApprovalState {
-  const approvers = actor.kind === 'member' ? state.approvers.map((a) => (a.userId === actor.userId ? { ...a, decision } : a)) : state.approvers;
+  const named = actor.kind === 'member' && state.approvers.some((a) => a.userId === actor.userId);
+  let approvers = state.approvers;
+  if (actor.kind === 'member') approvers = named ? state.approvers.map((a) => (a.userId === actor.userId ? { ...a, decision } : a)) : [...state.approvers, { userId: actor.userId, decision }];
   const links = actor.kind === 'link' ? [...state.links.filter((l) => l.key !== actor.key), { key: actor.key, decision }] : state.links;
-  return { ...state, approvers, links, status: statusOf(approvers, links) };
+  return { ...state, approvers, links, status: statusOf(approvers, links, Boolean(state.anyOne)) };
 }
 
 /** The maker, or an owner or admin, may withdraw a request that is still open. */

@@ -79,7 +79,7 @@ const pushEvent = (e: IApprovalEvent) => ({ history: { $each: [e], $slice: -MAX_
 /** The row for a target, made (as Draft) when there is none yet. */
 async function rowFor(t: ApprovalTarget): Promise<ApprovalRow> {
   const base = {
-    kind: t.kind, targetId: t.id, workspaceId: t.workspaceId, projectId: t.projectId, recordingId: t.recordingId,
+    kind: t.kind, targetId: t.id, workspaceId: t.workspaceId, projectId: t.projectId, ...(t.recordingId ? { recordingId: t.recordingId } : {}), ...(t.kind === 'post' ? { anyOne: true } : {}),
     ...(t.editId ? { editId: t.editId } : {}), ...(t.docHash ? { docHash: t.docHash } : {}), status: 'draft', round: 0, approvers: [], viaLink: false, links: [], history: [],
   };
   try {
@@ -117,7 +117,7 @@ export async function requestApproval(userId: string, kind: unknown, id: unknown
   const round = (row.round ?? 0) + 1;
   await saveIf(row, {
     $set: {
-      status: next.status, round, requestedBy: oid(userId), requestedAt: new Date(), note, viaLink, links: [],
+      status: next.status, round, requestedBy: oid(userId), requestedAt: new Date(), note, viaLink, links: [], ...(l.t.kind === 'post' ? { anyOne: true } : {}),
       approvers: approvers.map((a) => ({ userId: oid(a), decision: 'pending' })), ...(l.t.docHash ? { docHash: l.t.docHash } : {}),
     },
     $unset: { decidedAt: 1 },
@@ -144,13 +144,17 @@ export async function applyFor(l: Pick<Loaded, 't' | 'row' | 'state'>, who: Deci
   const set: Record<string, unknown> = { status: next.status, ...(next.status !== 'in_review' ? { decidedAt: now } : {}) };
   if (who.actor.kind === 'member') {
     const uid = who.actor.userId;
-    set.approvers = (row.approvers ?? []).map((a) => (String(a.userId) === uid ? { userId: a.userId, decision, note, at: now } : a));
+    const mine = { userId: oid(uid), decision, note, at: now };
+    const rows = row.approvers ?? [];
+    // A post's owner or admin may decide unnamed (anyOne): they join the list with their decision.
+    set.approvers = rows.some((a) => String(a.userId) === uid) ? rows.map((a) => (String(a.userId) === uid ? mine : a)) : [...rows, mine];
   } else {
     const key = who.actor.key;
     set.links = [...(row.links ?? []).filter((x) => x.key !== key), { key, name: who.name.slice(0, 80), decision, note, at: now, ...(who.src ? { src: who.src } : {}) }];
   }
   await saveIf(row, { $set: set, $push: pushEvent(event(decision, who.userId, who.name, note, row.round ?? 0)) });
   void notifyDecided(l.t, row.round ?? 0, l.state.requestedBy, { id: who.userId, name: who.name }, decision, note, next.status === 'approved');
+  if (l.t.kind === 'post' && next.status === 'approved') await (await import('./postGate')).releasePost(l.t.id);
   void recordActivity({ actorId: who.userId, ...(who.userId ? {} : { actorName: `${who.name} (review link)` }), action: decision === 'approved' ? 'approval.approved' : 'approval.changes_requested', target: { kind: l.t.kind, id: l.t.id, name: l.t.title }, where: { projectId: l.t.projectId }, ...(note ? { detail: note } : {}) });
   return next.status;
 }

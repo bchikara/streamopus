@@ -70,9 +70,10 @@ export interface ISocialPost extends Document {
    * is reconnected (services/social/reconnectRelease.ts). Never retried
    * against the platform while held. 'trash': its recording (or edit) is in
    * the Trash (services/social/trashHold.ts); it goes on restore and is
-   * cancelled on delete forever.
+   * cancelled on delete forever. 'approval': the workspace needs an approval
+   * before posting (services/approvals/postGate.ts); it goes once approved.
    */
-  hold?: 'reconnect' | 'suspended' | 'trash';
+  hold?: 'reconnect' | 'suspended' | 'trash' | 'approval';
   /** Deleted on the platform from Cue (the AI activity log's undo, services/aiActivity/undo.ts). */
   removedAt?: Date;
   removedBy?: mongoose.Types.ObjectId;
@@ -132,7 +133,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     progress: { type: Number, default: 0 },
     error: { type: String },
     notes: { type: [String], default: [] },
-    hold: { type: String, enum: ['reconnect', 'suspended', 'trash'] },
+    hold: { type: String, enum: ['reconnect', 'suspended', 'trash', 'approval'] },
     removedAt: { type: Date },
     removedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     failure: { type: new Schema({ kind: { type: String, enum: ['reconnect', 'policy', 'gave-up', 'other'], required: true }, code: String, at: { type: Date, required: true } }, { _id: false }) },

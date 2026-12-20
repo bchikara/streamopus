@@ -101,6 +101,15 @@ t('with it, a named approver of an open request may (to watch it)', gate({ statu
 // ---- Notes
 t('notes are trimmed and capped', cleanNote('  fix the intro  ') === 'fix the intro' && cleanNote('x'.repeat(MAX_NOTE + 50)).length === MAX_NOTE && cleanNote(5) === '');
 
+// ---- A post (anyOne): one approval releases it; owners and admins decide unnamed, never the maker or an unnamed editor
+const post: ApprovalState = { ...startRound(MAKER, [ANN], false), anyOne: true };
+t('post: an unnamed admin may decide', decideVerdict(post, member(BEN, 'admin')).ok);
+t('post: an unnamed editor may not', !decideVerdict(post, member(BEN, 'editor')).ok);
+t('post: the maker may not, even as owner', !decideVerdict(post, member(MAKER, 'owner')).ok);
+const byAdmin = applyDecision(post, member(BEN, 'admin'), 'approved');
+t('post: one approval is enough, the admin joins the list', byAdmin.status === 'approved' && byAdmin.approvers.length === 2);
+t('post: request changes still wins', statusOf([{ userId: ANN, decision: 'approved' }, { userId: BEN, decision: 'changes_requested' }], [], true) === 'changes_requested');
+
 const sample: ApprovalState = DRAFT;
 t('Draft is the starting state', sample.status === 'draft' && sample.approvers.length === 0);
 

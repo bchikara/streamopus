@@ -12,6 +12,7 @@ import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { publisherGate } from '../publisher/sendGuard';
+import { postGate } from '../approvals/postGate';
 import { emitPostEvent } from '../webhooks/emit';
 import { comingSoon } from '../../utils/comingSoon';
 import { env } from '../../config/env';
@@ -64,7 +65,10 @@ const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, pl
 
 /** A Publisher post re-checks Pause all and rights before it starts: held (waits for Resume) or failed with the reason. */
 async function gate(post: ISocialPost): Promise<'go' | null> {
-  if (!post.publisher || !['scheduled', 'waiting'].includes(post.status)) return 'go';
+  if (!['scheduled', 'waiting'].includes(post.status)) return 'go';
+  // "Approval required before posting": held until approved (approvals/postGate.ts).
+  if ((await postGate(post)) === 'hold') return null;
+  if (!post.publisher) return 'go';
   const g = await publisherGate(post);
   if (g.kind === 'go') return 'go';
   if (g.kind === 'fail') return fail(post, g.message);

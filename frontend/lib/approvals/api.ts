@@ -8,7 +8,7 @@ import { getData } from '@/lib/net/loadError';
  */
 
 export type ApprovalStatus = 'draft' | 'in_review' | 'changes_requested' | 'approved';
-export type ApprovalKind = 'export' | 'take';
+export type ApprovalKind = 'export' | 'take' | 'post';
 export type Decision = 'approved' | 'changes_requested';
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = { draft: 'Draft', in_review: 'In review', changes_requested: 'Changes requested', approved: 'Approved' };
