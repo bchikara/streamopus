@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Settings2 } from 'lucide-react';
-import { BTN_SECONDARY, FOCUS, FOCUS_INSET, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_SECONDARY, CHECKBOX, FOCUS, FOCUS_INSET, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { RowsSkeleton } from '../states/Skeleton';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import type { InboxComment } from '@/lib/engage/engageApi';
@@ -13,6 +13,8 @@ import { engageState, inboxGate, namesOf, platformName } from '@/lib/engage/plat
 import { comingSoonLine } from '@/lib/availability';
 import { ConnectPrompt } from '../states/Availability';
 import { CommentPane } from './CommentPane';
+import { BulkReplies } from './BulkReplies';
+import { sendable } from '@/lib/engage/bulk';
 import { EngagerPanel } from './EngagerPanel';
 import { EngagePlatforms } from './EngagePlatforms';
 import { SentimentPanel } from './SentimentPanel';
@@ -29,15 +31,20 @@ import { SentimentPanel } from './SentimentPanel';
  * - Buffer / Sprout channel rows: every comment platform shows its own state
  *   (EngagePlatforms), so YouTube not being on never hides a working
  *   Instagram or Facebook inbox.
+ * - Gmail / Linear bulk select: tick drafted replies and send them together, or
+ *   approve all shown after a review (BulkReplies).
  * Rejected: a modal per comment, sending by default, red for spam (red is kept
  * for abuse and real failures).
  */
 
-function Row({ c, selected, onPick }: { c: InboxComment; selected: boolean; onPick: () => void }) {
+function Row({ c, selected, onPick, tick }: { c: InboxComment; selected: boolean; onPick: () => void; tick?: { on: boolean; toggle: () => void } }) {
   return (
-    <li>
+    <li className="flex items-start">
+      {tick && (
+        <input type="checkbox" className={`${CHECKBOX} ml-4 mt-4 shrink-0`} checked={tick.on} onChange={tick.toggle} aria-label={`Select the reply to ${c.author}`} data-testid="comment-tick" />
+      )}
       <button type="button" onClick={onPick} aria-current={selected ? 'true' : undefined} data-testid="comment-row"
-        className={`block w-full px-4 py-3 text-left ${selected ? 'bg-[#F6F7F8] shadow-[inset_3px_0_0_0_#000]' : 'hover:bg-[#FAFAFB]'} ${FOCUS_INSET}`}>
+        className={`block min-w-0 flex-1 px-4 py-3 text-left ${selected ? 'bg-[#F6F7F8] shadow-[inset_3px_0_0_0_#000]' : 'hover:bg-[#FAFAFB]'} ${FOCUS_INSET}`}>
         <span className="flex items-center justify-between gap-2 text-[14px]">
           <span className="truncate font-medium">{c.author}</span>
           <span className="shrink-0 text-[#6B6F76]">{shortAgo(c.writtenAt)}</span>
@@ -58,6 +65,9 @@ export function CommentsView() {
   const [filter, setFilter] = useState<InboxFilter>('todo');
   const [selectedId, setSelectedId] = useState<string | null>(params.get('c'));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Bulk send: the ticked rows, and replies typed in the pane but not yet saved as the draft. */
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [edited, setEdited] = useState<Record<string, string>>({});
   const engage = useEngageStatus();
   const { comments, setComments, counts, error, reload } = useComments(filter);
   const list = useMemo(() => comments ?? [], [comments]);
@@ -83,7 +93,16 @@ export function CommentsView() {
     setSelectedId(n >= 0 ? rest[n].id : null);
     void reload();
   };
-  const change = (next: InboxComment) => setComments(list.map((c) => (c.id === next.id ? next : c)));
+  // A new draft from the server replaces what was typed (the pane shows it too).
+  const forget = (id: string) => setEdited((e) => { const { [id]: _drop, ...rest } = e; return rest; });
+  const change = (next: InboxComment) => { forget(next.id); setComments(list.map((c) => (c.id === next.id ? next : c))); };
+  const bulkDone = (sent: string[]) => {
+    const rest = list.filter((c) => !sent.includes(c.id));
+    setComments(rest);
+    if (current && sent.includes(current.id)) setSelectedId(rest[0]?.id ?? null);
+    void reload();
+  };
+  const flip = (id: string) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
 
   if (engage.error?.message && !engage.status) return <Setup><p>{engage.error.message}</p></Setup>;
   if (!engage.status) return <div className="mt-10"><RowsSkeleton label="Loading comments" rows={4} /></div>;
@@ -107,7 +126,7 @@ export function CommentsView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="radiogroup" aria-label="Comments to show" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`max-w-full overflow-x-auto ${SEGMENTED}`}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => { setFilter(f); setSelectedId(null); }} className={`shrink-0 ${SEGMENT}`}>
+            <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => { setFilter(f); setSelectedId(null); setTicked([]); }} className={`shrink-0 ${SEGMENT}`}>
               {FILTER_LABEL[f]}{counts && counts[f] > 0 && f !== 'done' ? <span className="ml-1.5 tabular-nums opacity-70">{counts[f]}</span> : null}
             </button>
           ))}
@@ -121,12 +140,15 @@ export function CommentsView() {
         : !comments ? <RowsSkeleton label="Loading comments" rows={5} />
           : list.length === 0 ? <p data-testid="comments-empty" className="rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">{needsPermission ? 'Allow Cue to read comments above, and comments on the posts you publish from Cue will collect here.' : FILTER_EMPTY[filter]}</p>
             : (
+              <>
+              <BulkReplies list={list} selected={ticked} setSelected={setTicked} edited={edited} onFinished={bulkDone} />
               <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
                 <ul aria-label={FILTER_LABEL[filter]} className={`self-start overflow-hidden ${LIST_CARD}`}>
-                  {list.map((c) => <Row key={c.id} c={c} selected={current?.id === c.id} onPick={() => setSelectedId(c.id)} />)}
+                  {list.map((c) => <Row key={c.id} c={c} selected={current?.id === c.id} onPick={() => setSelectedId(c.id)} tick={sendable(c, edited) ? { on: ticked.includes(c.id), toggle: () => flip(c.id) } : undefined} />)}
                 </ul>
-                {current && <div className="lg:sticky lg:top-24 lg:self-start"><CommentPane c={current} onChange={change} onLeave={leave} /></div>}
+                {current && <div className="lg:sticky lg:top-24 lg:self-start"><CommentPane c={current} onChange={change} onLeave={leave} onText={(id, text) => setEdited((e) => ({ ...e, [id]: text }))} /></div>}
               </div>
+              </>
             )}
       <p className="text-[13px] text-[#6B6F76]">Comments on the posts you publish from Cue to YouTube, Instagram and Facebook, checked every 15 minutes. Press j and k to move. Commenters&apos; names and words are kept 30 days, and deleted when the account is disconnected.</p>
     </div>

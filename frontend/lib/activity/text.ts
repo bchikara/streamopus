@@ -39,6 +39,7 @@ const VERB: Record<string, string> = {
   'publishing.settings': 'changed publishing settings for', 'autopilot.on': 'turned on autopilot for', 'autopilot.off': 'turned off autopilot for',
   'guest.added': 'shared with a guest the show', 'guest.changed': 'changed a guest on the show', 'guest.removed': 'removed a guest from the show',
   'access.requested': 'asked for access to', 'access.approved': 'let someone into', 'access.denied': 'turned down a request for',
+  'agent.tool_called': 'had Ask Cue do', 'agent.action_approved': 'approved what Ask Cue prepared:', 'agent.action_declined': 'declined what Ask Cue prepared:',
   'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of', 'pack.exported': 'exported the show pack', 'pack.built': 'made the show pack',
 };
 

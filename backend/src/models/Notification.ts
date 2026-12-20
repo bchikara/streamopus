@@ -29,6 +29,8 @@ export const NOTIFICATION_KINDS = [
   // Collaboration: an approval is due tomorrow or overdue (services/approvals/dueReminders.ts), someone asks to see a show
   // and the answer (services/access/requests.ts), a show was shared with you as a guest (services/access/guests.ts).
   'approval_due', 'access_request', 'access_decision', 'show_shared',
+  // Password entry on a review link was paused after too many wrong tries (services/review/linkPassword.ts).
+  'review_link_locked',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -52,6 +54,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'domain_check',
   // Collaboration (Ziflow and Filestage email due reminders; Figma and Google Drive email access requests and shares).
   'approval_due', 'access_request', 'access_decision', 'show_shared',
+  // Someone is guessing a review link's password: the owner should know at once (security review 2026-12-20).
+  'review_link_locked',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

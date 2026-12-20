@@ -21,6 +21,8 @@ import { createPost, finalizeVideo, initializeVideo, linkedinPostUrl, linkedinPr
 import { appendMedia, createTweet, finalizeMedia, initMedia, mediaStatus, xFailure, xPostUrl, xProfile } from '../../xApi';
 import { PUBLISH_PLATFORMS, SocialError, type PublishPlatform, type ReadRange } from '../../types';
 import { check, done } from '../../__checks__/stub';
+import { youtubeComments } from '../../../engage/youtubeComments';
+import { stubCommentReplies } from '../fakeYoutubeComments';
 import { fakePlatformHttp, resetStub, setStubFault, STUB_LINKEDIN, STUB_META, STUB_TIKTOK, STUB_X, STUB_YOUTUBE, stubAuthorizeRedirect, stubFaults } from '../fakePlatforms';
 
 const http = fakePlatformHttp();
@@ -266,6 +268,19 @@ async function extraChecks(): Promise<void> {
     const y = await youtube.connect();
     assert.equal(await revokeToken(http, 'youtube', creds, y.access), true);
     assert.equal(await kindOf(() => youtubeChannel(http, y.access)), 'auth');
+  });
+
+  await check('youtube comments: reply, own-reply lookup, a deleted comment is gone (not an upload session)', async () => {
+    const y = await youtube.connect();
+    const sent = await youtubeComments.reply(http, y.access, 'e2ebulk-c0', 'Thank you!');
+    assert.ok(sent.remoteId);
+    assert.deepEqual(stubCommentReplies('e2ebulk-c0').map((r) => [r.text, r.authorChannelId]), [['Thank you!', STUB_YOUTUBE.id]]);
+    assert.equal(await youtubeComments.findOwnReply(http, y.access, 'e2ebulk-c0', STUB_YOUTUBE.id, 'Thank you!'), sent.remoteId);
+    assert.equal(await youtubeComments.findOwnReply(http, y.access, 'e2ebulk-c0', STUB_YOUTUBE.id, 'Other words'), null);
+    assert.equal((await youtubeComments.list(http, y.access, { ownerId: STUB_YOUTUBE.id })).comments.length, 0);
+    await youtubeComments.hide(http, y.access, 'e2ebulk-c0');
+    await assert.rejects(youtubeComments.reply(http, y.access, 'gone-1', 'Hi'), (e: SocialError) => e.kind === 'fatal' && e.message === 'That comment is gone on YouTube.');
+    await assert.rejects(youtubeComments.findOwnReply(http, y.access, 'gone-1', STUB_YOUTUBE.id, 'Hi'), (e: SocialError) => e.kind === 'fatal' && /gone on YouTube/.test(e.message));
   });
 
   await check('anything else is a 404 JSON answer', async () => {

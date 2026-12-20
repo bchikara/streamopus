@@ -26,6 +26,7 @@ The numbers live in ONE place: `backend/src/config/plans.ts` (`PLANS`, `TRIAL`, 
 | White label, custom domain | no | no | no | yes |
 | "Made with Cue" on exports and clips | always | removable | removable | removable |
 | AI writing per month (model cost) | $1 | $3 | $8 | $25 |
+| Ask Cue agent tasks per month ** | 8 | 25 | 70 | 200 |
 | AI avatar minutes | 1 | 5 | 20 | 60 |
 
 The trial's caps count over the whole trial, not per calendar month (a trial across a month end does not get two allowances).
@@ -50,6 +51,14 @@ Someone can be invited to one show (Library > a show > Share show) without joini
 - **Editor guest: one seat**, counted with "Teammates besides the owner" (`services/workspaceMembers.ts seatState` = members + pending invites + editor guests not already members, one per person however many shows). Only owners and admins add one; refused at a full plan only when `USAGE_ENFORCE` is on, like a member invite.
 - **No AI features for guests** (owner default, as Descript): every AI route behind `requireActive('ai', ...)` answers 403 `guest-no-ai` to a guest on that show, whatever the plan. Guests never see the workspace's other shows, members, settings or connected accounts.
 - Open: whether editor guests should instead be a cheaper add-on, and whether commenter guests should have a per-plan cap (today 50 guests per show).
+
+## Ask Cue agent tasks (added 2026-12-20, OWNER SIGN-OFF NEEDED on the numbers **)
+
+\*\* Suggested by the plan (`reports/AI agent that operates Cue.md`), not yet agreed by the owner: trial 8, Creator 25, Pro 70, Business 200 (`plans.ts agentTasks`); read-only 0. Re-price once real per-task cost comes out of the evals (`services/agent/__eval__`).
+
+- **One pool.** A task is one Ask Cue run. Every model turn is metered under `agent` in the same monthly AI pool as AI writing (`aiWritingUsd`), so the dollar cap and the 45% margin rule above are unchanged; the task count is what people see ("tasks left"). Tasks left = the smallest of the month's tasks left, today's cap left (at most 20 a day, `AGENT_DAILY_MAX`) and what the pool left can hold at $0.15 a task (`AGENT_TASK_ESTIMATE_USD`). A typical task is about $0.11 on Sonnet 5.5 with caching (modelled, not measured).
+- **Estimate, hold, settle (security review 2026-12-20).** At start the estimate is held (a pending usage row, the 24-hour hold); at the end only the part of it above what was really used comes back. Every model turn always counts against the pool, however the run ends. A run counts as a task unless it ended before any tool call succeeded (refused or failed at the start): a run the person stops, or that times out, after it did work counts. Every started run counts toward the day's cap. A stopped or timed-out run's waiting approvals expire, so nothing from it can be approved later. Per run: at most 12 model turns, 25 tool calls, 5 minutes and $0.60.
+- **Refusals** (402, `code`): `read-only`, `plan-feature` (0 tasks), `agent-limit` (month), `agent-daily`, `ai-limit` (pool). Only with `USAGE_ENFORCE`, like every limit. `GET /api/agent/usage` gives the numbers.
 
 ## Meetings (added 2026-12-19, OWNER SIGN-OFF NEEDED on the numbers *)
 

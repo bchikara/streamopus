@@ -14,12 +14,17 @@ import { RepeatFields, ScopeChoice, type RepeatState } from './RepeatFields';
 import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat';
 import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
 import { SeriesLinkReset } from './SeriesLinkReset';
+import { BookingSetup } from './BookingSetup';
+import { defaultBookingName } from '@/lib/schedule/bookingName';
 
 /**
  * Booking a session: the few things a host decides when planning an
  * episode (Riverside's "Schedule a recording", Calendly's event form): what
- * it is, when, how long, who is coming. Everything else (scenes, destinations)
- * belongs to Setups. Opens as a drawer from the right so the list stays in view.
+ * it is, when, how long, who is coming. Scenes and stream keys belong to
+ * Setups; a show may name one of them as where it streams (BookingSetup). The
+ * name is optional: left empty it becomes "<Show> with <guest>" or the day and
+ * time, shown as the placeholder (Google Calendar, Calendly). Opens as a
+ * drawer from the right so the list stays in view.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
@@ -120,6 +125,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [register, setRegister] = useState(false);
+  const bookedSetup = from?.live?.setupId ?? '';
+  const [setupId, setSetupId] = useState(bookedSetup);
   const router = useRouter();
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -129,6 +136,11 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   const errAt = !error ? null : /email address/.test(error) ? 'guests' : /name/.test(error) ? 'name' : /time/.test(error) ? 'time' : null;
   const invalid = (field: string) => (errAt === field ? { 'aria-invalid': true, 'aria-describedby': 'b-error' } : {});
 
+  const typed = draft.split(/[\s,;]+/).filter((e) => EMAIL.test(e));
+  const fallbackName = defaultBookingName({ kind, showName: library?.shows.find((s) => s.id === showId)?.name, guests: [...guests, ...typed], date, start });
+  // Where it streams: shows only, and not on a repeating booking (each date of a series is made by the server).
+  const canStream = kind === 'show' && !inSeries && (editing ? true : rep.repeat === 'none');
+  const setupField = !canStream ? {} : editing ? (setupId !== bookedSetup ? { setupId } : {}) : setupId ? { setupId } : {};
   const lengths = LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b);
   const slot = slotOf({ date, startTime: start, endTime: addMinutes(start, length), timezone: zone });
   const inPast = slot.end < Date.now();
@@ -145,20 +157,19 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   const save = async (e: { preventDefault: () => void }) => {
     e.preventDefault();
     if (draft.trim() && !addGuest(draft)) return;
-    if (!name.trim()) { setError('Give it a name so you and your guests know what it is.'); nameRef.current?.focus(); return; }
     if (inPast) { setError('That time has already passed. Pick a later time.'); return; }
     const all = draft.trim() ? [...guests, ...draft.split(/[\s,;]+/).filter(Boolean)] : guests;
     if ((!editing && rep.repeat !== 'none') || following) { await saveSeries(all); return; }
     const input = {
-      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone,
+      name: name.trim() || fallbackName, date, startTime: start, endTime: addMinutes(start, length), timezone: zone,
       description: note.trim() || undefined,
       invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
     };
     setSaving(true); setError('');
     try {
       let id: string;
-      if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
-      else { id = (await createSession({ ...input, kind, ...(kind === 'meeting' ? { meetingNotes: notes, ...(waitingRoom ? { waitingRoom: true } : {}) } : {}) }, showId || undefined)).id; }
+      if (editing) { await updateSession(editing.id, { ...input, ...setupField, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
+      else { id = (await createSession({ ...input, ...setupField, kind, ...(kind === 'meeting' ? { meetingNotes: notes, ...(waitingRoom ? { waitingRoom: true } : {}) } : {}) }, showId || undefined)).id; }
       // Riverside and Calendly email guests at booking; only people not emailed before get one.
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
@@ -176,7 +187,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
     const body = repeatBody(freq, rep.endKind === 'count' ? { kind: 'count', count: rep.count } : { kind: 'until', until: rep.until }, date);
     if (!body.ok) { setError(body.error); return; }
     const input: SeriesInput = {
-      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind, ...(kind === 'meeting' ? { meetingNotes: notes } : {}),
+      name: name.trim() || fallbackName, date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind, ...(kind === 'meeting' ? { meetingNotes: notes } : {}),
       invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
       repeat: body.repeat,
     };
@@ -204,8 +215,9 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
 
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           <div>
-            <label htmlFor="b-name" className={label}>What is it?</label>
-            <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Episode 12 with Sam" maxLength={120} aria-required="true" {...invalid('name')} className={FIELD} />
+            <label htmlFor="b-name" className={label}>What is it? <span className="font-normal text-[#6B6F76]">(optional)</span></label>
+            <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder={fallbackName} maxLength={120} aria-describedby="b-name-help" {...invalid('name')} className={FIELD} data-testid="booking-name" />
+            <p id="b-name-help" className="mt-1.5 text-[14px] text-[#4A4E55]">Left empty, it is called <span data-testid="booking-default-name">{fallbackName}</span>.</p>
           </div>
 
           {!editing && (
@@ -284,6 +296,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
             <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" aria-describedby={errAt === 'guests' ? 'b-error b-guests-help' : 'b-guests-help'} aria-invalid={errAt === 'guests' || undefined} className={FIELD} />
             <p id="b-guests-help" className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
           </div>
+
+          {canStream && <BookingSetup value={setupId} onChange={setSetupId} />}
 
           {kind === 'show' && <RegistrationOption editingId={editing?.id} on={register} setOn={setRegister} />}
 

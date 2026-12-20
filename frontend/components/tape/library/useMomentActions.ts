@@ -22,16 +22,34 @@ export function useMomentActions(clips: Moment[], onChange: (id: string, status:
   /** Shapes each made clip can be downloaded in, once a render here has finished. */
   const [files, setFiles] = useState<Record<string, string[]>>({});
   const [made, setMade] = useState<Record<string, number>>({});
+  /** Moments kept here, in the order kept: carried into Drip clips (lib/clips/keepMany.ts). */
+  const [kept, setKept] = useState<string[]>([]);
   const review = useRef<ClipReviewHandle>(null);
   const madeShapes = (c: { formats?: Array<{ aspect: string; made: boolean }> }) => (c.formats ?? []).filter((f) => f.made).map((f) => f.aspect);
 
-  const keep = async (m: Moment) => {
+  const keep = async (m: Moment): Promise<{ ok: boolean; message?: string }> => {
     // A change made a moment ago must be saved before the clip is cut from it.
-    if (openId === m.id && review.current && !(await review.current.flush())) return;
+    if (openId === m.id && review.current && !(await review.current.flush())) return { ok: false };
     onChange(m.id, 'rendering');
+    setKept((k) => (k.includes(m.id) ? k : [...k, m.id]));
     setEdits((e) => (e[m.id] ? { ...e, [m.id]: { ...e[m.id], stale: false } } : e));
     const r = await api.post(`/api/clips/${m.id}/render`, {});
     if (!r.success) onChange(m.id, 'error');
+    return { ok: Boolean(r.success), message: typeof r.message === 'string' ? r.message : undefined };
+  };
+  /**
+   * Keep several, one after another (each is the same Keep, with its plan and
+   * rate checks on the server). The first refusal stops the rest: the server's
+   * reason (plan read-only, hourly limit) would refuse them too.
+   */
+  const keepMany = async (ms: Moment[]): Promise<{ done: number; stopped?: string }> => {
+    let done = 0;
+    for (const m of ms) {
+      const r = await keep(m);
+      if (!r.ok) return { done, stopped: r.message || 'Cue could not cut the rest. Try again.' };
+      done++;
+    }
+    return { done };
   };
   const skip = (m: Moment) => { if (openId === m.id) setOpenId(null); onChange(m.id, 'discarded'); void api.patch(`/api/clips/${m.id}`, { status: 'discarded' }); };
   const undo = (m: Moment) => { onChange(m.id, 'suggested'); void api.patch(`/api/clips/${m.id}`, { status: 'suggested' }); };
@@ -41,7 +59,7 @@ export function useMomentActions(clips: Moment[], onChange: (id: string, status:
     onChange(c.id, c.status);
   }, (id, fraction) => setMade((p) => ({ ...p, [id]: fraction })));
 
-  return { openId, setOpenId, edits, edited, files, made, review, keep, skip, undo };
+  return { openId, setOpenId, edits, edited, files, made, review, keep, keepMany, kept, skip, undo };
 }
 
 export type MomentActions = ReturnType<typeof useMomentActions>;

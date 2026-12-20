@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { LinkApproval } from '@/lib/approvals/api';
+import type { Shape } from './annotations';
 import type { Abilities, CommentSet, Moment, Person, ReviewComment, ShareAccess, ShareLinkView } from './types';
 
 /**
@@ -47,12 +48,12 @@ export async function listShares(s: StreamRef): Promise<ShareLinkView[] | Failur
   return b.success !== false && Array.isArray(b.shares) ? (b.shares as ShareLinkView[]) : fail(b, 'The links could not be loaded.');
 }
 
-export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null): Promise<ShareLinkView | Failure> {
-  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays })) as Body;
+export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string; allowDownload?: boolean; stack?: boolean } = {}): Promise<ShareLinkView | Failure> {
+  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true, ...(extra.stack === false ? { stack: false } : {}) })) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link was not made. Try again.');
 }
 
-export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null }): Promise<ShareLinkView | Failure> {
+export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null; password?: string | null; allowDownload?: boolean }): Promise<ShareLinkView | Failure> {
   const b = (await api.patch(`/api/shares/${id}`, change)) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link did not change. Try again.');
 }
@@ -69,13 +70,24 @@ export interface ReviewInfo extends CommentSet {
   media: { video?: string; audio?: string }; me: { name: string | null; owner: boolean } | null;
   /** The approval asked for on what is shared, when there is one (backend services/approvals/viaLink.ts). */
   approval: LinkApproval | null;
+  /** The owner allowed downloads on this link (collab-link-download-toggle); `downloadUrl` then fetches the file. */
+  canDownload: boolean;
+  downloadUrl: string;
+  /** A stacked link (collab-link-version-stack): every version, newest first, and the one shown. */
+  versions: ReviewVersion[];
+  version: string | null;
 }
 
-async function publicCall(token: string, path: string, init: RequestInit, key: string | null): Promise<Body> {
+export interface ReviewVersion { id: string; name: string; at: string; number: number; latest: boolean }
+
+/** `?v=<exportId>` on a stacked link; nothing on others. */
+const withV = (path: string, v?: string | null) => (v ? `${path}${path.includes('?') ? '&' : '?'}v=${encodeURIComponent(v)}` : path);
+
+async function publicCall(token: string, path: string, init: RequestInit, key: string | null, name?: string): Promise<Body> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/review/${encodeURIComponent(token)}${path}`, {
       ...init, credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Reviewer-Key': key } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-Reviewer-Key': key } : {}), ...(name ? { 'X-Reviewer-Name': encodeURIComponent(name).slice(0, 200) } : {}) },
     });
     const b = ((await res.json().catch(() => ({}))) ?? {}) as Body;
     return res.ok ? b : { ...b, success: false, status: res.status };
@@ -84,8 +96,9 @@ async function publicCall(token: string, path: string, init: RequestInit, key: s
   }
 }
 
-export async function openReview(token: string, key: string | null): Promise<ReviewInfo | Failure> {
-  const b = await publicCall(token, '', { method: 'GET' }, key);
+/** Opens the review; `name` (typed earlier in this browser) labels the owner's activity line. */
+export async function openReview(token: string, key: string | null, name?: string, v?: string | null): Promise<ReviewInfo | Failure> {
+  const b = await publicCall(token, withV('', v), { method: 'GET' }, key, name);
   const set = b.success !== false ? asSet(b) : null;
   if (!set) return fail(b, 'This review could not be opened.');
   const media = (b.media ?? {}) as { video?: string; audio?: string };
@@ -95,6 +108,10 @@ export async function openReview(token: string, key: string | null): Promise<Rev
     media: { ...(media.video ? { video: `${API_BASE_URL}${media.video}` } : {}), ...(media.audio ? { audio: `${API_BASE_URL}${media.audio}` } : {}) },
     me: (b.me as ReviewInfo['me']) ?? null,
     approval: (b.approval as LinkApproval | null | undefined) ?? null,
+    canDownload: b.canDownload === true,
+    downloadUrl: withV(`${API_BASE_URL}/api/review/${encodeURIComponent(token)}/download`, typeof b.version === 'string' ? b.version : null),
+    versions: Array.isArray(b.versions) ? (b.versions as ReviewVersion[]) : [],
+    version: typeof b.version === 'string' ? b.version : null,
   };
 }
 
@@ -112,13 +129,34 @@ export async function reviewHere(token: string, key: string | null, name: string
   await publicCall(token, '/here', { method: 'POST', body: JSON.stringify({ ...(name ? { name } : {}), ...(gone ? { gone: true } : {}) }), keepalive: gone }, key);
 }
 
+/** A password-protected link: the right password sets a short pass cookie (backend services/review/linkPassword.ts). */
+export async function unlockReview(token: string, password: string): Promise<true | Failure> {
+  const b = await publicCall(token, '/unlock', { method: 'POST', body: JSON.stringify({ password }) }, null);
+  return b.success !== false ? true : fail(b, 'That did not work. Try again.');
+}
+
+/** The player started (once per page load): the owner's link activity says "played". */
+export async function reviewViewed(token: string, key: string | null, name: string): Promise<void> {
+  await publicCall(token, '/viewed', { method: 'POST', body: JSON.stringify(name ? { name } : {}) }, key);
+}
+
+export interface ActivityLine { kind: 'opened' | 'viewed' | 'commented' | 'downloaded' | 'approved' | 'changes_requested'; name: string; signedIn: boolean; at: string }
+
+/** Who opened, played, commented on, downloaded or decided on one of the owner's links. */
+export async function shareActivity(id: string): Promise<ActivityLine[] | Failure> {
+  const b = (await api.get(`/api/shares/${id}/activity`)) as Body;
+  return b.success !== false && Array.isArray(b.activity) ? (b.activity as ActivityLine[]) : fail(b, 'The activity could not be loaded.');
+}
+
 export const reviewComments = {
-  post: (token: string, key: string | null, name: string, body: string, where: Moment | { parentId: string }) =>
-    publicSet(token, '/comments', { method: 'POST', body: JSON.stringify({ name, body, ...where }) }, key, 'The comment was not saved. Try again.'),
-  resolve: (token: string, key: string | null, id: string, resolved: boolean) =>
-    publicSet(token, `/comments/${id}`, { method: 'PATCH', body: JSON.stringify({ resolved }) }, key, 'That did not change. Try again.'),
-  remove: (token: string, key: string | null, id: string) =>
-    publicSet(token, `/comments/${id}`, { method: 'DELETE' }, key, 'The comment was not deleted. Try again.'),
+  /** The comments again, without counting an opening (live push and the slow poll). */
+  read: (token: string, key: string | null, v?: string | null) => publicSet(token, withV('/comments', v), { method: 'GET' }, key, 'The comments could not be loaded.'),
+  post: (token: string, key: string | null, name: string, body: string, where: (Moment & { shapes?: Shape[] }) | { parentId: string }, v?: string | null) =>
+    publicSet(token, withV('/comments', v), { method: 'POST', body: JSON.stringify({ name, body, ...where }) }, key, 'The comment was not saved. Try again.'),
+  resolve: (token: string, key: string | null, id: string, resolved: boolean, v?: string | null) =>
+    publicSet(token, withV(`/comments/${id}`, v), { method: 'PATCH', body: JSON.stringify({ resolved }) }, key, 'That did not change. Try again.'),
+  remove: (token: string, key: string | null, id: string, v?: string | null) =>
+    publicSet(token, withV(`/comments/${id}`, v), { method: 'DELETE' }, key, 'The comment was not deleted. Try again.'),
 };
 
 /** A link holder approves or asks for changes (only when the maker allowed link holders to decide). */

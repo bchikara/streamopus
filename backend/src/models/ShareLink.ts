@@ -36,6 +36,13 @@ export interface IShareLink extends Document {
   members: IShareMember[];
   opens: number;
   lastOpenedAt?: Date;
+  /** Optional password (collab-link-password): bcrypt hash only; `passVer` grows on every change so old passes stop. */
+  passHash?: string;
+  passVer?: number;
+  /** Reviewers may download the file (collab-link-download-toggle). Off for new links; absent on older links = off (they never had a download button). */
+  allowDownload?: boolean;
+  /** Export link that follows its edit's newest export, older ones selectable (collab-link-version-stack, services/review/versionStack.ts). New export links of an edit: on; older links: absent = their one export. */
+  stack?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +72,10 @@ const ShareLinkSchema = new Schema<IShareLink>({
   }],
   opens: { type: Number, default: 0 },
   lastOpenedAt: { type: Date },
+  passHash: { type: String, maxlength: 100 },
+  passVer: { type: Number, default: 0 },
+  allowDownload: { type: Boolean },
+  stack: { type: Boolean },
 }, { timestamps: true });
 
 ShareLinkSchema.index({ ownerId: 1, recordingId: 1 });

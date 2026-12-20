@@ -20,6 +20,7 @@ import { FOCUS, FOCUS_INSET } from '../ui';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { TwoStepRequiredNote } from './TwoStepRequiredNote';
 import { ChecklistLauncher } from '../onboarding/ChecklistLauncher';
+import { AskCueButton, AskCuePanel } from '../agent/AskCuePanel';
 
 /**
  * The bar above every place outside the studio. Four places, not a menu of
@@ -62,6 +63,8 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3 md:gap-2 lg:gap-3">
             {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton commands={commands} />}
+            {/* Ask Cue, the agent (components/tape/agent/AskCuePanel.tsx): also from ⌘K and a recording's "Turn into posts". */}
+            <AskCueButton />
             <ChecklistLauncher />
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
             <button type="button" data-testid="appbar-talk-to-person" onClick={openSupportChat} aria-label="Talk to a person" title="Talk to a person"
@@ -70,6 +73,7 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
             <NotificationBell />
             <AccountMenu />
             <SupportChat page="other" trigger="none" />
+            <AskCuePanel />
           </div>
         </div>
       </header>

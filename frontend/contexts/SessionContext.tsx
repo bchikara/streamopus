@@ -44,6 +44,8 @@ export interface Session {
   seriesDetached?: boolean;
   /** People who entered through the join link, with their green-room check. */
   crew?: CrewMember[];
+  /** The setup the show streams with: chosen at booking or in the studio (backend services/bookingSetup.ts). */
+  live?: { setupId?: string };
 }
 
 export interface CrewMember {
@@ -73,6 +75,8 @@ interface CreateSessionInput {
   waitingRoom?: boolean;
   /** A meeting's starting state (mtg-plain-call): 'off' = just a call until the host turns notes on (the default). */
   meetingNotes?: 'off' | 'on';
+  /** One of the host's own setups: where the show streams, preselected at Go live. */
+  setupId?: string;
 }
 
 interface UpdateSessionInput {
@@ -88,6 +92,8 @@ interface UpdateSessionInput {
   liveStreamDestinations?: boolean;
   status?: 'scheduled' | 'live' | 'completed' | 'cancelled';
   projectId?: string;
+  /** '' clears it (backend services/bookingSetup.ts). */
+  setupId?: string;
 }
 
 

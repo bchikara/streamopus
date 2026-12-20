@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { ANNOTATION_COLOURS, ANNOTATION_TOOLS, type Shape } from '../utils/annotations';
 
 /**
  * A review comment (Frame.io / Descript style) at a moment of a take or an
@@ -47,6 +48,10 @@ export interface IComment extends Document {
   resolvedAt?: Date;
   resolvedBy?: string;
   editedAt?: Date;
+  /** Team only (collab-internal-comments): never read for anyone on a review link. Replies take their thread's. */
+  internal?: boolean;
+  /** Drawing on the frame at `at` (collab-frame-annotations): vector shapes in frame fractions, validated by utils/annotations.ts. First comment of a thread only. */
+  shapes?: Shape[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,6 +81,11 @@ const CommentSchema = new Schema<IComment>({
   resolvedAt: { type: Date },
   resolvedBy: { type: String, maxlength: 80 },
   editedAt: { type: Date },
+  internal: { type: Boolean },
+  shapes: {
+    type: [{ _id: false, t: { type: String, enum: ANNOTATION_TOOLS, required: true }, c: { type: String, enum: ANNOTATION_COLOURS, required: true }, p: [{ type: Number, min: 0, max: 1 }] }],
+    default: undefined,
+  },
 }, { timestamps: true });
 
 CommentSchema.index({ stream: 1, recordingId: 1, streamId: 1, createdAt: 1 });

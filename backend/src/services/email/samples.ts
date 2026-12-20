@@ -72,6 +72,7 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   show_recap: (s) => ({ title: `${s.who} ended ${s.title}. See the recap`, body: 'Uploads, clips coming and the stream, in one place.' }),
   voice_consent: (s) => ({ title: `${s.who} asks to make an AI copy of your voice`, body: 'Nothing is made unless you open this, sign in and say the consent sentence yourself. Ignore it to say no.' }),
   crm_sync_failed: (s) => ({ title: `Some registrants did not reach HubSpot: ${s.title}`, body: 'HubSpot refused the contact: a required property is missing. Open the webinar to see who and press Retry.' }),
+  review_link_locked: (s) => ({ title: 'Password entry on a review link is paused', body: `Someone tried more than 200 wrong passwords on your review link for ${s.title} in an hour. Nobody can enter a password there for an hour. Change the password to reopen it now (share the new one only with your reviewers), or turn the link off.` }),
   domain_check: (s) => ({ title: `Cue can no longer find the DNS records for ${s.title}`, body: 'The records that prove the single sign-on domain acme.com are missing. If they are still missing after 3 days, sign-ins on it no longer go through single sign-on and it no longer requires it. Put them back, or verify the domain again in Settings.' }),
   approval_due: (s) => ({ title: `Due tomorrow: approve ${s.title}`, body: `${s.who} asked for it by Friday, December 12.` }),
   access_request: (s) => ({ title: `${s.who} asks to see ${s.title}`, body: s.note, quoted: true }),

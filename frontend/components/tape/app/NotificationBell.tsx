@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, AtSign, CloudOff, Bell, CheckCircle2, ClipboardList, Download, FileText, Flag, Globe, Link2Off, MessageSquare, Mic, Send, Sparkles, TimerReset, UserPlus, Users, Webhook } from 'lucide-react';
+import { AlertCircle, AtSign, CloudOff, Bell, CheckCircle2, ClipboardList, Download, FileText, Flag, Globe, Link2Off, Lock, MessageSquare, Mic, Send, Sparkles, TimerReset, UserPlus, Users, Webhook } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { logger } from '@/lib/logger';
@@ -33,7 +33,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
   approval_request: CheckCircle2, approval_decision: CheckCircle2, upload_unfinished: CloudOff,
   engage_flagged: Flag, webhook_disabled: Webhook,
-  post_failed: Send, account_reconnect: Link2Off, account_expiring: TimerReset, show_recap: ClipboardList, voice_consent: Mic, crm_sync_failed: Users, domain_check: Globe,
+  post_failed: Send, account_reconnect: Link2Off, account_expiring: TimerReset, show_recap: ClipboardList, voice_consent: Mic, crm_sync_failed: Users, domain_check: Globe, review_link_locked: Lock,
   approval_due: TimerReset, access_request: UserPlus, access_decision: UserPlus, show_shared: Users,
 };
 

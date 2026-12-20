@@ -68,7 +68,7 @@ export async function exportAudit(ctx: AuditContext, q: ActivityQuery, userId: s
   const viewer = { userId, managesPeople: true };
   const lines = kept.map((r) => {
     const v = viewActivity(r, names, viewer);
-    return { at: v.at, actor: v.actor.name, action: v.action, targetKind: v.target.kind, targetName: v.target.name, detail: v.detail, count: v.count, country: r.from?.country ?? null, device: r.from?.device };
+    return { at: v.at, actor: v.actor.name, action: v.action, targetKind: v.target.kind, targetName: v.target.name, detail: v.detail, count: v.count, country: r.from?.country ?? null, device: r.from?.device, via: r.via ?? 'person', agentRunId: r.agentRunId };
   });
   void recordActivity({ actorId: userId, action: 'audit.exported', target: { kind: 'audit', id: ctx.ws._id, name: ctx.ws.name }, where: { workspaceId: ctx.ws._id }, detail: `${kept.length} lines` });
   return { csv: auditCsv(lines, rows.length > MAX_EXPORT_ROWS), rows: kept.length };

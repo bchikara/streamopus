@@ -1,6 +1,7 @@
 'use client';
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { contentRect, type Rect } from '@/lib/review/annotations';
 
 /**
  * The review page's player: one file with picture and sound, or a picture
@@ -21,8 +22,26 @@ function follow(video: HTMLVideoElement, audio: HTMLAudioElement): () => void {
   return () => { for (const [e, f] of events) video.removeEventListener(e, f); };
 }
 
-export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; audio?: string; onTime: (sec: number) => void }>(function ReviewPlayer({ video, audio, onTime }, ref) {
+/** The video's rendered picture inside its element (natural size + object-fit), kept up to date on load and resize. */
+function usePictureRect(ref: { current: HTMLVideoElement | null }, src: string | undefined): Rect | null {
+  const [rect, setRect] = useState<Rect | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setRect(contentRect(el.clientWidth, el.clientHeight, el.videoWidth, el.videoHeight, getComputedStyle(el).objectFit || 'contain'));
+    measure();
+    el.addEventListener('loadedmetadata', measure);
+    el.addEventListener('resize', measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => { el.removeEventListener('loadedmetadata', measure); el.removeEventListener('resize', measure); ro.disconnect(); };
+  }, [ref, src]);
+  return rect;
+}
+
+export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; audio?: string; onTime: (sec: number) => void; onFirstPlay?: () => void; onPlaying?: (playing: boolean) => void; overlay?: ReactNode }>(function ReviewPlayer({ video, audio, onTime, onFirstPlay, onPlaying, overlay }, ref) {
   const v = useRef<HTMLVideoElement>(null);
+  const picture = usePictureRect(v, video);
   const a = useRef<HTMLAudioElement>(null);
   const main = () => (video ? v.current : a.current);
   useImperativeHandle(ref, () => ({
@@ -35,13 +54,25 @@ export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; aud
     if (!el) return;
     const on = () => onTime(el.currentTime);
     el.addEventListener('timeupdate', on);
+    const played = () => onFirstPlay?.();
+    el.addEventListener('play', played, { once: true });
+    const playOn = () => onPlaying?.(true);
+    const playOff = () => onPlaying?.(false);
+    el.addEventListener('play', playOn);
+    el.addEventListener('pause', playOff);
     const unfollow = video && audio && v.current && a.current ? follow(v.current, a.current) : () => undefined;
-    return () => { el.removeEventListener('timeupdate', on); unfollow(); };
-  }, [video, audio, onTime]);
+    return () => { el.removeEventListener('timeupdate', on); el.removeEventListener('play', played); el.removeEventListener('play', playOn); el.removeEventListener('pause', playOff); unfollow(); };
+  }, [video, audio, onTime, onFirstPlay, onPlaying]);
   if (!video && !audio) return <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">Nothing to play here yet.</div>;
   return (
     <div>
-      {video && <video ref={v} src={video} controls playsInline preload="metadata" data-testid="review-player" className="aspect-video w-full rounded-[20px] border-2 border-black bg-[#2B2E33]" />}
+      {video && (
+        <div className="relative">
+          <video ref={v} src={video} controls playsInline preload="metadata" data-testid="review-player" className="aspect-video w-full rounded-[20px] border-2 border-black bg-[#2B2E33]" />
+          {/* Drawings sit on the picture itself, not the letterbox bars (lib/review/annotations.ts contentRect). */}
+          {overlay && <div data-testid="review-picture" className="pointer-events-none absolute" style={picture ? { left: picture.left, top: picture.top, width: picture.width, height: picture.height } : { inset: 0 }}>{overlay}</div>}
+        </div>
+      )}
       {audio && <audio ref={a} src={audio} preload="metadata" controls={!video} data-testid={video ? 'review-voice' : 'review-player'} className={video ? 'hidden' : 'w-full'} />}
     </div>
   );

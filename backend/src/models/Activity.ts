@@ -1,5 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import { ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, type ActivityAction } from '../utils/activityRules';
+import { ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, ACTIVITY_VIA, type ActivityAction, type ActivityVia } from '../utils/activityRules';
 
 /**
  * One line of a workspace's activity log (services/activity.ts writes them):
@@ -8,7 +8,7 @@ import { ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, type ActivityAction } from '../
  * their last change (TTL on `lastAt`; docs/legal/DATA_RETENTION.md).
  */
 
-export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack', 'account', 'sso', 'domain', 'audit', 'connection', 'billing', 'brand_kit', 'export_job', 'publishing', 'template', 'post'] as const;
+export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack', 'account', 'sso', 'domain', 'audit', 'connection', 'billing', 'brand_kit', 'export_job', 'publishing', 'template', 'post', 'agent_run'] as const;
 export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
 
 export interface IActivity extends Document {
@@ -32,6 +32,10 @@ export interface IActivity extends Document {
    * Filled by services/activity.ts from middleware/requestOrigin.ts.
    */
   from?: { country?: string | null; device?: string };
+  /** How the actor acted (utils/activityRules.ts ACTIVITY_VIA); absent on lines from before it = a person. */
+  via?: ActivityVia;
+  /** The Ask Cue run that made it, when `via` is agent (services/agent/runs.ts). */
+  agentRunId?: string;
 }
 
 const ActivitySchema = new Schema<IActivity>({
@@ -52,6 +56,8 @@ const ActivitySchema = new Schema<IActivity>({
   at: { type: Date, default: Date.now, immutable: true },
   from: { type: new Schema({ country: { type: String, maxlength: 2, default: null }, device: { type: String, maxlength: 80 } }, { _id: false }), default: undefined, immutable: true },
   lastAt: { type: Date, default: Date.now },
+  via: { type: String, enum: ACTIVITY_VIA, immutable: true },
+  agentRunId: { type: String, maxlength: 24, immutable: true },
 }, { versionKey: false });
 
 ActivitySchema.index({ workspaceId: 1, _id: -1 });
@@ -59,6 +65,7 @@ ActivitySchema.index({ workspaceId: 1, at: -1 });
 ActivitySchema.index({ projectId: 1, _id: -1 });
 ActivitySchema.index({ workspaceId: 1, actorId: 1, action: 1, 'target.id': 1, lastAt: -1 });
 ActivitySchema.index({ actorId: 1 });
+ActivitySchema.index({ agentRunId: 1 }, { partialFilterExpression: { agentRunId: { $exists: true } } });
 ActivitySchema.index({ lastAt: 1 }, { expireAfterSeconds: ACTIVITY_TTL_SECONDS });
 
 export const Activity = mongoose.model<IActivity>('Activity', ActivitySchema);

@@ -5,6 +5,8 @@ import { editTarget, takeTarget } from '../services/review/targets';
 import { createShare, listShares, ownedShare, ownedShareTarget, parseNewShare, revokeShare, updateShare, viewShare, type ShareLean } from '../services/review/shares';
 import { logger } from '../utils/logger';
 import { recordActivity } from '../services/activity';
+import { closeLinkSockets } from '../services/review/commentPush';
+import { activityOf } from '../services/review/shareActivity';
 
 /**
  * Review links, owner only: make one for a take or a finished export
@@ -80,11 +82,24 @@ export const deleteShare = async (req: Request, res: Response): Promise<void> =>
     const s = await ownedShare(req.params.id, me(req));
     if (!s) { notFound(res); return; }
     await revokeShare(s);
+    closeLinkSockets(String(s._id), 'revoked');
     logger.info('Review link revoked', { id: String(s._id), by: me(req) });
     void recordActivity({ actorId: me(req), action: 'review_link.revoked', target: { kind: 'review_link', id: s._id, name: s.kind === 'take' ? 'take link' : 'export link' }, where: { projectId: s.projectId } });
     res.json({ success: true });
   } catch (error) {
     logger.error('Revoke review link failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not turn the link off' });
+  }
+};
+
+/** GET /api/shares/:id/activity: who opened, played, commented, downloaded or decided on this link, newest first (owner only). */
+export const getShareActivity = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const s = await ownedShare(req.params.id, me(req));
+    if (!s) { notFound(res); return; }
+    res.json({ success: true, activity: await activityOf(s._id) });
+  } catch (error) {
+    logger.error('Review link activity failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the activity' });
   }
 };

@@ -73,6 +73,49 @@ export async function redisWindowHit(key: string, windowMs: number): Promise<{ c
   return { count: count + localCount(key), ttlMs: ttl > 0 ? ttl : windowMs };
 }
 
+const RESERVE = `
+for i = 1, #KEYS do
+  local n = tonumber(redis.call('GET', KEYS[i]) or '0')
+  if n >= tonumber(ARGV[i]) then return i end
+end
+for i = 1, #KEYS do
+  redis.call('INCR', KEYS[i])
+  if redis.call('PTTL', KEYS[i]) < 0 then redis.call('PEXPIRE', KEYS[i], ARGV[#KEYS + 1]) end
+end
+return 0
+`;
+
+const RELEASE = `
+for i = 1, #KEYS do
+  local n = tonumber(redis.call('GET', KEYS[i]) or '0')
+  if n > 0 then redis.call('DECR', KEYS[i]) end
+end
+return 0
+`;
+
+/**
+ * Atomically takes one unit on every key of a fixed window, but only when
+ * each is under its limit: 0 = taken, i = the i-th key (1-based) was full and
+ * nothing was taken. Redis only: throws when Redis is not ready (callers that
+ * must fail closed rely on it; there is no memory fallback).
+ */
+export async function reserveWindows(keys: string[], limits: number[], windowMs: number): Promise<number> {
+  if (!usable()) throw new Error('Redis not ready');
+  return Number(await redis().eval(RESERVE, keys.length, ...keys, ...limits.map(String), String(windowMs)));
+}
+
+/** Gives back one unit on every key (never below zero). Throws when Redis is not ready. */
+export async function releaseWindows(keys: string[]): Promise<void> {
+  if (!usable()) throw new Error('Redis not ready');
+  await redis().eval(RELEASE, keys.length, ...keys);
+}
+
+/** SET NX with a lifetime: true for the first caller only (Redis only, throws when not ready). */
+export async function claimOnce(key: string, ttlMs: number): Promise<boolean> {
+  if (!usable()) throw new Error('Redis not ready');
+  return (await redis().set(key, '1', 'PX', ttlMs, 'NX')) === 'OK';
+}
+
 function localCount(key: string, now = Date.now()): number {
   const w = local.get(key);
   if (!w) return 0;

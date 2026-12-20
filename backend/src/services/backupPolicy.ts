@@ -17,13 +17,15 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'memberpayments', 'products', 'purchases', 'sponsordeals', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
-  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'showguests', 'accessrequests', 'slackalerts', 'revieweremails', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains', 'scimusers'],
+  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'shareactivities', 'showguests', 'accessrequests', 'slackalerts', 'revieweremails', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains', 'scimusers'],
   shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'livetranscriptlines', 'alertlogs', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats', 'bookingpages', 'guestbookings', 'releaseforms', 'releasesignatures'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
   publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'scheduledstreams', 'dripcampaigns', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs', 'audiencesnapshots', 'competitors', 'channelstats', 'crmconnections', 'crmsyncs', 'sessionembeds'],
   developer: ['webhookendpoints'],
+  // Ask Cue: what each agent run did and the person's approvals (the audit trail of what an agent proposed and who approved it). An approval restored after its 15 minutes cannot be redeemed.
+  agent: ['agentruns', 'agentconfirmations'],
   setups: ['setups', 'brands', 'docversions', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
 };
 

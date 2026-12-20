@@ -51,6 +51,7 @@ import { SoundFile } from '../models/SoundFile';
 import { Notification } from '../models/Notification';
 import { Comment } from '../models/Comment';
 import { ShareLink } from '../models/ShareLink';
+import { ShareActivity } from '../models/ShareActivity';
 import { Approval } from '../models/Approval';
 import { LlmUsage } from '../models/LlmUsage';
 import Webinar from '../models/Webinar';
@@ -195,7 +196,9 @@ const CORE: ExportSection[] = [
   { name: 'notifications', rows: (c) => cursor(Notification.find({ userId: c.uid }).select('-dedupeKey').sort({ _id: -1 })) },
   // Review comments they wrote anywhere, and their review links (without the token's hash or sealed copy).
   { name: 'reviewComments', rows: (c) => cursor(Comment.find({ $or: [{ 'author.userId': c.uid }, { ownerId: c.uid }] }).select('-author.reviewerId').sort({ createdAt: 1 })) },
-  { name: 'reviewLinks', rows: (c) => cursor(ShareLink.find({ ownerId: c.uid }).select('-tokenHash -sealed')) },
+  { name: 'reviewLinks', rows: (c) => cursor(ShareLink.find({ ownerId: c.uid }).select('-tokenHash -sealed -passHash')) },
+  // Who opened, played, commented on or downloaded their review links (no visitor hash).
+  { name: 'reviewLinkActivity', rows: (c) => cursor(ShareActivity.find({ ownerId: c.uid }).select('-who -slot').sort({ at: 1 })) },
   // Approvals they asked for or were asked to give (link reviewers' keys left out), and their workspace activity (kept 1 year).
   { name: 'approvals', rows: (c) => cursor(Approval.find({ $or: [{ requestedBy: c.uid }, { 'approvers.userId': c.uid }] }).select('-links.key')) },
   { name: 'activity', rows: (c) => activityForExport(c.uid) },

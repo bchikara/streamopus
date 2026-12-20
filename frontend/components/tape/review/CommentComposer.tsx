@@ -1,10 +1,12 @@
 'use client';
 
 import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { Clock, X } from 'lucide-react';
+import { Clock, Lock, X } from 'lucide-react';
 import { timecode } from '@/lib/edit/timeline';
 import { suggest, typingMention, type Mentionable } from '@/lib/review/mentions';
 import type { Moment } from '@/lib/review/types';
+import { draw, type Shape } from '@/lib/review/annotations';
+import { DrawTools } from './DrawTools';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, MENU, MENU_ITEM } from '../ui';
 
 /**
@@ -13,7 +15,8 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, MENU, MENU_ITEM } from '..
  * click it to take the playhead again), and "Add end" turns it into a range
  * (in–out) ending at the playhead. Figma's @mention picker: typing "@" offers
  * the people who have access; Enter or a click puts the name in. Replies have
- * no time. Cmd/Ctrl+Enter sends.
+ * no time. Cmd/Ctrl+Enter sends. On the owner's own pages a "Team only"
+ * switch (Frame.io's internal comments) keeps the note off every review link.
  */
 
 interface Props {
@@ -23,7 +26,11 @@ interface Props {
   /** Asks for a name first (a reviewer without an account). */
   askName?: { value: string; onChange: (v: string) => void };
   placeholder: string;
-  onSend: (body: string, moment: Moment | null) => Promise<boolean>;
+  onSend: (body: string, moment: Moment | null, opts: { internal: boolean; shapes?: Shape[] }) => Promise<boolean>;
+  /** Offer drawing on the frame (collab-frame-annotations): a layer over the player must be mounted. */
+  drawable?: boolean;
+  /** Offer the "Team only" switch (the owner's pages; never a review link). */
+  allowInternal?: boolean;
   onCancel?: () => void;
   autoFocus?: boolean;
   testId?: string;
@@ -82,7 +89,8 @@ function useMentionMenu(people: ReadonlyArray<Mentionable>, box: RefObject<HTMLT
   return { menu, setMenu, update, pick, menuKey };
 }
 
-export function CommentComposer({ people, now, askName, placeholder, onSend, onCancel, autoFocus, testId = 'comment-box' }: Props) {
+export function CommentComposer({ people, now, askName, placeholder, onSend, onCancel, autoFocus, testId = 'comment-box', allowInternal, drawable }: Props) {
+  const [internal, setInternal] = useState(false);
   const [body, setBody] = useState('');
   const [moment, setMoment] = useState<Moment | null>(null);
   const [sending, setSending] = useState(false);
@@ -106,7 +114,9 @@ export function CommentComposer({ people, now, askName, placeholder, onSend, onC
     if (!text || sending) return;
     if (askName && !askName.value.trim()) { setHint('Add your name first, so the owner knows who wrote this.'); return; }
     setSending(true);
-    const ok = await onSend(text, now ? moment ?? { at: Math.max(0, now()) } : null);
+    const shapes = drawable ? draw.get().shapes : [];
+    const ok = await onSend(text, now ? moment ?? { at: Math.max(0, now()) } : null, { internal: allowInternal === true && internal, ...(shapes.length ? { shapes } : {}) });
+    if (ok && drawable) draw.reset();
     setSending(false);
     if (ok) { setBody(''); setMoment(null); setHint(''); }
   };
@@ -128,7 +138,14 @@ export function CommentComposer({ people, now, askName, placeholder, onSend, onC
       </div>
       {now && moment && <TimeChip moment={moment} onRetake={takeTime} onEnd={addEnd} onClearEnd={() => setMoment({ at: moment.at })} />}
       {hint && <p role="status" className="text-[12px] text-[#4A4E55]">{hint}</p>}
+      {drawable && now && <DrawTools onStart={() => { if (!moment) takeTime(); }} />}
       <div className="flex items-center justify-end gap-2">
+        {allowInternal && (
+          <button type="button" role="switch" aria-checked={internal} data-testid={`${testId}-internal`} onClick={() => setInternal((v) => !v)}
+            title="Team only: never shown on review links" className={`mr-auto inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium ring-1 ${internal ? 'bg-black text-white ring-black' : 'text-[#4A4E55] ring-[#E3E5E8] hover:ring-black'} ${FOCUS}`}>
+            <Lock size={11} aria-hidden /> Team only
+          </button>
+        )}
         {onCancel && <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>}
         <button type="button" data-testid={`${testId}-send`} onClick={() => void send()} disabled={!body.trim() || sending} className={BTN_PRIMARY_SM}>{sending ? 'Sending…' : now ? 'Comment' : 'Reply'}</button>
       </div>

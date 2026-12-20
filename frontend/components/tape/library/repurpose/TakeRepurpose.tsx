@@ -9,6 +9,7 @@ import { DraftEditor, SMALL } from './DraftEditor';
 import { EpisodePush, Versions } from './DraftExtras';
 import { useRepurpose, type RepurposeState } from './repurposeData';
 import { KINDS, sourceLine, type RepurposeKind } from './repurposeText';
+import { MakeAll } from './MakeAll';
 
 /**
  * "Write from this take": show notes, a blog post, a newsletter, an X thread
@@ -21,6 +22,9 @@ import { KINDS, sourceLine, type RepurposeKind } from './repurposeText';
  * alone: a starter built from the transcript, chapters and the links said
  * out loud, clearly labelled as not AI. Writing again keeps the old text in
  * Earlier versions, so nothing the owner wrote is lost.
+ *
+ * Make all (blog, newsletter, quote cards in one go) and Download pack (one
+ * ZIP) sit above the tabs (MakeAll.tsx).
  */
 
 type Actions = ReturnType<typeof useRepurpose>;
@@ -96,6 +100,7 @@ export function TakeRepurpose({ takeId, takeName, transcriptStatus }: { takeId: 
         <p className="mt-2 text-[14px] text-[#4A4E55]">Once the transcript is ready, Cue can write show notes, a blog post, a newsletter and posts from it.</p>
       ) : (
         <>
+          <MakeAll takeId={takeId} takeName={takeName} s={s} onDraft={actions.put} />
           <div role="radiogroup" aria-label="What to write" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`mt-3 w-fit max-w-full flex-wrap ${SEGMENTED}`}>
             {KINDS.map((k) => (
               <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} tabIndex={kind === k.id ? 0 : -1} onClick={() => setKind(k.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{k.label}</button>

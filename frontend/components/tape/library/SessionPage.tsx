@@ -5,7 +5,8 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, BarChart3, Upload } from 'lucide-react';
+import { ArrowLeft, BarChart3, Sparkles, Upload } from 'lucide-react';
+import { openAskCue, recordingToPostsTask } from '@/lib/agent/view';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -174,7 +175,9 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
               <div className="flex flex-wrap items-start gap-2">
-                {!boardOnly && take && <QuickActions align="left" recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
+                {/* The first Ask Cue job (agent-job-recording-to-posts): the panel opens with the task filled in and its cost shown; Start runs it. */}
+                {!boardOnly && take && <button type="button" data-testid="session-ask-cue" onClick={() => openAskCue({ task: recordingToPostsTask(item.name) })} className={BTN_SECONDARY}><Sparkles size={15} aria-hidden /> Turn into posts with Ask Cue</button>}
+                {!boardOnly && take && <QuickActions align="left" askCue={false} recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
                 {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
                 {!boardOnly && !item.key.startsWith('rec-') && <Link href={`/dashboard/engagement/${encodeURIComponent(item.key)}`} data-testid="session-engagement" className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}

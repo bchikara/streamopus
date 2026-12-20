@@ -84,6 +84,7 @@ import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import voiceCloneRoutes, { voiceConsentRouter } from './routes/voiceCloneRoutes';
 import aiActivityRoutes from './routes/aiActivityRoutes';
+import askCueRoutes from './routes/askCueRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
@@ -292,6 +293,8 @@ if (fakeSaml) app.use('/api/dev/fake-saml', fakeSaml);
   app.use('/api/live-tts', liveTtsRoutes);
   // Settings > AI activity: every AI action in the workspace, with undo (services/aiActivity/).
   app.use('/api/ai-activity', aiActivityRoutes);
+  // Ask Cue, the in-app agent: runs, progress and the person's approvals (services/agent/).
+  app.use('/api/agent', askCueRoutes);
   // What transcription, translation and AI voices can do here, per language (utils/languages/).
   app.get('/api/languages', protect, getLanguages);
   app.use('/api/transcripts', transcriptRoutes);

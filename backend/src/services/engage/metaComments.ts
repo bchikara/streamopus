@@ -25,10 +25,16 @@ async function call(http: Http, url: string, init?: RequestInit): Promise<{ stat
   }
 }
 
-function graphFailure(status: number, body: unknown): SocialError {
+/**
+ * Graph errors in plain words. A comment deleted on the platform answers code
+ * 100 with subcode 33 ("Object ... does not exist") or a 404: said as gone,
+ * never as a generic refusal.
+ */
+export function graphFailure(status: number, body: unknown, name = 'Meta'): SocialError {
   const err = asRecord(asRecord(body).error);
   const code = Number(err.code) || 0;
   const msg = asString(err.message);
+  if (status === 404 || (code === 100 && Number(err.error_subcode) === 33)) return new SocialError('fatal', `That comment is gone on ${name}.`, status, String(code));
   if (code === 190 || status === 401) return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, String(code));
   if (code === 4 || code === 17 || code === 32 || code === 613 || status === 429) return new SocialError('transient', 'Meta asked Cue to slow down. Cue will try again later.', status, String(code));
   if (status >= 500 || status === 0) return new SocialError('transient', 'Meta did not answer. Cue will try again.', status, String(code));
@@ -40,9 +46,9 @@ const form = (fields: Record<string, string>, token: string): RequestInit => ({
   method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...fields, access_token: token }).toString(),
 });
 
-type Flavour = { platform: 'instagram' | 'facebook'; text: string; time: string; replies: string; fields: string };
-const IG: Flavour = { platform: 'instagram', text: 'text', time: 'timestamp', replies: 'replies', fields: 'id,text,timestamp,username,from{id,username},replies{id,text,from{id}}' };
-const FB: Flavour = { platform: 'facebook', text: 'message', time: 'created_time', replies: 'comments', fields: 'id,message,created_time,from{id,name},comments{id,message,from{id}}' };
+type Flavour = { platform: 'instagram' | 'facebook'; name: string; text: string; time: string; replies: string; fields: string };
+const IG: Flavour = { platform: 'instagram', name: 'Instagram', text: 'text', time: 'timestamp', replies: 'replies', fields: 'id,text,timestamp,username,from{id,username},replies{id,text,from{id}}' };
+const FB: Flavour = { platform: 'facebook', name: 'Facebook', text: 'message', time: 'created_time', replies: 'comments', fields: 'id,message,created_time,from{id,name},comments{id,message,from{id}}' };
 
 function toComment(f: Flavour, item: unknown, mediaId: string, ownerId: string): FetchedComment | null {
   const c = asRecord(item);
@@ -70,7 +76,7 @@ function metaAdapter(f: Flavour): EngageAdapter {
       const q = new URLSearchParams({ fields: f.fields, limit: '50', access_token: token });
       if (x.pageToken) q.set('after', x.pageToken);
       const r = await call(http, `${GRAPH}/${encodeURIComponent(x.mediaId)}/comments?${q.toString()}`);
-      if (r.status !== 200) throw graphFailure(r.status, r.body);
+      if (r.status !== 200) throw graphFailure(r.status, r.body, f.name);
       const data = asRecord(r.body).data;
       const comments = (Array.isArray(data) ? data : []).map((i) => toComment(f, i, x.mediaId ?? '', x.ownerId)).filter((c): c is FetchedComment => c !== null);
       const after = asString(asRecord(asRecord(asRecord(r.body).paging).cursors).after);
@@ -80,7 +86,7 @@ function metaAdapter(f: Flavour): EngageAdapter {
     async reply(http, token, threadId, text) {
       const path = f.platform === 'instagram' ? 'replies' : 'comments';
       const r = await call(http, `${GRAPH}/${encodeURIComponent(threadId)}/${path}`, form({ message: text }, token));
-      if (r.status !== 200) throw graphFailure(r.status, r.body);
+      if (r.status !== 200) throw graphFailure(r.status, r.body, f.name);
       const id = asString(asRecord(r.body).id);
       if (!id) throw new SocialError('transient', 'Meta did not confirm the reply. Cue will check before trying again.');
       return { remoteId: id };
@@ -89,7 +95,7 @@ function metaAdapter(f: Flavour): EngageAdapter {
       const path = f.platform === 'instagram' ? 'replies' : 'comments';
       const q = new URLSearchParams({ fields: `id,${f.text},from{id}`, limit: '100', access_token: token });
       const r = await call(http, `${GRAPH}/${encodeURIComponent(threadId)}/${path}?${q.toString()}`);
-      if (r.status !== 200) throw graphFailure(r.status, r.body);
+      if (r.status !== 200) throw graphFailure(r.status, r.body, f.name);
       const data = asRecord(r.body).data;
       const mine = (Array.isArray(data) ? data : []).map(asRecord).find((d) => asString(asRecord(d.from).id) === ownerId && asString(d[f.text]).trim() === text.trim());
       return mine ? asString(mine.id) || null : null;
@@ -97,7 +103,7 @@ function metaAdapter(f: Flavour): EngageAdapter {
     async hide(http, token, commentId) {
       const field: Record<string, string> = f.platform === 'instagram' ? { hide: 'true' } : { is_hidden: 'true' };
       const r = await call(http, `${GRAPH}/${encodeURIComponent(commentId)}`, form(field, token));
-      if (r.status !== 200) throw graphFailure(r.status, r.body);
+      if (r.status !== 200) throw graphFailure(r.status, r.body, f.name);
     },
   };
 }

@@ -40,7 +40,7 @@ export async function shareReviewPreview(exportId: unknown): Promise<string | nu
     const t = await exportTarget(String(row._id));
     if (!t) return null;
     const days = row.reviewShare.expiresInDays;
-    const made = await createShare(t, 'export', { access: row.reviewShare.access, expiresAt: days ? new Date(Date.now() + days * 86_400_000) : null });
+    const made = await createShare(t, 'export', { access: row.reviewShare.access, expiresAt: days ? new Date(Date.now() + days * 86_400_000) : null, password: null, allowDownload: false, stack: true });
     if ('error' in made) { logger.warn('Review preview link not made', { exportId: String(row._id), error: made.error }); return null; }
     await Export.updateOne({ _id: row._id }, { $set: { 'reviewShare.linkId': made.share._id } });
     await notify(String(row.userId), 'export_ready', {

@@ -7,6 +7,10 @@ import { expiryFrom, hashReviewToken, linkState, looksLikeToken, newReviewToken,
 import { exportTarget, takeTarget, type Target } from './targets';
 import { trashedAny } from '../trash/links';
 import { holdOf } from '../trust/holds';
+import { readNewPassword } from '../../utils/reviewPass';
+import { hashPassword } from '../passwordHash';
+import { setLinkPassword } from './linkPassword';
+import { closeLinkSockets } from './commentPush';
 
 /**
  * Review links: made, listed, changed and revoked by the owner of the take or
@@ -18,9 +22,12 @@ type Id = mongoose.Types.ObjectId;
 export interface ShareView {
   id: string; kind: 'take' | 'export'; targetId: string; title: string; url: string | null; access: 'comment' | 'view';
   expiresAt: string | null; state: LinkState; opens: number; members: number; createdAt: string;
+  hasPassword: boolean; allowDownload: boolean;
+  /** Follows the edit's newest export (version stack). */
+  stack: boolean;
 }
 
-export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt'> & { _id: Id };
+export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt' | 'passHash' | 'passVer' | 'allowDownload' | 'stack'> & { _id: Id };
 
 const webBase = () => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
 
@@ -34,6 +41,7 @@ export function viewShare(s: ShareLean, title: string, now = Date.now()): ShareV
     id: String(s._id), kind: s.kind, targetId: String(s.kind === 'take' ? s.recordingId : s.exportId), title,
     url: state === 'open' ? reviewUrl(s.sealed) : null, access: s.access, expiresAt: s.expiresAt ? s.expiresAt.toISOString() : null,
     state, opens: s.opens ?? 0, members: (s.members ?? []).length, createdAt: new Date(s.createdAt).toISOString(),
+    hasPassword: Boolean(s.passHash), allowDownload: s.allowDownload === true, stack: s.stack === true,
   };
 }
 
@@ -43,7 +51,7 @@ export async function ownedShareTarget(kind: unknown, id: unknown, userId: strin
   return t && t.ownerId === userId ? t : null;
 }
 
-export interface NewShare { access: 'comment' | 'view'; expiresAt: Date | null }
+export interface NewShare { access: 'comment' | 'view'; expiresAt: Date | null; password: string | null; allowDownload: boolean; stack: boolean }
 
 export function parseNewShare(b: unknown, now = Date.now()): NewShare | { error: string } {
   const body = (b ?? {}) as Record<string, unknown>;
@@ -51,7 +59,11 @@ export function parseNewShare(b: unknown, now = Date.now()): NewShare | { error:
   if (access !== 'comment' && access !== 'view') return { error: "Access must be 'comment' or 'view'" };
   const expiresAt = expiryFrom(body.expiresInDays, now);
   if (expiresAt === undefined) return { error: 'Expiry must be 1, 7 or 30 days, or none' };
-  return { access, expiresAt };
+  const pass = readNewPassword(body.password ?? null);
+  if ('error' in pass) return pass;
+  if (body.allowDownload !== undefined && typeof body.allowDownload !== 'boolean') return { error: 'allowDownload must be true or false' };
+  if (body.stack !== undefined && typeof body.stack !== 'boolean') return { error: 'stack must be true or false' };
+  return { access, expiresAt, password: pass.password, allowDownload: body.allowDownload === true, stack: body.stack !== false };
 }
 
 export async function createShare(t: Target, kind: 'take' | 'export', input: NewShare): Promise<{ share: ShareLean; token: string } | { error: string; status: number }> {
@@ -63,6 +75,9 @@ export async function createShare(t: Target, kind: 'take' | 'export', input: New
     ownerId: t.ownerId, projectId: t.projectId, recordingId: t.recordingId, kind, ...(t.editId ? { editId: t.editId } : {}),
     ...(kind === 'export' ? { exportId: t.exportId } : {}), tokenHash: hash, sealed: seal(token), access: input.access,
     ...(input.expiresAt ? { expiresAt: input.expiresAt, purgeAt: purgeAtOf({ expiresAt: input.expiresAt }) } : {}), members: [],
+    ...(input.password ? { passHash: await hashPassword(input.password) } : {}), allowDownload: input.allowDownload,
+    // Only an export of an edit has versions to stack.
+    ...(kind === 'export' && t.editId ? { stack: input.stack } : {}),
   });
   return { share: row.toObject() as ShareLean, token };
 }
@@ -78,7 +93,7 @@ export async function ownedShare(id: unknown, ownerId: string): Promise<ShareLea
   return ShareLink.findOne({ _id: id, ownerId }).lean<ShareLean>();
 }
 
-/** Changes access or expiry of a link that still works. */
+/** Changes access, expiry, password (`null` clears it) or the download switch of a link that still works. */
 export async function updateShare(s: ShareLean, body: unknown, now = Date.now()): Promise<{ error: string } | null> {
   const b = (body ?? {}) as Record<string, unknown>;
   if (linkState(s, now) === 'revoked') return { error: 'This link was revoked. Make a new one.' };
@@ -93,7 +108,20 @@ export async function updateShare(s: ShareLean, body: unknown, now = Date.now())
     if (at === undefined) return { error: 'Expiry must be 1, 7 or 30 days, or none' };
     if (at) { set.expiresAt = at; set.purgeAt = purgeAtOf({ expiresAt: at }); } else { unset.expiresAt = 1; unset.purgeAt = 1; }
   }
-  await ShareLink.updateOne({ _id: s._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+  if (b.allowDownload !== undefined) {
+    if (typeof b.allowDownload !== 'boolean') return { error: 'allowDownload must be true or false' };
+    set.allowDownload = b.allowDownload;
+  }
+  let password: string | null | undefined;
+  if (b.password !== undefined) {
+    const p = readNewPassword(b.password);
+    if ('error' in p) return p;
+    password = p.password;
+  }
+  if (Object.keys(set).length || Object.keys(unset).length) await ShareLink.updateOne({ _id: s._id }, { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+  if (password !== undefined) await setLinkPassword(s._id, password);
+  // A new end date: open pages reconnect so they carry it (socket/reviewSocket.ts closes them when it passes).
+  else if (b.expiresInDays !== undefined) closeLinkSockets(String(s._id), 'changed');
   return null;
 }
 

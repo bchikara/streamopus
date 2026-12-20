@@ -1,3 +1,5 @@
+import type { Shape } from './annotations';
+
 /**
  * Review comments and links (backend services/review/, models/Comment.ts,
  * models/ShareLink.ts). Shapes mirror the backend views.
@@ -16,6 +18,10 @@ export interface ReviewComment {
   resolved: boolean; resolvedBy: string | null; createdAt: string; editedAt: string | null;
   place?: Placement;
   canDelete: boolean; canResolve: boolean;
+  /** Team only (never sent to a review link); absent on older answers. */
+  internal?: boolean;
+  /** A drawing on the frame (collab-frame-annotations), first comment of a thread only. */
+  shapes?: Shape[];
 }
 
 export interface Person { id: string; name: string; owner?: boolean }
@@ -27,6 +33,9 @@ export type ShareAccess = 'comment' | 'view';
 export interface ShareLinkView {
   id: string; kind: 'take' | 'export'; targetId: string; title: string; url: string | null; access: ShareAccess;
   expiresAt: string | null; state: 'open' | 'expired' | 'revoked'; opens: number; members: number; createdAt: string;
+  hasPassword: boolean; allowDownload: boolean;
+  /** Follows the edit's newest export (version stack). */
+  stack?: boolean;
 }
 
 /** A thread as shown: its first comment, its replies, and where it sits on the clock being played. */
