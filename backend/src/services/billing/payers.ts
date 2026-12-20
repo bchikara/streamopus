@@ -117,3 +117,29 @@ export const PAYER = {
   /** Something the account makes for itself (a new session is the caller's own until it joins a show): the caller pays. */
   self: (async (req) => (req.user?.userId ? String(req.user.userId) : null)) as PayerResolver,
 } as const;
+
+/**
+ * The show a gated request acts on, for the resolvers that name one
+ * (recording, clip, edit, a new take's show): the AI gate refuses show guests
+ * on it (middleware/planGate.ts; services/access/guests.ts). Workspace-level
+ * resolvers are absent: a guest is not a member, so those handlers refuse
+ * them already.
+ */
+type ProjectResolver = (req: Request) => Promise<unknown>;
+async function recProject(id: unknown): Promise<unknown> {
+  return valid(id) ? (await Recording.findById(id).select('projectId').lean<{ projectId?: Id } | null>())?.projectId ?? null : null;
+}
+async function clipProject(id: unknown): Promise<unknown> {
+  return valid(id) ? (await Clip.findById(id).select('projectId').lean<{ projectId?: Id } | null>())?.projectId ?? null : null;
+}
+async function editProject(id: unknown): Promise<unknown> {
+  return valid(id) ? (await Edit.findById(id).select('projectId').lean<{ projectId?: Id } | null>())?.projectId ?? null : null;
+}
+export const SHOW_OF = new Map<PayerResolver, ProjectResolver>([
+  [PAYER.recordingParam, (req) => recProject(req.params.id)],
+  [PAYER.recordingBody, (req) => recProject(bodyOf(req).recordingId)],
+  [PAYER.clipParam, (req) => clipProject(req.params.id)],
+  [PAYER.clipOrRecordingBody, (req) => (valid(bodyOf(req).clipId) ? clipProject(bodyOf(req).clipId) : recProject(bodyOf(req).recordingId))],
+  [PAYER.editParam, (req) => editProject(req.params.id)],
+  [PAYER.projectBody, async (req) => bodyOf(req).projectId],
+]);

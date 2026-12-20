@@ -104,6 +104,7 @@ import reviewRoutes from './routes/reviewRoutes';
 import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
+import accessRoutes from './routes/accessRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import { embedRouter, referralRouter } from './routes/growthRoutes';
 import quoteRoutes from './routes/quoteRoutes';
@@ -350,6 +351,7 @@ if (fakeSaml) app.use('/api/dev/fake-saml', fakeSaml);
   app.use('/api/custom-domains', customDomainRouter);
   app.use('/api/webinars', webinarRoutes);
   app.use('/api/approvals', approvalRoutes);
+  app.use('/api/access', accessRoutes);
   app.use('/api/podcasts', podcastRouter);
   // Referrals, the Made with Cue badge and the embeddable player (routes/growthRoutes.ts).
   app.use('/api/referrals', referralRouter);

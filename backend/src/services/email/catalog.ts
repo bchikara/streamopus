@@ -106,6 +106,7 @@ const BASE = {
   session_reminder: { group: 'sessions', label: 'Session reminder (a day and an hour before)', required: false, unsubscribe: 'invitee', automated: true },
   session_cancelled: { group: 'sessions', label: 'Session cancelled or you were taken off it', required: true, unsubscribe: 'none', automated: true },
   workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
+  show_guest_invite: { group: 'team', label: 'A show was shared with an address that has no Cue account yet', required: true, unsubscribe: 'none', automated: true },
   webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
   webinar_ticket_resume: { group: 'webinar', label: 'Finish paying (paid registration still open)', required: true, unsubscribe: 'registrant', automated: true },
   webinar_reminder: { group: 'webinar', label: 'Event reminder', required: false, unsubscribe: 'registrant', automated: true },

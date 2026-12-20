@@ -17,7 +17,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'memberpayments', 'products', 'purchases', 'sponsordeals', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
-  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains', 'scimusers'],
+  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'showguests', 'accessrequests', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains', 'scimusers'],
   shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'livetranscriptlines', 'alertlogs', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats', 'bookingpages', 'guestbookings', 'releaseforms', 'releasesignatures'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],

@@ -39,6 +39,8 @@ export const ACTIVITY_ACTIONS = [
   'white_label.on', 'white_label.off', 'white_label.changed', 'domain.added', 'domain.verified', 'domain.unverified', 'domain.removed',
   'content_export.requested',
   'publishing.settings', 'autopilot.on', 'autopilot.off',
+  // Show guests and access requests (services/access/).
+  'guest.added', 'guest.changed', 'guest.removed', 'access.requested', 'access.approved', 'access.denied',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
@@ -50,6 +52,7 @@ const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   member: 'member', workspace: 'member', setup: 'setup', template: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
   account: 'security', two_step: 'security', sso: 'security', scim: 'security', audit: 'security', connection: 'connection', billing: 'billing',
   brand_kit: 'brand', white_label: 'brand', domain: 'security', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
+  guest: 'member', access: 'member',
 };
 
 /**

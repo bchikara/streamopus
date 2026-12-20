@@ -17,6 +17,7 @@ import { disconnectMemberAccounts } from './social/accounts';
 import { dropMemberDeveloper } from './developer/privacy';
 import { TeamRuleError, setTeamRules, type TeamRules } from './teamRules';
 import { recheckEditRooms } from './editRoom';
+import { editorGuestSeats } from './access/guestRole';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -107,7 +108,9 @@ const pendingFilter = (workspaceId: Id) => ({ workspaceId, acceptedAt: null, rev
 
 export async function seatState(ws: WorkspaceLean): Promise<SeatState & { planName: string; planId: string }> {
   const [plan, pending] = await Promise.all([planFor(String(ws.ownerId)), WorkspaceInvite.countDocuments(pendingFilter(ws._id))]);
-  return { used: seatsUsed(ws.members.length, pending), limit: plan.members, enforced: env.USAGE_ENFORCE, planName: plan.name, planId: plan.id };
+  // An editor guest on one show takes a seat too (docs/PRICING.md; services/access/guests.ts).
+  const guests = await editorGuestSeats(ws);
+  return { used: seatsUsed(ws.members.length, pending) + guests, limit: plan.members, enforced: env.USAGE_ENFORCE, planName: plan.name, planId: plan.id };
 }
 
 // ---- Listing -------------------------------------------------------------

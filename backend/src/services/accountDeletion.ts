@@ -86,6 +86,8 @@ import { deleteExportsOf } from './contentExport/store';
 import { purgePackages } from './lms/store';
 import { forgetMoneyOf } from './money/privacy';
 import { forgetBookingsOf } from './guestBooking/privacy';
+import { dropGuestsOf } from './access/guests';
+import { dropRequestsOf } from './access/requests';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -186,6 +188,9 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".
     forgetReviewOf(uid),
+    // Shows shared with them as a guest, and their access requests.
+    dropGuestsOf({ userId: uid }),
+    dropRequestsOf({ userId: uid }),
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
     // Single sign-on identities linked to the account.

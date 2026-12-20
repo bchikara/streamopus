@@ -14,6 +14,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
+import { ClosedLinkAccess } from '../access/ClosedLinkAccess';
 
 /**
  * The page behind a review link (/review/<token>). Frame.io's and Loom's
@@ -26,12 +27,13 @@ import type { LinkApproval } from '@/lib/approvals/api';
 
 const POLL_MS = 20_000;
 
-function Closed({ title, line }: { title: string; line: string }) {
+function Closed({ title, line, children }: { title: string; line: string; children?: React.ReactNode }) {
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <div className="mx-auto max-w-[560px] px-5 py-24 text-center" data-testid="review-closed">
         <p className="font-tape-display text-[26px] font-medium tracking-[-0.02em]">{title}</p>
         <p className="mt-2 text-[15px] text-[#4A4E55]">{line}</p>
+        {children}
       </div>
     </div>
   );
@@ -110,7 +112,7 @@ export function ReviewPage({ token }: { token: string }) {
     return apply(reviewComments.post(token, key, asName, body, m ?? { at: now() }));
   };
 
-  if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error} />;
+  if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error}><div className="text-left"><ClosedLinkAccess token={token} /></div></Closed>;
   if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>

@@ -11,7 +11,7 @@ import {
 import { notificationMail } from './templates/notification';
 import { contactFormMail, supportReplyMail, supportTeamMail } from './templates/support';
 import { cancelEmail, inviteEmail } from '../inviteEmail';
-import { workspaceInviteEmail } from '../workspaceEmail';
+import { showGuestEmail, workspaceInviteEmail } from '../workspaceEmail';
 import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
 import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
@@ -130,6 +130,7 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   session_update: invite('update'),
   session_reminder: invite('reminder-day'),
   session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
+  show_guest_invite: (s) => showGuestEmail({ inviter: s.who, show: s.title, role: 'commenter', link: link('/dashboard/projects/sample'), email: 'you@cue.example' }),
   workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
   booking_confirmed: bookingSample('confirmed'),
   booking_host_new: bookingSample('confirmed', 'host'),

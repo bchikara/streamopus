@@ -7,6 +7,8 @@ import { logger } from '../utils/logger';
 import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type WorkspaceRole } from '../utils/workspaceRoles';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { blockedByTwoStepRule } from './twoStep/enrolled';
+import { guestRoleOn, guestWorkspaceRole } from './access/guestRole';
+import type { GuestRole } from '../models/ShowGuest';
 
 /**
  * The one place that answers "may this person do this to that?" for
@@ -122,8 +124,10 @@ export async function canOnDoc(userId: string, doc: OwnedDoc | null | undefined,
 }
 
 type ProjectLean = Pick<IProject, 'userId' | 'workspaceId' | 'name'> & { _id: Id };
-export type ProjectAccess = { ok: true; project: ProjectLean; role: WorkspaceRole } | { ok: false; status: 403 | 404; message: string };
+/** `guest`: the caller is not in the workspace, only a guest on this one show (models/ShowGuest.ts). */
+export type ProjectAccess = { ok: true; project: ProjectLean; role: WorkspaceRole; guest?: GuestRole } | { ok: false; status: 403 | 404; message: string };
 
+export const GUEST_ONLY_MESSAGE = 'You were added to this show as a guest who can comment. Ask whoever shared it for edit access.';
 export const VIEW_ONLY_MESSAGE = 'You can view and comment in this workspace, not change things. Ask an admin for Editor access.';
 
 /**
@@ -134,10 +138,13 @@ export const VIEW_ONLY_MESSAGE = 'You can view and comment in this workspace, no
 export async function projectAccess(userId: string, projectId: unknown, action: WorkspaceAction): Promise<ProjectAccess> {
   const pid = asId(projectId);
   const project = pid ? await Project.findById(pid).select('userId workspaceId name').lean<ProjectLean>() : null;
-  const role = project ? await roleForDoc(userId, project) : null;
+  const member = project ? await roleForDoc(userId, project) : null;
+  // Not in the workspace: a guest on this one show acts with its guest role here, and only here (services/access/guests.ts).
+  const guest = project && !member ? await guestRoleOn(userId, project._id) : null;
+  const role = member ?? (guest ? guestWorkspaceRole(guest) : null);
   if (!project || !can(role, 'view') || !role) return { ok: false, status: 404, message: 'Show not found' };
-  if (!can(role, action)) return { ok: false, status: 403, message: VIEW_ONLY_MESSAGE };
-  return { ok: true, project, role };
+  if (!can(role, action)) return { ok: false, status: 403, message: guest ? GUEST_ONLY_MESSAGE : VIEW_ONLY_MESSAGE };
+  return { ok: true, project, role, ...(guest ? { guest } : {}) };
 }
 
 /** The yes/no form, for the many places that answer 404 either way. */

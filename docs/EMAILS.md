@@ -56,6 +56,7 @@ Required = cannot be turned off (account security, something the person just ask
 | `session_reminder` | a day and an hour before | `services/inviteReminders.ts` | invitees | optional: that invitee's reminders for that booking (`Session.invitees[].remindersOffAt`) |
 | `session_cancelled` | booking cancelled/deleted, or a person removed (CANCEL attached) | `services/bookingChanges.ts` | invitees | required |
 | `workspace_invite` | someone invites a teammate (7-day link) | `services/workspaceMembers.ts` | invitee | required |
+| `show_guest_invite` | someone shares one show with an address that has no Cue account yet (commenter or editor guest; an existing account gets `notify_show_shared` instead) | `services/access/guests.ts` | invitee | required |
 
 ### Notifications (all optional; unsubscribe = that notification kind in Settings > Notifications)
 

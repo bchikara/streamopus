@@ -1,7 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env';
 import { refuseFeature, refuseReadOnly, sendRefusal } from '../services/billing/entitlements';
-import type { PayerResolver } from '../services/billing/payers';
+import { SHOW_OF, type PayerResolver } from '../services/billing/payers';
+import { isGuestOnly } from '../services/access/guestRole';
 import type { GatedAction, PlanFeature } from '../utils/billing/entitlement';
 import { logger } from '../utils/logger';
 
@@ -17,10 +18,21 @@ import { logger } from '../utils/logger';
 
 const notFound = (res: Response): void => { res.status(404).json({ success: false, message: 'Not found' }); };
 
-/** Refuses `action` (402 read-only) when the resource's payer is read-only. */
+/** Guests on one show never use AI features (owner default; Descript keeps AI from guests too). Always on, not only with USAGE_ENFORCE. */
+async function guestAiRefused(req: Request, payerOf: PayerResolver): Promise<boolean> {
+  const showOf = SHOW_OF.get(payerOf);
+  if (!showOf || !req.user?.userId) return false;
+  return isGuestOnly(String(req.user.userId), await showOf(req));
+}
+
+/** Refuses `action` (402 read-only) when the resource's payer is read-only; 'ai' is also refused (403 guest-no-ai) to show guests. */
 export function requireActive(action: GatedAction, payerOf: PayerResolver) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
+      if (action === 'ai' && await guestAiRefused(req, payerOf)) {
+        res.status(403).json({ success: false, code: 'guest-no-ai', message: 'Guests on a show cannot use AI features. Ask whoever shared it to run this.' });
+        return;
+      }
       if (!req.user?.userId || !env.USAGE_ENFORCE) { next(); return; }
       const payer = await payerOf(req);
       // Fail closed: no resource, or no account that pays for it, is never allowed through.
