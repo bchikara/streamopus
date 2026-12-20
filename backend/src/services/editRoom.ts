@@ -9,6 +9,7 @@ import { NOT_TRASHED } from '../utils/trashRules';
 import { can, type WorkspaceRole } from '../utils/workspaceRoles';
 import { projectAccess } from './workspaceAccess';
 import { socketRef } from './socketRef';
+import { recheckCommentRooms } from '../socket/handlers/commentWatchHandlers';
 
 /**
  * Who has an edit open, and telling them when it changes (tracker
@@ -115,6 +116,7 @@ export async function recheckEditRooms(userId: string, io: Server | null = socke
     const sockets = await io.in(editsOfUser(userId)).fetchSockets();
     for (const s of sockets) {
       const data = s.data as EditData;
+      await recheckCommentRooms(s, userId);
       for (const [editId, joined] of Object.entries(data.edits ?? {})) {
         const now = await editAccess(editId, userId);
         if (!now || now.room !== joined.room) {

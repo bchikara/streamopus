@@ -85,3 +85,23 @@ export function penPath(p: number[], w: number, h: number): string {
   for (let i = 0; i < p.length; i += 2) d += `${i ? 'L' : 'M'}${p[i] * w},${p[i + 1] * h} `;
   return d.trim();
 }
+
+export interface Rect { left: number; top: number; width: number; height: number }
+
+/**
+ * Where the picture actually is inside a video element of `box` size, for its
+ * natural size and CSS object-fit, so drawings land on the frame and not on
+ * the letterbox bars (a 9:16 or 4:3 file in a 16:9 player). `contain` (the
+ * browser's default for video) fits inside and centres; `cover` fills and
+ * crops (the rect is larger than the box); `fill` stretches; `none` keeps the
+ * natural size centred; `scale-down` is the smaller of none and contain.
+ * Unknown natural size: the whole box.
+ */
+export function contentRect(boxW: number, boxH: number, natW: number, natH: number, fit = 'contain'): Rect {
+  if (!(natW > 0 && natH > 0 && boxW > 0 && boxH > 0) || fit === 'fill') return { left: 0, top: 0, width: boxW, height: boxH };
+  const contain = Math.min(boxW / natW, boxH / natH);
+  const scale = fit === 'cover' ? Math.max(boxW / natW, boxH / natH) : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, contain) : contain;
+  const width = natW * scale;
+  const height = natH * scale;
+  return { left: (boxW - width) / 2, top: (boxH - height) / 2, width, height };
+}

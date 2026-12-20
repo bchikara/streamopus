@@ -20,7 +20,8 @@ import type { Editor } from '../editor';
  * A comment is written at the playhead (or over a range ending at it) and is
  * stored at the SOURCE moment shown there, so later cuts move it with its
  * content (lib/review/anchors.ts); a thread whose moment was cut stays here
- * as "On a removed part". Share for review makes a link to a finished export.
+ * as "On a removed part". Share for review makes a link to a finished export
+ * (the edit's maker only; teammates read, comment and, as editors, resolve).
  */
 
 export const COMMENTS_PANEL = 'comments';
@@ -57,7 +58,7 @@ export function CommentsPanel({ editor }: { editor: Editor }) {
     <div className="space-y-4 p-3" data-testid="comments-panel">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[14px] font-semibold">Comments</h2>
-        <button type="button" data-testid="share-open" onClick={() => setSharing(true)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}><Share2 size={13} aria-hidden /> Share for review</button>
+        {(!c.set || c.set.can.manageLinks) && <button type="button" data-testid="share-open" onClick={() => setSharing(true)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}><Share2 size={13} aria-hidden /> Share for review</button>}
       </div>
       <CommentComposer people={c.set?.people ?? []} now={now} placeholder="Comment at the playhead. Type @ to mention." allowInternal drawable
         onSend={async (body, m, opts) => {

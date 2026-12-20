@@ -7,6 +7,11 @@ import { linkState, type LinkTimes } from '../../utils/reviewToken';
  *
  * - The owner of the take or edit: everything (comment, reply, resolve,
  *   delete any comment, make and revoke links).
+ * - Someone else who may open the take or edit in Cue (a workspace member by
+ *   role, or whoever the shared access helper lets in: services/review/ownerStreams.ts):
+ *   a 'team' actor. Viewers and up read and comment (internal comments too),
+ *   change and delete their own; editors and up also resolve threads and
+ *   delete any comment. Never manage links.
  * - Someone holding an open link: view; with "view and comment" also comment
  *   and reply, resolve or reopen threads they started, delete their own
  *   comments. A "view only" link never writes. Revoked or expired links: nothing.
@@ -20,6 +25,7 @@ export interface LinkFacts extends LinkTimes { access: LinkAccess }
 
 export type Actor =
   | { kind: 'owner'; userId: string }
+  | { kind: 'team'; userId: string; canEdit: boolean }
   | { kind: 'member'; userId: string; link: LinkFacts }
   | { kind: 'reviewer'; reviewerId: string; link: LinkFacts };
 
@@ -42,6 +48,12 @@ export function isAuthor(actor: Actor, author: AuthorFacts): boolean {
  */
 export function can(actor: Actor, action: Action, now: number, comment?: AuthorFacts): boolean {
   if (actor.kind === 'owner') return true;
+  if (actor.kind === 'team') {
+    if (action === 'view' || action === 'comment') return true;
+    if (action === 'resolve') return actor.canEdit;
+    if (action === 'delete') return actor.canEdit || (Boolean(comment) && isAuthor(actor, comment as AuthorFacts));
+    return false;
+  }
   if (!linkOpen(actor.link, now)) return false;
   switch (action) {
     case 'view': return true;
@@ -55,5 +67,5 @@ export function can(actor: Actor, action: Action, now: number, comment?: AuthorF
 
 /** What the page may offer, sent with the comments so the browser never guesses. */
 export function abilities(actor: Actor, now: number): { comment: boolean; resolveAny: boolean; manageLinks: boolean } {
-  return { comment: can(actor, 'comment', now), resolveAny: actor.kind === 'owner', manageLinks: can(actor, 'manage-links', now) };
+  return { comment: can(actor, 'comment', now), resolveAny: actor.kind === 'owner' || (actor.kind === 'team' && actor.canEdit), manageLinks: can(actor, 'manage-links', now) };
 }
