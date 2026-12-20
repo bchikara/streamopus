@@ -27,6 +27,8 @@ export interface TransportRequest {
   body: Record<string, unknown>;
   headers: Record<string, string>;
   timeoutMs: number;
+  /** Ends the request early (an agent run stopped by the person, services/agent/loop.ts). */
+  signal?: AbortSignal;
 }
 
 export interface TransportResponse {
