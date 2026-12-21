@@ -11,7 +11,8 @@ import { E2E, E2E_PRODUCER, mongo, newPerson, signIn, API_URL } from './support/
  * moved back past the promise), the reply-time summary, replies, and then
  * sees the first response time. The creator sees the reply with how long it
  * took, and the reply email lands in the outbox (the existing support_reply
- * kind).
+ * kind) at the account's own address: a signed-in creator is never asked for
+ * an email.
  *
  * Needs the backend with EMAIL_MODE=outbox (E2E_OUTBOX_DIR = its outbox) and
  * SUPPORT_STAFF_IDS naming the E2E producer account.
@@ -40,9 +41,9 @@ test('a creator talks to a person: expected reply time, staff reply, email, repl
   await page.goto('/dashboard');
   const stamp = Date.now();
   const message = `My export is stuck at 90% (${stamp})`;
-  // The test account's address is on .local, which is never a reply address: the panel asks for one
-  // (outbox mode only writes files, nothing is sent).
-  const replyTo = `cue-e2e-support-${stamp}@example.org`;
+  // Signed in: no email field, the reply goes to the account's own address (outbox mode only writes files).
+  const replyTo = E2E.email;
+  const mailedBefore = outbox(replyTo).filter((m) => m.kind === 'support_reply').length;
   // A fresh conversation: an earlier run's thread for this account would be continued otherwise.
   mongo(`db.supportthreads.deleteMany({userId:db.users.findOne({email:"${E2E.email}"})._id})`);
   const answer = `Hi! A person here (${stamp}): the export restarts from 90% if you press Try again. Sorry for the wait.`;
@@ -52,11 +53,14 @@ test('a creator talks to a person: expected reply time, staff reply, email, repl
   const panel = page.getByRole('dialog', { name: 'Talk to a person' });
   await expect(panel).toBeVisible();
   await expect(panel.getByText('A real person on the Cue team reads every message, never a bot.', { exact: false })).toBeVisible();
-  await panel.getByLabel('Leave an email so we can reply').fill(replyTo);
   await panel.getByLabel('Your message').fill(message);
+  // Signed in: never asked for an email, not even for a moment while the panel loads.
+  await expect(panel.getByLabel('Leave an email so we can reply')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(panel.getByText(message)).toBeVisible({ timeout: 30_000 });
   await expect(panel.getByTestId('support-expected')).toContainText(/Expect a reply by .+ \(we reply within (a few hours|\d+ hours|a day|\d+ days)\)/);
+  await expect(panel.getByTestId('support-expected')).toContainText(`We'll also email you at ${replyTo}`);
+  await expect(panel.getByLabel('Leave an email so we can reply')).toHaveCount(0);
 
   // The person's conversation, and its clock moved back past the promise so the team sees it overdue.
   const threadId = mongo(`const t=db.supportthreads.findOne({"messages.body":"${message}"}); print(t?t._id.toString():"")`);
@@ -90,8 +94,9 @@ test('a creator talks to a person: expected reply time, staff reply, email, repl
   // The creator gets the reply in the open panel, with how long it took, and by email.
   await expect(panel.getByText(answer)).toBeVisible({ timeout: 30_000 });
   await expect(panel.getByTestId('support-replied-in')).toContainText(/The Cue team replied in \d+ h/);
-  await expect.poll(() => outbox(replyTo).length, { timeout: 30_000, message: `reply email in ${OUTBOX}` }).toBe(1);
-  const mail = outbox(replyTo)[0];
+  const replies = () => outbox(replyTo).filter((m) => m.kind === 'support_reply');
+  await expect.poll(() => replies().length, { timeout: 30_000, message: `reply email in ${OUTBOX}` }).toBe(mailedBefore + 1);
+  const mail = replies().at(-1);
   expect(mail?.text ?? '').toContain(answer);
   const mine = await api(page, '/api/support/threads') as { threads: Array<{ id: string; lastReplyMins: number | null }> };
   expect(mine.threads.find((t) => t.id === threadId)?.lastReplyMins).toBeGreaterThanOrEqual(30 * 60 - 5);

@@ -65,9 +65,15 @@ test('a guest in the green room asks support for help, with diagnostics', async 
   await panel.getByRole('button', { name: /See exactly what is attached/ }).click();
   await expect(panel.getByText('Green room')).toBeVisible();
 
-  // A guest has no real email: the panel offers a field (left empty here, so nothing could ever be mailed to a person).
-  await expect(panel.getByLabel('Leave an email so we can reply')).toBeVisible();
+  // A guest is not signed in and has no real email: the panel offers a field, and only a valid address may go.
+  // Left empty after that, so nothing could ever be mailed to a person.
+  const emailBox = panel.getByLabel('Leave an email so we can reply');
+  await expect(emailBox).toBeVisible();
   await panel.getByLabel('Your message').fill(message);
+  await emailBox.fill('not-an-email');
+  await expect(panel.getByText('That email does not look right.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Send' })).toBeDisabled();
+  await emailBox.fill('');
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(panel.getByText(message)).toBeVisible({ timeout: 30_000 });
   // The promise follows the server's SUPPORT_REPLY_HOURS (default 24: "a day").

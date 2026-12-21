@@ -46,13 +46,15 @@ const thread = (b: Record<string, unknown>) => b.thread as SupportThread;
 /** The team's status notice (also on /status). */
 export interface SupportNotice { level: 'maintenance' | 'degraded' | 'outage'; body: string; startedAt: string }
 
-export interface SupportList { threads: SupportThread[]; accountEmail: string | null; replyPromise: string | null; replyHours: number | null; notice: SupportNotice | null }
+export interface SupportList { threads: SupportThread[]; accountEmail: string | null; signedIn: boolean; replyPromise: string | null; replyHours: number | null; notice: SupportNotice | null }
 
 export function listSupportThreads(): Promise<SupportResult<SupportList>> {
   return call('GET', '/threads', (b) => ({
     replyHours: typeof b.replyHours === 'number' && b.replyHours > 0 ? b.replyHours : null,
     threads: (b.threads as SupportThread[]) ?? [],
     accountEmail: (b.accountEmail as string | null) ?? null,
+    // Older servers leave it out: an account email then means a signed-in account.
+    signedIn: typeof b.signedIn === 'boolean' ? b.signedIn : typeof b.accountEmail === 'string',
     replyPromise: typeof b.replyPromise === 'string' ? b.replyPromise : null,
     notice: (b.notice as SupportNotice | null) ?? null,
   }));

@@ -120,7 +120,9 @@ export function SupportPanel({ chat, context, onClose }: Props) {
   useEffect(() => { box.current?.focus(); }, []);
 
   const isNew = !chat.thread;
-  const needsEmail = !chat.accountEmail && !chat.thread?.replyEmail;
+  // Only once the server says this is a guest or signed out: a signed-in account's replies go to its own email,
+  // and the field must not flash while the first load is on its way.
+  const needsEmail = chat.signedIn === false && !chat.accountEmail && !chat.thread?.replyEmail;
   const emailOk = !email.trim() || isReplyableEmail(email);
   const ready = Boolean(body.trim()) && emailOk;
 
