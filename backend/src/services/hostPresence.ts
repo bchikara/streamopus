@@ -46,6 +46,22 @@ interface Absence {
   endsAt: number | null;
 }
 const absences = new Map<string, Absence>();
+/**
+ * Sessions the host just ended, by when. The host's own leave-studio arrives
+ * right after end-session; without this it started a host-away countdown on a
+ * session that was already over (guests saw "The host is reconnecting" and the
+ * grace timer ended it a second time).
+ */
+const ended = new Map<string, number>();
+const ENDED_MEMORY_MS = 2 * 60 * 1000;
+
+function justEnded(sessionId: string): boolean {
+  const at = ended.get(sessionId);
+  if (at === undefined) return false;
+  if (Date.now() - at < ENDED_MEMORY_MS) return true;
+  ended.delete(sessionId);
+  return false;
+}
 
 const room = (sessionId: string) => `studio:${sessionId}`;
 
@@ -74,7 +90,7 @@ export function hostAwaySince(sessionId: string): number | null {
 
 /** The host's connection dropped (or they left). Safe to call more than once. */
 export function hostAway(io: Server, sessionId: string): void {
-  if (absences.has(sessionId)) return;
+  if (absences.has(sessionId) || justEnded(sessionId)) return;
   const absence: Absence = {
     since: Date.now(),
     announced: false,
@@ -104,6 +120,7 @@ function forget(sessionId: string): Absence | undefined {
 
 /** The host is back (joined the studio again). */
 export function hostBack(io: Server, sessionId: string): void {
+  ended.delete(sessionId);
   const absence = forget(sessionId);
   if (absence?.announced) io.to(room(sessionId)).emit('host-back', { sessionId });
 }
@@ -111,6 +128,7 @@ export function hostBack(io: Server, sessionId: string): void {
 /** The session is over for everyone: drop any absence bookkeeping. */
 export function endAbsence(sessionId: string): void {
   forget(sessionId);
+  ended.set(sessionId, Date.now());
 }
 
 /** A producer joined while the host is away: the show goes on, no countdown. */
@@ -141,12 +159,27 @@ export function tellJoiner(socket: Socket, sessionId: string): void {
 
 /** Stops a running take for everyone: each participant finishes and uploads their own tracks. */
 export async function stopTakeForEveryone(io: Server, sessionId: string): Promise<void> {
+  if (await announceTakeEnd(io, sessionId)) await finishTakeEnd(io, sessionId);
+}
+
+/**
+ * The fast half of stopping a take: the take is ended on the session and every
+ * browser is told to stop its recorder at once. True when a take was running.
+ * The room hears it before the server-side recordings (egress) are stopped,
+ * which can take seconds or hang when LiveKit Egress does not answer.
+ */
+export async function announceTakeEnd(io: Server, sessionId: string): Promise<boolean> {
   const session = await Session.findById(sessionId);
-  if (!session?.recordingActive) return;
+  if (!session?.recordingActive) return false;
   const recordingId = await endTakeOnSession(session);
+  io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(), recordingId });
+  return true;
+}
+
+/** The slow half: the program recording and backup copies stopped, and the chat says "Recording stopped". */
+export async function finishTakeEnd(io: Server, sessionId: string): Promise<void> {
   await stopProgramRecording(sessionId);
   await stopBackupCopies(sessionId);
-  io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(), recordingId });
   // Nobody pressed Stop: the chat says "Recording stopped".
   await announceRecording(sessionId, { on: false }, io);
 }

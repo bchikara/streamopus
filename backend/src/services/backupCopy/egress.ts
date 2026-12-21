@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { logger } from '../../utils/logger';
+import { capped, EGRESS_STOP_MS } from '../../utils/capped';
 
 /**
  * Starting and stopping the backup copy of each person (plan.ts says why).
@@ -142,7 +143,7 @@ export async function stopBackups(deps: BackupDeps, sessionId: string): Promise<
   for (const e of entries) {
     if (!e.egressId || e.state === 'ended') continue;
     try {
-      await (await deps.client()).stopEgress(e.egressId);
+      await capped((async () => (await deps.client()).stopEgress(e.egressId))(), EGRESS_STOP_MS, 'Stopping a backup copy');
     } catch (error) {
       // Already ended on its own (the person left): the file is still collected.
       logger.debug('Backup copy stop: egress already ended', { egressId: e.egressId, error: (error as Error).message });
