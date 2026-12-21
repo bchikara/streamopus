@@ -44,8 +44,9 @@ export default function SignInPage() {
       try { ended = sessionStorage.getItem('cue:signed-out') === 'expired'; sessionStorage.removeItem('cue:signed-out'); } catch { /* private mode */ }
       if (urlParams.get('expired') === 'true' || ended) {
         showToast('warning', 'Your session has expired. Please sign in again.');
-        // Clean up the URL
-        window.history.replaceState({}, '', '/signin');
+        // Drop the notice from the URL; keep where they were going.
+        const back = urlParams.get('redirect');
+        window.history.replaceState({}, '', back ? `/signin?redirect=${encodeURIComponent(back)}` : '/signin');
       }
     }
   }, [showToast]);
