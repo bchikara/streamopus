@@ -40,7 +40,7 @@ function AllowSteps() {
   useEffect(() => { setBrowser(detectBrowser()); }, []);
   return (
     <>
-      <div className={`${SEGMENTED} mb-2 flex-wrap`} role="group" aria-label="Your browser">
+      <div className={`${SEGMENTED} mb-2`} role="group" aria-label="Your browser">
         {BROWSERS.map((b) => (
           <button key={b} type="button" aria-pressed={b === browser} onClick={() => setBrowser(b)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{BROWSER_LABEL[b]}</button>
         ))}

@@ -101,10 +101,10 @@ export function SamlForm({ s, a }: { s: SsoState; a: SsoActions }) {
   return (
     <form onSubmit={save} className={`${LIST_CARD} space-y-4 p-5`} data-testid="saml-connection">
       <SpValues s={s} />
-      <div role="radiogroup" aria-label="Identity provider" className={`${SEGMENTED} w-fit flex-wrap`}>
+      <div role="radiogroup" aria-label="Identity provider" className={`${SEGMENTED} w-fit`}>
         {PROVIDERS.map((p) => <button key={p} type="button" role="radio" aria-checked={v.provider === p} disabled={off} onClick={() => set({ provider: p })} className={SEGMENT}>{PROVIDER_LABEL[p]}</button>)}
       </div>
-      <div role="radiogroup" aria-label="How to add your provider" className={`${SEGMENTED} w-fit flex-wrap`}>
+      <div role="radiogroup" aria-label="How to add your provider" className={`${SEGMENTED} w-fit`}>
         {SOURCES.map((o) => <button key={o.id} type="button" role="radio" aria-checked={source === o.id} disabled={off} onClick={() => setSource(o.id)} className={SEGMENT} data-testid={`saml-source-${o.id}`}>{o.label}</button>)}
       </div>
       <SourceFields source={source} v={v} set={set} off={off} s={s} />

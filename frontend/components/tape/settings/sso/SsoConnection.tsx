@@ -64,7 +64,7 @@ export function ConnectionForm({ s, a }: { s: SsoState; a: SsoActions }) {
   return (
     <form onSubmit={save} className={`${LIST_CARD} space-y-4 p-5`} data-testid="sso-connection">
       <CopyField label="Sign-in redirect URI (paste into your provider)" value={s.redirectUri} testId="sso-redirect-uri" />
-      <div role="radiogroup" aria-label="Identity provider" className={`${SEGMENTED} w-fit flex-wrap`}>
+      <div role="radiogroup" aria-label="Identity provider" className={`${SEGMENTED} w-fit`}>
         {PROVIDERS.map((p) => <button key={p} type="button" role="radio" aria-checked={v.provider === p} disabled={off} onClick={() => set({ provider: p })} className={SEGMENT}>{PROVIDER_LABEL[p]}</button>)}
       </div>
       <Field label="Issuer" hint={s.fakeIssuer ? `Test provider: ${s.fakeIssuer}` : ISSUER_HINT[v.provider]}>

@@ -27,7 +27,7 @@ export function Choice<T extends string>({ label, value, options, onChange, disa
   return (
     <li className="space-y-1.5 px-3 py-2.5">
       <p className="text-[14px] font-medium">{label}</p>
-      <div role="radiogroup" aria-label={label} className={`${SEGMENTED} w-fit flex-wrap`}>
+      <div role="radiogroup" aria-label={label} className={`${SEGMENTED} w-fit`}>
         {options.map((o) => (
           <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={disabled} onClick={() => onChange(o.id)}
             className={`${SEGMENT} px-3 text-[13px] disabled:opacity-60 ${FOCUS}`}>{o.label}</button>

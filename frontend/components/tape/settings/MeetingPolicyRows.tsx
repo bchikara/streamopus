@@ -32,7 +32,7 @@ export function Choice<T extends string>({ label, value, choices, canManage, onC
 }) {
   if (!canManage) return <Locked value={choices.find(([v]) => v === value)?.[1] ?? value} />;
   return (
-    <div role="radiogroup" aria-label={label} className={`${SEGMENTED} flex-wrap`}>
+    <div role="radiogroup" aria-label={label} className={`${SEGMENTED}`}>
       {choices.map(([v, text]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => { if (v !== value) onChange(v); }} className={`${SEGMENT} !px-3 !text-[13px]`}>
           {text}

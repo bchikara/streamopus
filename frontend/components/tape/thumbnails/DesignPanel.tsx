@@ -112,7 +112,7 @@ export function DesignPanel({ info, design, onChange }: Props) {
   return (
     <div className="space-y-6">
       <Section title="Shape" id="thumb-shape-h">
-        <div role="radiogroup" aria-labelledby="thumb-shape-h" className={`${SEGMENTED} w-fit max-w-full flex-wrap`}>
+        <div role="radiogroup" aria-labelledby="thumb-shape-h" className={`${SEGMENTED} w-fit max-w-full`}>
           {ASPECTS.map((a) => <button key={a} type="button" role="radio" aria-checked={design.aspect === a} onClick={() => onChange({ aspect: a })} className={SEGMENT}>{ASPECT_LABEL[a]}</button>)}
         </div>
       </Section>

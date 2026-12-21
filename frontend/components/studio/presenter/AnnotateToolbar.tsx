@@ -36,7 +36,7 @@ interface Props {
 export function AnnotateToolbar({ tools, onTool, onColor, onKeep, onClear, onClose }: Props) {
   const marks = tools.tool === 'pen' || tools.tool === 'highlighter';
   return (
-    <div role="toolbar" aria-label="Draw on the slides" data-testid="annotate-toolbar" className="flex flex-wrap items-center gap-1 rounded-full border-2 border-black bg-white p-1 text-black shadow-[0_3px_0_0_#000]">
+    <div role="toolbar" aria-label="Draw on the slides" data-testid="annotate-toolbar" className="flex flex-wrap items-center gap-1 rounded-[22px] border-2 border-black bg-white p-1 text-black shadow-[0_3px_0_0_#000]">
       {TOOLS.map(({ id, label, Icon, key }) => (
         <button key={id} type="button" aria-pressed={tools.tool === id} aria-label={label} title={`${label} (${key})`} onClick={() => onTool(id)} className={`${SEGMENT} !px-2.5`}>
           <Icon size={16} />

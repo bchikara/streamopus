@@ -15,6 +15,7 @@ import ClientHydrator from './ClientHydrator';
 import { MotionPreference } from './MotionPreference';
 import { ConnectionBanner } from './tape/states/ConnectionBanner';
 import { TakeFinishing } from './tape/uploadTray/TakeFinishing';
+import { SegmentScroll } from './tape/SegmentScroll';
 
 interface RootProviderProps {
   children: ReactNode;
@@ -49,7 +50,7 @@ export default function RootProvider({ children }: RootProviderProps) {
                       <MediaSettingsProvider>
                         <RecordingProvider>
                           <ChatProvider>
-                            <MotionPreference>{children}<ConnectionBanner /><TakeFinishing /></MotionPreference>
+                            <MotionPreference>{children}<ConnectionBanner /><TakeFinishing /><SegmentScroll /></MotionPreference>
                           </ChatProvider>
                         </RecordingProvider>
                       </MediaSettingsProvider>

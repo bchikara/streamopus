@@ -99,7 +99,7 @@ function Presenting({ deck, decks, onPick, go, room, notes, tools, drawing, setD
       <header className="flex flex-wrap items-center justify-between gap-3">
         <PresenterClock />
         {decks.length > 1 && (
-          <div role="group" aria-label="Slide decks" className="flex max-w-full gap-1 overflow-x-auto rounded-full border-[1.5px] border-black p-1 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
+          <div role="group" aria-label="Slide decks" className="tape-seg flex max-w-full gap-1 overflow-x-auto rounded-full border-[1.5px] border-black p-1">
             {decks.map((d) => <button key={d.layer.id} type="button" aria-pressed={d.layer.id === deck.layer.id} onClick={() => onPick(d.layer.id)} className={SEGMENT}>{d.layer.name}</button>)}
           </div>
         )}

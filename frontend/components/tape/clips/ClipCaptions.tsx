@@ -34,7 +34,7 @@ export function CaptionsRow({ value, locked, phrases, onChange }: RowProps) {
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="clip-captions">
       <span className="text-[13px] text-[#4A4E55]">Captions</span>
-      <div role="group" aria-label="Captions" className={`${SEGMENTED} flex-wrap`}>
+      <div role="group" aria-label="Captions" className={`${SEGMENTED}`}>
         {options.map((o) => (
           <button key={o.id} type="button" data-caption={o.id} disabled={locked} aria-pressed={value === o.id} onClick={() => onChange(o.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{o.label}</button>
         ))}

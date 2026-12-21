@@ -291,6 +291,29 @@ html {
   animation: float 3s ease-in-out infinite;
 }
 
+/* Segmented row (components/tape/ui.ts SEGMENTED): one line, scrolls sideways when it does not fit, no scrollbar,
+   the edges fade while there is more to scroll (scroll-driven, where supported; elsewhere it still scrolls). */
+@property --seg-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --seg-fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@layer components {
+  .tape-seg { scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tape-seg::-webkit-scrollbar { display: none; }
+  .tape-seg > * { flex-shrink: 0; white-space: nowrap; }
+}
+@keyframes tape-seg-fade {
+  from { --seg-fade-l: 0px; --seg-fade-r: 28px; }
+  1% { --seg-fade-l: 28px; --seg-fade-r: 28px; }
+  99% { --seg-fade-l: 28px; --seg-fade-r: 28px; }
+  to { --seg-fade-l: 28px; --seg-fade-r: 0px; }
+}
+@supports (animation-timeline: scroll()) {
+  .tape-seg {
+    animation: tape-seg-fade linear both;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(to right, transparent, #000 var(--seg-fade-l), #000 calc(100% - var(--seg-fade-r)), transparent);
+  }
+}
+
 /* Tape checkbox (components/tape/ui.ts CHECKBOX): white box, black outline; ticked lime with a black tick. */
 /* In the components layer so a utility on the element (a margin) still applies. */
 @layer components {

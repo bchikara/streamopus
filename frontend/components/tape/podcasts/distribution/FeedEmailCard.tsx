@@ -37,7 +37,7 @@ export function FeedEmailCard({ podcastId, data, onData }: { podcastId: string; 
       <div className={`mt-3 ${LIST_CARD}`}>
         <div className="space-y-3 p-4">
           <p className="text-[15px]" role="status" data-testid="dist-email-line">{emailLine(e)}</p>
-          <div role="radiogroup" aria-label="Show the owner email in the feed" onKeyDown={(k) => rovingKeyDown(k, '[role="radio"]', { activate: true })} className={`${SEGMENTED} w-fit max-w-full flex-wrap`}>
+          <div role="radiogroup" aria-label="Show the owner email in the feed" onKeyDown={(k) => rovingKeyDown(k, '[role="radio"]', { activate: true })} className={`${SEGMENTED} w-fit max-w-full`}>
             {MODES.map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={e.mode === m.id} tabIndex={e.mode === m.id ? 0 : -1} disabled={busy || !e.hasEmail} onClick={() => void choose(m.id)} className={SEGMENT}>{m.label}</button>
             ))}

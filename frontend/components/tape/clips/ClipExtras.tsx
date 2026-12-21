@@ -87,7 +87,7 @@ function EndCardRow({ value, info, locked, onChange }: { value: ClipExtras; info
       <span className={LABEL}>End card</span>
       {cta && (
         <>
-          <div role="group" aria-label="End card text" className={`${SEGMENTED} flex-wrap`}>
+          <div role="group" aria-label="End card text" className={`${SEGMENTED}`}>
             {CTA_KINDS.map((k) => <button key={k.id} type="button" data-cta={k.id} disabled={locked} aria-pressed={cta.kind === k.id} onClick={() => set({ kind: k.id as CtaKind })} className={seg}>{k.label}</button>)}
           </div>
           {cta.kind === 'custom' && <input aria-label="End card words" data-testid="clip-cta-text" className={`${INPUT} !py-1.5 !text-[14px]`} maxLength={CTA_MAX_CHARS} disabled={locked} value={cta.text} placeholder="New episode every Tuesday" onChange={(e) => set({ text: e.target.value })} />}

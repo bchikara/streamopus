@@ -149,7 +149,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           </label>
           {show === NEW && <input value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} placeholder="Name of the new show" aria-label="Name of the new show" className={`${INPUT} -mt-2`} />}
 
-          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit flex-wrap`}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit`}>
             <button type="button" role="radio" aria-checked={mode === 'files'} onClick={() => setMode('files')} className={SEGMENT}>Files</button>
             <button type="button" role="radio" aria-checked={mode === 'phone'} onClick={() => setMode('phone')} className={SEGMENT}>From your phone</button>
             <button type="button" role="radio" aria-checked={mode === 'link'} onClick={() => setMode('link')} className={SEGMENT}>Cloud or link</button>
@@ -171,7 +171,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           )}
 
           {items.length >= 2 && mode === 'files' && (
-            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="How these files go together" className={`${SEGMENTED} w-fit flex-wrap`}>
+            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="How these files go together" className={`${SEGMENTED} w-fit`}>
               <button type="button" role="radio" aria-checked={arrange === 'after'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('after')} className={SEGMENT}>One after another</button>
               <button type="button" role="radio" aria-checked={arrange === 'together'} disabled={busy || Boolean(takeId)} onClick={() => setArrange('together')} className={SEGMENT}>Together, same moment</button>
             </div>

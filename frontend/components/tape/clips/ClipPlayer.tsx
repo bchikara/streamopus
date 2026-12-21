@@ -115,7 +115,7 @@ function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, 
       <button type="button" onClick={onLoop} aria-pressed={loop} aria-label="Repeat the clip" title="Repeat" className={`${round} aria-pressed:bg-black aria-pressed:text-white`}>
         <Repeat size={15} aria-hidden />
       </button>
-      <div role="group" aria-label="Preview" className={`${SEGMENTED} flex-wrap`} data-testid="clip-shapes">
+      <div role="group" aria-label="Preview" className={`${SEGMENTED}`} data-testid="clip-shapes">
         <button type="button" aria-pressed={view === 'frame'} onClick={() => onView('frame')} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>Whole picture</button>
         {shapes.map((s) => (
           <button key={s} type="button" data-shape={s} aria-pressed={view === 'result' && label === s} onClick={() => onView('result', s)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{s}</button>

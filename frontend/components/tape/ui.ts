@@ -68,11 +68,14 @@ export const SELECTED = 'bg-black font-medium text-white';
 /** Text field. 16 px on phones: iOS Safari zooms the page into any field set smaller. */
 export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#6B6F76] max-sm:text-[16px] focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black';
 /**
- * A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. In a narrow column (side
+ * A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. It never wraps inside its pill
+ * (owner, 2026-12-20: "Android" fell onto a second row of the browser picker): when the choices do not fit it scrolls
+ * sideways with faded edges and keeps the picked one in view (`.tape-seg` in app/globals.css, SegmentScroll.tsx),
+ * as iOS's scrolling segmented control and YouTube's chip bar do. Do not add flex-wrap. In a narrow column (side
  * panels) use components/tape/Segments.tsx, which keeps equal cells and stacks them into a grid when they do not fit.
  */
-export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
-export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+export const SEGMENTED = 'tape-seg flex max-w-full gap-1 overflow-x-auto rounded-full border-[1.5px] border-black bg-white p-1';
+export const SEGMENT = `shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 /**
  * A slider: the browser's own, black (thumb and filled part), one look for every slider in a panel. A slider
  * whose track shows a scale (a hue) keeps this thumb and draws the scale as a strip under it.

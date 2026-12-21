@@ -81,7 +81,7 @@ function Toolbar({ params, set, searchRef }: { params: EditListParams; set: (p: 
         <input ref={searchRef} value={text} onChange={(e) => setText(e.target.value)} placeholder="Search edits, shows, takes" aria-label="Search your edits" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76]" />
         <kbd aria-hidden className={`hidden sm:inline ${KBD}`}>/</kbd>
       </label>
-      <div role="group" aria-label="Exports" className={`${SEGMENTED} overflow-x-auto`}>
+      <div role="group" aria-label="Exports" className={`${SEGMENTED}`}>
         {HAS.map((h) => <button key={h} type="button" aria-pressed={params.has === h} onClick={() => set({ has: h })} className={`whitespace-nowrap ${SEGMENT} px-3`}>{HAS_LABELS[h]}</button>)}
       </div>
       <label className="flex items-center gap-2 text-[14px] text-[#4A4E55]">

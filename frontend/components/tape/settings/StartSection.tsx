@@ -19,7 +19,7 @@ import { Group, Row } from './parts';
 
 function Pick<T extends string>({ label, options, labels, value, onPick }: { label: string; options: readonly T[]; labels: Record<T, { title: string }>; value: T | null; onPick: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`${SEGMENTED} flex-wrap`}>
+    <div role="radiogroup" aria-label={label} onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`${SEGMENTED}`}>
       {options.map((o, i) => (
         <button key={o} type="button" role="radio" aria-checked={value === o} tabIndex={value === o || (value === null && i === 0) ? 0 : -1} onClick={() => onPick(o)} className={SEGMENT}>{labels[o].title}</button>
       ))}

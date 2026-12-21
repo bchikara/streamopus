@@ -27,7 +27,7 @@ function Segments<T extends string>({ label, value, options, onPick }: { label: 
   return (
     <div>
       <span className={LABEL}>{label}</span>
-      <div role="radiogroup" aria-label={label} className={`${SEGMENTED} mt-1.5 flex-wrap !rounded-[20px]`}>
+      <div role="radiogroup" aria-label={label} className={`${SEGMENTED} mt-1.5`}>
         {options.map((o) => (
           <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={o.disabled} title={o.title} onClick={() => onPick(o.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px] disabled:opacity-40`}>{o.name}</button>
         ))}
