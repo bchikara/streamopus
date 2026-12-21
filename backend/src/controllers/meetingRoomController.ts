@@ -18,21 +18,25 @@ import type { ISession } from '../models/Session';
  * the caller's role from that session's own access list, never from the
  * request. Someone not on the session gets 404, exactly as for a session that
  * does not exist; a guest gets 403 on the host's controls.
+ *
+ * Studios share the room routes for their waiting room, Ask to join and the
+ * Let in / Deny prompt (studio-ask-to-join); the lock and the meeting
+ * recording stay a meeting's.
  */
 
 const runs = (role: SessionRole) => role === 'host' || role === 'producer';
 
-async function meetingOf(req: Request, res: Response): Promise<{ session: ISession; role: SessionRole } | null> {
+async function meetingOf(req: Request, res: Response, anyKind = false): Promise<{ session: ISession; role: SessionRole } | null> {
   const found = await findSessionRole(String(req.params.id), req.user?.userId);
-  if (!found || found.session.kind !== 'meeting') {
+  if (!found || (!anyKind && found.session.kind !== 'meeting')) {
     res.status(404).json({ success: false, message: 'Meeting not found' });
     return null;
   }
   return found;
 }
 
-async function hostOf(req: Request, res: Response): Promise<ISession | null> {
-  const found = await meetingOf(req, res);
+async function hostOf(req: Request, res: Response, anyKind = false): Promise<ISession | null> {
+  const found = await meetingOf(req, res, anyKind);
   if (!found) return null;
   if (!runs(found.role)) {
     res.status(403).json({ success: false, message: 'Only the host or a co-host can do that' });
@@ -49,7 +53,7 @@ function fail(res: Response, what: string, error: unknown): void {
 /** The room's state and how many are in it, for anyone seated; the waiting list only for the host and co-hosts. */
 export const getMeetingRoom = async (req: Request, res: Response): Promise<void> => {
   try {
-    const found = await meetingOf(req, res);
+    const found = await meetingOf(req, res, true);
     if (!found) return;
     // How many are in the room now: a big meeting's green room starts with the mic and camera off (frontend lib/meeting/large/joinDefaults.ts).
     const io = getIOSafe();
@@ -62,8 +66,9 @@ export const patchMeetingRoom = async (req: Request, res: Response): Promise<voi
   try {
     const patch = readMeetingRoomPatch(req.body);
     if (typeof patch === 'string') { res.status(400).json({ success: false, message: patch }); return; }
-    const session = await hostOf(req, res);
+    const session = await hostOf(req, res, true);
     if (!session) return;
+    if (session.kind !== 'meeting' && typeof patch.locked === 'boolean') { res.status(400).json({ success: false, message: 'Only a meeting can be locked' }); return; }
     const room = await setMeetingRoom(String(session._id), patch);
     if (!room) { res.status(404).json({ success: false, message: 'Meeting not found' }); return; }
     logger.info('Meeting room set', { sessionId: String(session._id), by: req.user?.userId, ...patch });
@@ -73,7 +78,7 @@ export const patchMeetingRoom = async (req: Request, res: Response): Promise<voi
 
 export const postAdmit = async (req: Request, res: Response): Promise<void> => {
   try {
-    const session = await hostOf(req, res);
+    const session = await hostOf(req, res, true);
     if (!session) return;
     const admitted = await admit(String(session._id), { all: req.body?.all, userIds: req.body?.userIds });
     res.json({ success: true, admitted });
@@ -86,7 +91,7 @@ export const postDeny = async (req: Request, res: Response): Promise<void> => {
     const all = req.body?.all === true;
     const userId = typeof req.body?.userId === 'string' ? req.body.userId : '';
     if (!all && !mongoose.Types.ObjectId.isValid(userId)) { res.status(400).json({ success: false, message: 'Say who to turn away' }); return; }
-    const session = await hostOf(req, res);
+    const session = await hostOf(req, res, true);
     if (!session) return;
     const count = await deny(String(session._id), all ? { all: true } : { userId });
     if (all) { res.json({ success: true, denied: count }); return; }

@@ -17,6 +17,8 @@ import { holdOf } from '../services/trust/holds';
 import { notesOnAtStart, readNotesChoice } from '../utils/meetingRules';
 import Meeting from '../models/Meeting';
 import { bookedSetup } from '../services/bookingSetup';
+import { startingRoom } from '../utils/meetingRoom';
+import { env } from '../config/env';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -66,8 +68,8 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       ...(setup.change && setup.id ? { live: { setupId: setup.id } } : {}),
       // A team meeting: live transcript, nothing recorded (services/meetingLive.ts).
       kind: kind === 'meeting' ? 'meeting' : 'show',
-      // A meeting booked with its waiting room on: each new person knocks (utils/meetingRoom.ts).
-      ...(kind === 'meeting' && waitingRoom === true ? { meetingRoom: { locked: false, waitingRoom: true } } : {}),
+      // The waiting room: a meeting only when asked; a studio unless asked not to (utils/meetingRoom.ts startingRoom).
+      meetingRoom: startingRoom(kind, waitingRoom, env.STUDIO_WAITING_ROOM_DEFAULT),
       // How the meeting starts (mtg-plain-call): a plain call unless 'on' was chosen; always written so the
       // unset value keeps meaning "a session from before the choice" (notes on).
       ...(kind === 'meeting' ? { meetingNotes: readNotesChoice(meetingNotes) } : {}),

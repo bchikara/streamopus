@@ -51,6 +51,8 @@ export interface MediaEnv {
   MEETING_PAGE_SIZE: number;
   /** Large meetings: how many of the latest speakers each person hears at once (1-12). Everyone else's audio is not received. */
   MEETING_TOP_SPEAKERS: number;
+  /** New studio (non-meeting) sessions start with their waiting room on: guests arriving by the link wait until let in (utils/meetingRoom.ts startingRoom). Off keeps the old walk-in behaviour for new sessions too. */
+  STUDIO_WAITING_ROOM_DEFAULT: boolean;
 }
 
 export const mediaEnv: MediaEnv = {
@@ -81,4 +83,5 @@ export const mediaEnv: MediaEnv = {
   LMS_PACKAGE_MAX_MB: Math.min(3800, Math.max(1, num('LMS_PACKAGE_MAX_MB', 2048))),
   MEETING_PAGE_SIZE: num('MEETING_PAGE_SIZE', 25),
   MEETING_TOP_SPEAKERS: num('MEETING_TOP_SPEAKERS', 5),
+  STUDIO_WAITING_ROOM_DEFAULT: bool('STUDIO_WAITING_ROOM_DEFAULT', true),
 };

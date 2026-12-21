@@ -13,7 +13,7 @@ import { isInvitedProducer } from '../utils/producerSeat';
 import { admitRoom } from '../utils/billing/meetingPlan';
 import { meetingCapOf, presentIn, tellCrewFull, tellCrewUnchecked } from './billing/meetingSeats';
 import {
-  MAX_WAITING, admitRole, clientLimits, knockStatus, meetingRoomOf, pickAdmitted, readWaiting,
+  MAX_WAITING, admitRole, askCoolingOff, clientLimits, knockStatus, meetingRoomOf, pickAdmitted, readWaiting,
   type KnockStatus, type MeetingRoomSettings, type WaitingEntry,
 } from '../utils/meetingRoom';
 
@@ -36,6 +36,11 @@ import {
  * yet admitted are not for the other guests); the decision
  * (`meeting-lobby-decision`) to the knocker's own user room. The knocker's
  * page also asks over REST, so a lost push only delays them.
+ *
+ * Studios use the same list (studio-ask-to-join): link knocks when their
+ * waiting room is on, and ask-knocks from the studio address
+ * (services/askToJoin.ts). A session that ended or was cancelled has nobody
+ * waiting: its list reads empty and nobody can knock.
  */
 
 export interface MeetingRoomState extends MeetingRoomSettings {
@@ -52,7 +57,11 @@ const oid = (id: string) => new mongoose.Types.ObjectId(id);
 export const linkHashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 const deniedSet = (s: Pick<ISession, 'lobbyDenied'>): Set<string> => new Set((s.lobbyDenied ?? []).map(String));
-const waitingOf = (s: Pick<ISession, 'waiting' | 'lobbyDenied'>): WaitingEntry[] => readWaiting(s.waiting, deniedSet(s));
+const over = (s: { status?: string }): boolean => s.status === 'ended' || s.status === 'cancelled';
+type ListOf = Pick<ISession, 'waiting' | 'lobbyDenied'> & { status?: string };
+const waitingOf = (s: ListOf): WaitingEntry[] => (over(s) ? [] : readWaiting(s.waiting, deniedSet(s)));
+/** Turned away for good (a link knock), or lately after asking (ASK_COOLDOWN_MS). */
+const isDenied = (s: Pick<ISession, 'lobbyDenied' | 'askDenied'>, userId: string): boolean => deniedSet(s).has(userId) || askCoolingOff(s.askDenied, userId);
 
 export function roomStateOf(session: Pick<ISession, '_id' | 'meetingRoom' | 'programRecording'>): MeetingRoomState {
   return {
@@ -64,13 +73,13 @@ export function roomStateOf(session: Pick<ISession, '_id' | 'meetingRoom' | 'pro
 }
 
 /** The waiting list as the host's panel shows it: names, when they knocked, and the seat they would take. */
-export function lobbyView(session: Pick<ISession, 'waiting' | 'lobbyDenied'>): Array<{ userId: string; name: string; at: number; role: 'producer' | 'guest' }> {
-  return waitingOf(session).map(({ userId, name, at, role }) => ({ userId, name, at, role }));
+export function lobbyView(session: ListOf): Array<{ userId: string; name: string; at: number; role: 'producer' | 'guest'; asked?: true }> {
+  return waitingOf(session).map(({ userId, name, at, role, source }) => ({ userId, name, at, role, ...(source === 'ask' ? { asked: true as const } : {}) }));
 }
 
 async function readSession(sessionId: string) {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  return Session.findById(sessionId).select('userId kind crew removed meetingRoom waiting lobbyDenied programRecording status producerToken invitees');
+  return Session.findById(sessionId).select('userId kind crew removed meetingRoom waiting lobbyDenied askDenied programRecording status producerToken invitees');
 }
 
 /** Tell the studio about the room and the crew about who is waiting. Never throws. */
@@ -85,32 +94,37 @@ export async function pushMeetingRoom(sessionId: string, io: Server | null = get
   }
 }
 
-export interface Knock { userId: string; name: string; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkToken?: string }
+export interface Knock { userId: string; name: string; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkToken?: string; source?: 'ask' }
 
 /**
  * Put this person in the waiting room. Knocking again keeps their place; a
- * denied person stays denied. 'full' when MAX_WAITING people are waiting.
+ * denied person stays denied. 'full' when MAX_WAITING people are waiting;
+ * 'none' when the session is gone or over.
  */
 export async function knock(sessionId: string, who: Knock): Promise<KnockStatus | 'full'> {
   const s = await readSession(sessionId);
-  if (!s) return 'none';
-  if (deniedSet(s).has(who.userId)) return 'denied';
+  if (!s || over(s)) return 'none';
+  if (isDenied(s, who.userId)) return 'denied';
   if (waitingOf(s).some((w) => w.userId === who.userId)) return 'waiting';
+  // A lapsed ask-knock still sits in the stored list: take it out so the new knock goes to the back.
+  if ((s.waiting ?? []).some((w) => String(w.userId) === who.userId)) await Session.updateOne({ _id: s._id }, { $pull: { waiting: { userId: oid(who.userId) } } });
   const producer = who.role === 'producer' && (who.via === 'invite' || (who.via === 'link' && Boolean(who.linkToken)));
   const entry = {
     userId: oid(who.userId), name: who.name.slice(0, 60), at: new Date(), role: producer ? 'producer' : 'guest',
     ...(producer ? { via: who.via } : {}), ...(producer && who.via === 'link' && who.linkToken ? { linkHash: linkHashOf(who.linkToken) } : {}),
+    ...(who.source === 'ask' ? { source: 'ask' } : {}),
   };
   const res = await Session.updateOne(
-    { _id: s._id, 'waiting.userId': { $ne: oid(who.userId) }, lobbyDenied: { $ne: oid(who.userId) }, [`waiting.${MAX_WAITING - 1}`]: { $exists: false } },
+    { _id: s._id, status: { $nin: ['ended', 'cancelled'] }, 'waiting.userId': { $ne: oid(who.userId) }, lobbyDenied: { $ne: oid(who.userId) }, [`waiting.${MAX_WAITING - 1}`]: { $exists: false } },
     { $push: { waiting: entry } },
   );
   if (res.modifiedCount === 0) {
     const again = await readSession(sessionId);
-    if (again && deniedSet(again).has(who.userId)) return 'denied';
-    if (!again || !waitingOf(again).some((w) => w.userId === who.userId)) return 'full';
+    if (!again || over(again)) return 'none';
+    if (isDenied(again, who.userId)) return 'denied';
+    if (!waitingOf(again).some((w) => w.userId === who.userId)) return 'full';
   }
-  logger.info('Meeting knock', { sessionId, userId: who.userId, role: entry.role });
+  logger.info('Knock', { sessionId, userId: who.userId, role: entry.role, source: who.source ?? 'link' });
   void pushMeetingRoom(sessionId);
   return 'waiting';
 }
@@ -122,9 +136,19 @@ export async function statusOf(sessionId: string, userId: string): Promise<Knock
   return knockStatus({
     seated: roleInSession(s, userId) !== null,
     removed: (s.removed ?? []).some((r) => String(r) === userId),
-    denied: deniedSet(s).has(userId),
+    denied: isDenied(s, userId),
     entry: waitingOf(s).find((w) => w.userId === userId),
   });
+}
+
+/** The knocker gives up (Cancel). True when they were waiting. */
+export async function withdraw(sessionId: string, userId: string): Promise<boolean> {
+  if (!mongoose.Types.ObjectId.isValid(sessionId)) return false;
+  const res = await Session.updateOne({ _id: sessionId, 'waiting.userId': oid(userId) }, { $pull: { waiting: { userId: oid(userId) } } });
+  if (res.modifiedCount === 0) return false;
+  logger.info('Knock withdrawn', { sessionId, userId });
+  await pushMeetingRoom(sessionId);
+  return true;
 }
 
 /** The seat an admitted knocker takes, re-checked now (utils/meetingRoom.ts admitRole). */
@@ -169,8 +193,8 @@ export async function admit(sessionId: string, ask: { all?: unknown; userIds?: u
   if (!s) return [];
   const removed = new Set((s.removed ?? []).map(String));
   const wanted = pickAdmitted(waitingOf(s), ask).filter((w) => !removed.has(w.userId));
-  // The plan's meeting size (services/billing/meetingSeats.ts): the rest stay waiting and the crew is told why.
-  const picked = await withinMeetingSize(sessionId, wanted);
+  // The plan's meeting size (services/billing/meetingSeats.ts), meetings only: the rest stay waiting and the crew is told why.
+  const picked = s.kind === 'meeting' ? await withinMeetingSize(sessionId, wanted) : wanted;
   const seated: string[] = [];
   for (const w of picked) {
     // Pulled first and seated only if this call took them off the list, so two admits never seat twice.
@@ -200,10 +224,19 @@ export async function admit(sessionId: string, ask: { all?: unknown; userIds?: u
 export async function deny(sessionId: string, who: { all: true } | { userId: string }): Promise<number> {
   const s = await readSession(sessionId);
   if (!s) return 0;
-  const ids = 'all' in who ? waitingOf(s).map((w) => w.userId) : waitingOf(s).some((w) => w.userId === who.userId) ? [who.userId] : [];
+  const list = waitingOf(s);
+  const turned = 'all' in who ? list : list.filter((w) => w.userId === who.userId);
+  const ids = turned.map((w) => w.userId);
   if (ids.length === 0) return 0;
-  const oids = ids.map(oid);
-  await Session.updateOne({ _id: s._id }, { $pull: { waiting: { userId: { $in: oids } } }, $addToSet: { lobbyDenied: { $each: oids } } });
+  // A link knock is turned away for good; someone who asked may ask again after ASK_COOLDOWN_MS.
+  const forGood = turned.filter((w) => w.source !== 'ask').map((w) => oid(w.userId));
+  const asked = turned.filter((w) => w.source === 'ask').map((w) => ({ userId: oid(w.userId), at: new Date() }));
+  if (asked.length) await Session.updateOne({ _id: s._id }, { $pull: { askDenied: { userId: { $in: asked.map((a) => a.userId) } } } });
+  await Session.updateOne({ _id: s._id }, {
+    $pull: { waiting: { userId: { $in: ids.map(oid) } } },
+    ...(forGood.length ? { $addToSet: { lobbyDenied: { $each: forGood } } } : {}),
+    ...(asked.length ? { $push: { askDenied: { $each: asked } } } : {}),
+  });
   const io = getIOSafe();
   for (const id of ids) io?.to(`user:${id}`).emit('meeting-lobby-decision', { sessionId, admitted: false });
   logger.info('Meeting knocks denied', { sessionId, count: ids.length });
@@ -211,15 +244,24 @@ export async function deny(sessionId: string, who: { all: true } | { userId: str
   return ids.length;
 }
 
-/** Change the lock or the waiting room. Turning the waiting room off lets everyone still waiting in. */
+/**
+ * Change the lock, the waiting room or Ask to join (the controller allows the
+ * lock on meetings only). Turning the waiting room off lets in everyone who
+ * came by the link; people who asked from the studio address still need a
+ * yes. Turning Ask to join off ends the asks waiting (their page reads "none").
+ */
 export async function setMeetingRoom(sessionId: string, patch: Partial<MeetingRoomSettings>): Promise<MeetingRoomState | null> {
   const set: Record<string, boolean> = {};
-  if (typeof patch.locked === 'boolean') set['meetingRoom.locked'] = patch.locked;
-  if (typeof patch.waitingRoom === 'boolean') set['meetingRoom.waitingRoom'] = patch.waitingRoom;
-  const s = await Session.findOneAndUpdate({ _id: sessionId, kind: 'meeting' }, { $set: set }, { new: true }).select('meetingRoom programRecording waiting lobbyDenied');
+  for (const k of ['locked', 'waitingRoom', 'askToJoin'] as const) {
+    const v = patch[k];
+    if (typeof v === 'boolean') set[`meetingRoom.${k}`] = v;
+  }
+  const s = await Session.findOneAndUpdate({ _id: sessionId }, { $set: set }, { new: true }).select('meetingRoom programRecording waiting lobbyDenied status');
   if (!s) return null;
-  if (patch.waitingRoom === false && waitingOf(s).length) await admit(sessionId, { all: true });
+  if (patch.askToJoin === false) await Session.updateOne({ _id: s._id }, { $pull: { waiting: { source: 'ask' } } });
+  const viaLink = waitingOf(s).filter((w) => w.source !== 'ask').map((w) => w.userId);
+  if (patch.waitingRoom === false && viaLink.length) await admit(sessionId, { userIds: viaLink });
   else await pushMeetingRoom(sessionId);
-  logger.info('Meeting room changed', { sessionId, ...patch });
+  logger.info('Room changed', { sessionId, ...patch });
   return roomStateOf(s);
 }

@@ -15,6 +15,7 @@ import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat'
 import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
 import { SeriesLinkReset } from './SeriesLinkReset';
 import { BookingSetup } from './BookingSetup';
+import { EntrySwitches } from '../invite/EntrySwitches';
 import { defaultBookingName } from '@/lib/schedule/bookingName';
 
 /**
@@ -106,6 +107,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   // A meeting is transcribed and never recorded; fixed once booked.
   const [kind, setKind] = useState<'show' | 'meeting'>(editing?.kind === 'meeting' ? 'meeting' : 'show');
   const [waitingRoom, setWaitingRoom] = useState(false);
+  // A studio: guests by the link wait for the host's yes unless turned off (backend utils/meetingRoom.ts startingRoom).
+  const [guestsWait, setGuestsWait] = useState(true);
   // A meeting starts as just a call unless notes are chosen (mtg-plain-call); the host can turn them on in the call.
   const [notes, setNotes] = useState<'off' | 'on'>('off');
   const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : template ? nextDay(template) : first.date);
@@ -169,7 +172,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
     try {
       let id: string;
       if (editing) { await updateSession(editing.id, { ...input, ...setupField, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
-      else { id = (await createSession({ ...input, ...setupField, kind, ...(kind === 'meeting' ? { meetingNotes: notes, ...(waitingRoom ? { waitingRoom: true } : {}) } : {}) }, showId || undefined)).id; }
+      else { id = (await createSession({ ...input, ...setupField, kind, ...(kind === 'meeting' ? { meetingNotes: notes, ...(waitingRoom ? { waitingRoom: true } : {}) } : { waitingRoom: guestsWait }) }, showId || undefined)).id; }
       // Riverside and Calendly email guests at booking; only people not emailed before get one.
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
@@ -236,6 +239,12 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
                   Waiting room: you let each person in
                 </label>
               )}
+              {kind === 'show' && (
+                <label className="flex w-full items-center gap-2 text-[14px]">
+                  <input type="checkbox" checked={guestsWait} onChange={(e) => setGuestsWait(e.target.checked)} className={CHECKBOX} data-testid="booking-guests-wait" />
+                  Guests wait until you let them in
+                </label>
+              )}
             </div>
           )}
 
@@ -300,6 +309,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
           {canStream && <BookingSetup value={setupId} onChange={setSetupId} />}
 
           {kind === 'show' && <RegistrationOption editingId={editing?.id} on={register} setOn={setRegister} />}
+          {editing && <EntrySwitches sessionId={editing.id} />}
 
           <div>
             <label htmlFor="b-note" className={label}>Note for guests <span className="font-normal text-[#6B6F76]">(optional)</span></label>

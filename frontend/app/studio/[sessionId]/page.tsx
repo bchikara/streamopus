@@ -21,6 +21,8 @@ import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
 import { BreakoutLayer } from '@/components/studio/breakouts/BreakoutLayer';
 import { PhoneCameraLayer } from '@/components/studio/phoneCamera/PhoneCameraLayer';
+import { AskToJoin } from '@/components/studio/askToJoin/AskToJoin';
+import { JoinRequests } from '@/components/studio/askToJoin/JoinRequests';
 
 /*
  * Each seat's studio is its own chunk: a guest no longer downloads the host's
@@ -171,16 +173,8 @@ export default function StudioPage({ params }: StudioPageProps) {
 
   if (removed) return <StudioRemovedLine why={removed} nowName={user && user.id !== joinedUserId ? user.name : null} />;
 
-  if (access === 'denied') {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-white px-4 text-center text-black">
-        <div className="max-w-sm">
-          <h1 className="mb-2 font-tape-display text-[28px] font-semibold tracking-tight text-black">You are not on this session yet</h1>
-          <p className="text-[15px] text-[#4A4E55]">Open the join link the host sent you to get a seat.</p>
-        </div>
-      </div>
-    );
-  }
+  // No seat here: still no session details, but they may ask the host to let them in (components/studio/askToJoin).
+  if (access === 'denied') return <AskToJoin studioRef={ref} name={user?.name ?? ''} onAdmitted={() => setRound((n) => n + 1)} />;
 
   if (access === 'failed' && failure) {
     return (
@@ -207,7 +201,7 @@ export default function StudioPage({ params }: StudioPageProps) {
   // A meeting has its own room: people, chat and the live transcript, never the recording studio.
   if (meeting) return <><MeetingStudio sessionId={sessionId} role={userRole === 'audience' ? 'guest' : userRole} title={meeting.name} />{userRole !== 'host' && <RoleChangeWatcher sessionId={sessionId} role={userRole} />}</>;
   // Breakout rooms sit over every view (components/studio/breakouts).
-  if (userRole === 'host') return <><HostView sessionId={sessionId} /><BreakoutLayer sessionId={sessionId} role="host" /><PhoneCameraLayer sessionId={sessionId} role="host" /></>;
+  if (userRole === 'host') return <><HostView sessionId={sessionId} /><BreakoutLayer sessionId={sessionId} role="host" /><PhoneCameraLayer sessionId={sessionId} role="host" /><JoinRequests sessionId={sessionId} /></>;
   // The host can change a producer's or guest's seat mid-session; this tab then reloads into the new view.
   return (
     <>
@@ -215,6 +209,7 @@ export default function StudioPage({ params }: StudioPageProps) {
       <RoleChangeWatcher sessionId={sessionId} role={userRole} />
       <BreakoutLayer sessionId={sessionId} role={userRole === 'producer' ? 'producer' : 'guest'} />
       <PhoneCameraLayer sessionId={sessionId} role={userRole === 'producer' ? 'producer' : 'guest'} />
+      {userRole === 'producer' && <JoinRequests sessionId={sessionId} />}
     </>
   );
 }

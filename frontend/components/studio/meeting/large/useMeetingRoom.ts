@@ -18,6 +18,7 @@ export interface MeetingRoomView {
   waiting: Knocker[];
   setLocked: (on: boolean) => Promise<string | null>;
   setWaitingRoom: (on: boolean) => Promise<string | null>;
+  setAskToJoin: (on: boolean) => Promise<string | null>;
   admit: (userIds: string[] | 'all') => Promise<string | null>;
   /** One person, or 'all' (Deny all: clears the waiting room). */
   deny: (userId: string | 'all') => Promise<string | null>;
@@ -59,6 +60,11 @@ export function useMeetingRoom(sessionId: string, socket: Socket | null): Meetin
     if (r.body?.room) setRoom(r.body.room);
     return failure(r);
   }, [sessionId]);
+  const setAskToJoin = useCallback(async (on: boolean) => {
+    const r = await changeRoom(sessionId, { askToJoin: on });
+    if (r.body?.room) setRoom(r.body.room);
+    return failure(r);
+  }, [sessionId]);
   const admit = useCallback(async (ids: string[] | 'all') => {
     const r = await admitPeople(sessionId, ids === 'all' ? { all: true } : { userIds: ids });
     if (r.ok && r.body?.admitted) { const gone = new Set(r.body.admitted); setWaiting((w) => w.filter((k) => !gone.has(k.userId))); }
@@ -75,5 +81,5 @@ export function useMeetingRoom(sessionId: string, socket: Socket | null): Meetin
     return failure(r);
   }, [sessionId]);
 
-  return { room, waiting, setLocked, setWaitingRoom, admit, deny, record };
+  return { room, waiting, setLocked, setWaitingRoom, setAskToJoin, admit, deny, record };
 }

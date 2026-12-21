@@ -12,6 +12,8 @@ import { sendBookingMails } from './emails';
 import { signRelease } from './releases';
 import { pageTakesBookings, type Done, type Fail } from './pages';
 import { logger } from '../../utils/logger';
+import { startingRoom } from '../../utils/meetingRoom';
+import { env } from '../../config/env';
 
 /**
  * A guest books a slot (Calendly's flow): the start must be one of the open
@@ -55,6 +57,7 @@ async function createSession(page: IBookingPage, input: BookInput, showName: str
   const times = sessionTimes(input.start, page.durationMin, page.timezone);
   const session = await Session.create({
     userId: page.userId, projectId: page.projectId, name: `${input.guest.name} on ${showName}`.slice(0, 120), kind: 'show',
+    meetingRoom: startingRoom('show', undefined, env.STUDIO_WAITING_ROOM_DEFAULT),
     ...times, timezone: page.timezone, description: `Guest booking: ${input.guest.name}`,
     invitees: [{ email: input.guest.email, role: 'guest', invitedAt: now, remindersOffAt: now }], status: 'scheduled',
   });

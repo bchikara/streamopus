@@ -2,13 +2,15 @@
 //
 //   run (from backend/):  npx tsx src/utils/__checks__/meeting-room.check.ts
 //
-// Asserts: shows are never gated; the seated always enter; the lock wins over the waiting room;
+// Asserts: a studio is never locked and its waiting room holds only link guests; ask-knocks lapse and
+// denials cool off; new studios start with the waiting room; the seated always enter; the lock wins over the waiting room;
 // the waiting list keeps one entry per person (earliest), first knock first, denial sticky;
 // knock status says nothing to someone who never knocked; admit picks only people still waiting;
 // patches take only the two switches; client limits are clamped.
 
 import {
-  admitRole, clientLimits, entryVerdict, knockStatus, meetingRoomOf, pickAdmitted, readMeetingRoomPatch, readWaiting,
+  ASK_COOLDOWN_MS, ASK_TTL_MS, admitRole, askCoolingOff, askLapsed, clientLimits, entryVerdict, knockStatus, meetingRoomOf, pickAdmitted,
+  readMeetingRoomPatch, readWaiting, startingRoom,
 } from '../meetingRoom';
 
 let failed = 0;
@@ -18,19 +20,26 @@ const t = (name: string, ok: boolean): void => {
 };
 
 const A = 'a'.repeat(24), B = 'b'.repeat(24), C = 'c'.repeat(24), D = 'd'.repeat(24), E = 'e'.repeat(24);
-const open = { locked: false, waitingRoom: false };
-const lobby = { locked: false, waitingRoom: true };
-const locked = { locked: true, waitingRoom: true };
+const open = { locked: false, waitingRoom: false, askToJoin: true };
+const lobby = { locked: false, waitingRoom: true, askToJoin: true };
+const locked = { locked: true, waitingRoom: true, askToJoin: true };
 
-t('a show is never gated', entryVerdict({ kind: 'show', room: locked, seated: false }) === 'enter');
-t('an old session without kind is a show', entryVerdict({ kind: undefined, room: locked, seated: false }) === 'enter');
+t('a studio is never locked', entryVerdict({ kind: 'show', room: { ...locked, waitingRoom: false }, seated: false }) === 'enter');
+t('an old session without kind is a studio', entryVerdict({ kind: undefined, room: { ...locked, waitingRoom: false }, seated: false }) === 'enter');
+t('studio waiting room: a guest by link knocks', entryVerdict({ kind: 'show', room: lobby, seated: false }) === 'wait');
+t('studio waiting room: the producer link walks in', entryVerdict({ kind: 'show', room: lobby, seated: false, producer: true }) === 'enter');
+t('studio waiting room: the crew walk in', entryVerdict({ kind: 'show', room: lobby, seated: true }) === 'enter');
+t('studio waiting room off: guests walk in as before', entryVerdict({ kind: 'show', room: open, seated: false }) === 'enter');
+t('meeting: a co-host seat still knocks', entryVerdict({ kind: 'meeting', room: lobby, seated: false, producer: true }) === 'wait');
 t('an open meeting seats at once', entryVerdict({ kind: 'meeting', room: open, seated: false }) === 'enter');
 t('waiting room: someone new knocks', entryVerdict({ kind: 'meeting', room: lobby, seated: false }) === 'wait');
 t('locked: someone new is refused', entryVerdict({ kind: 'meeting', room: locked, seated: false }) === 'locked');
 t('the seated come back in even when locked', entryVerdict({ kind: 'meeting', room: locked, seated: true }) === 'enter');
 
-t('stored settings read safely', JSON.stringify(meetingRoomOf({ locked: 'yes', waitingRoom: true })) === JSON.stringify({ locked: false, waitingRoom: true }));
+t('stored settings read safely', JSON.stringify(meetingRoomOf({ locked: 'yes', waitingRoom: true, askToJoin: 'no' })) === JSON.stringify({ locked: false, waitingRoom: true, askToJoin: true }));
 t('missing settings are open', JSON.stringify(meetingRoomOf(undefined)) === JSON.stringify(open));
+t('patch: askToJoin', JSON.stringify(readMeetingRoomPatch({ askToJoin: false })) === JSON.stringify({ askToJoin: false }));
+t('ask to join off is read', meetingRoomOf({ askToJoin: false }).askToJoin === false);
 t('patch: both switches', JSON.stringify(readMeetingRoomPatch({ locked: true, waitingRoom: false })) === JSON.stringify({ locked: true, waitingRoom: false }));
 t('patch: unknown key refused', typeof readMeetingRoomPatch({ locked: true, role: 'host' }) === 'string');
 t('patch: non-boolean refused', typeof readMeetingRoomPatch({ locked: 'true' }) === 'string');
@@ -76,6 +85,26 @@ t('status: waiting', knockStatus({ seated: false, removed: false, denied: false,
 t('status: denied (out of the list)', knockStatus({ seated: false, removed: false, denied: true, entry: undefined }) === 'denied');
 t('status: removed while waiting is denied', knockStatus({ seated: false, removed: true, denied: false, entry: ann }) === 'denied');
 t('status: never knocked learns nothing', knockStatus({ seated: false, removed: true, denied: false, entry: undefined }) === 'none');
+
+// Ask to join (studio-ask-to-join): ask-knocks lapse, denials cool off, new studios start with the waiting room.
+const NOW = 100 * ASK_TTL_MS;
+const asks = readWaiting([
+  { userId: A, name: 'Ann', at: new Date(NOW - ASK_TTL_MS - 1), source: 'ask' },
+  { userId: B, name: 'Bea', at: new Date(NOW - 60_000), source: 'ask' },
+  { userId: C, name: 'Cy', at: new Date(NOW - ASK_TTL_MS - 1) },
+], new Set(), NOW);
+t('ask: a knock older than 10 minutes has lapsed', !asks.some((w) => w.userId === A));
+t('ask: a fresh ask is waiting and marked', asks.some((w) => w.userId === B && w.source === 'ask'));
+t('ask: a link knock never lapses', asks.some((w) => w.userId === C && w.source === undefined));
+t('ask: lapsed reads by source', askLapsed({ userId: A, name: 'A', at: 0, role: 'guest', source: 'ask' }, ASK_TTL_MS) && !askLapsed({ userId: A, name: 'A', at: 0, role: 'guest' }, ASK_TTL_MS));
+t('ask: denied lately holds them off', askCoolingOff([{ userId: A, at: new Date(NOW - 1000) }], A, NOW));
+t('ask: the hold ends after the cooldown', !askCoolingOff([{ userId: A, at: new Date(NOW - ASK_COOLDOWN_MS) }], A, NOW));
+t('ask: someone else denied does not hold them', !askCoolingOff([{ userId: B, at: new Date(NOW) }], A, NOW));
+t('ask: nothing stored holds nobody', !askCoolingOff(undefined, A, NOW));
+t('new studio: waiting room on by default', startingRoom('show', undefined, true).waitingRoom === true);
+t('new studio: the default can be off', startingRoom('show', undefined, false).waitingRoom === false);
+t('new studio: asked off stays off', startingRoom('show', false, true).waitingRoom === false);
+t('new meeting: only when asked', startingRoom('meeting', undefined, true).waitingRoom === false && startingRoom('meeting', true, false).waitingRoom === true);
 
 t('limits: defaults on junk', JSON.stringify(clientLimits({ pageSize: NaN, topSpeakers: NaN })) === JSON.stringify({ pageSize: 25, topSpeakers: 5 }));
 t('limits: clamped', JSON.stringify(clientLimits({ pageSize: 400, topSpeakers: 0 })) === JSON.stringify({ pageSize: 49, topSpeakers: 1 }));

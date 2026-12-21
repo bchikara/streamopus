@@ -11,6 +11,8 @@ import { ensureSlug } from '../sessionSlug';
 import { bookingSlot } from '../inviteEmail';
 import { bumpSeriesSequence, seriesEmailed, sendSeriesCancel, shapeOf } from './seriesInvites';
 import { slotOn } from './seriesIcs';
+import { startingRoom } from '../../utils/meetingRoom';
+import { env } from '../../config/env';
 
 /**
  * The rolling window of a repeating booking: the next WINDOW dates exist as
@@ -53,6 +55,7 @@ export async function createOccurrence(series: ISessionSeries, index: number, da
   try {
     const session = await Session.create({
       userId: series.userId, projectId: series.projectId, name: series.name, kind: series.kind,
+      meetingRoom: startingRoom(series.kind, undefined, env.STUDIO_WAITING_ROOM_DEFAULT),
       ...(series.meetingNotes ? { meetingNotes: series.meetingNotes } : {}),
       date: new Date(day), startTime: series.startTime, endTime: series.endTime, timezone: series.timezone,
       description: series.description, invitees, status: 'scheduled',
