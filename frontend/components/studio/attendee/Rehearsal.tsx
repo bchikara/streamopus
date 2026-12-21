@@ -4,6 +4,7 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useRef, useState } from 'react';
 import { Radio, Theater } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, MENU } from '@/components/tape/ui';
+import { Portal } from '@/components/tape/Portal';
 import { clock } from '@/lib/studio/statusLine';
 import { rehearsalLine, type Rehearsal, type StudioRole } from '@/lib/studio/attendeeControls';
 
@@ -49,24 +50,34 @@ export function RehearseButton({ onStart, recording }: { onStart: (record: boole
   const [open, setOpen] = useState(false);
   const [record, setRecord] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const panel = useFocusScope<HTMLDivElement>(open, () => setOpen(false), { trap: false });
+  const toggle = () => {
+    // Under the button, right edges lined up, kept 12 px inside the screen (288 px wide).
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setAt({ top: r.bottom + 8, left: Math.max(12, Math.min(r.right - 288, window.innerWidth - 300)) });
+    setOpen((v) => !v);
+  };
   useEffect(() => {
     if (!open) return;
     // Escape, focus in and focus back to the button: useFocusScope (docs/ACCESSIBILITY.md).
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !panel.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
-  }, [open]);
+  }, [open, panel]);
 
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} disabled={recording} aria-haspopup="dialog" aria-expanded={open}
+      <button type="button" onClick={toggle} disabled={recording} aria-haspopup="dialog" aria-expanded={open}
         title={recording ? 'Stop the recording first. A rehearsal starts with nothing running.' : 'Run through the show privately before going live'}
         className={`${BTN_SECONDARY} max-sm:min-h-11`}>
         <Theater size={15} /><span className="max-sm:hidden">Rehearse</span>
       </button>
+      {/* Portal: at 390 px the button sits near the left of the studio top bar, whose overflow:hidden cut the panel and
+          right-0 put it 99 px off the screen. */}
       {open && (
-        <div ref={panel} role="dialog" aria-label="Start a rehearsal" className={`absolute right-0 top-full z-50 mt-2 w-72 p-4 ${MENU}`}>
+        <Portal>
+        <div ref={panel} role="dialog" aria-label="Start a rehearsal" style={at} className={`fixed z-[70] w-72 p-4 ${MENU}`}>
           <p className="font-tape-display text-[16px] font-medium">Rehearse the show</p>
           <p className="mt-1 text-[13px] text-[#4A4E55]">Everyone on stage runs through it. Scenes, graphics, media and the Show panel work as live. Nothing is streamed.</p>
           <label className="mt-3 flex cursor-pointer items-start gap-2 text-[14px]">
@@ -75,6 +86,7 @@ export function RehearseButton({ onStart, recording }: { onStart: (record: boole
           </label>
           <button type="button" data-testid="rehearsal-start" onClick={() => { setOpen(false); onStart(record); }} className={`${BTN_PRIMARY_SM} mt-3 w-full`}>Start rehearsal</button>
         </div>
+        </Portal>
       )}
     </div>
   );
