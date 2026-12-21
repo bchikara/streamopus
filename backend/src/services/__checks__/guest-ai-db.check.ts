@@ -69,7 +69,7 @@ async function coverage(): Promise<void> {
 }
 
 function sampleUrl(source: string, ids: { rec: string; edit: string; clip: string }): string {
-  const raw = source.replace(/^\^/, '').replace(/\$$/, '').replace(/\\\//g, '/').replace(/\(score\|fix\)/, 'fix').replace(/\[a-z-\]\+/g, 'x');
+  const raw = source.replace(/^\^/, '').replace(/\\?\/\?\$$/, '').replace(/\$$/, '').replace(/\\\//g, '/').replace(/\(score\|fix\)/, 'fix').replace(/\[a-z-\]\+/g, 'x');
   const id = raw.startsWith('/api/edits') ? ids.edit : raw.startsWith('/api/clips') ? ids.clip : ids.rec;
   return raw.replace('([0-9a-fA-F]{24})', id);
 }
@@ -122,6 +122,14 @@ async function overHttp(): Promise<void> {
       check(g.status === 403 && g.body.code === 'guest-no-ai', `a guest is refused: ${r.label}`, g);
       check((await call(oT, r, shared, show._id)).status === 404, `a member passes: ${r.label}`);
       check((await call(gT, r, own2, mine._id)).status === 404, `the guest passes on their own show: ${r.label}`);
+      // Express routes case-insensitively and ignores a trailing slash (security review 2026-12-20): so must the gate.
+      for (const variant of [(u: string) => u.toUpperCase().replace(/\/API\//, '/API/'), (u: string) => `${u}/`, (u: string) => u.replace('/api/', '/api//')]) {
+        const res = await fetch(`${base}${variant(sampleUrl(r.path.source, shared))}`, {
+          method: r.method, headers: { 'content-type': 'application/json', authorization: `Bearer ${gT}` },
+          body: JSON.stringify({ recordingId: shared.rec, projectId: String(show._id), source: { kind: 'clip', id: shared.clip }, text: 'hi', voiceId: 'v' }),
+        });
+        check(res.status === 403, `a guest is refused on a case, slash or double-slash variant: ${r.label}`, res.status);
+      }
     }
     check(AI_ROUTES.filter((r) => r.showOf).length >= 19, 'every AI route is walked', AI_ROUTES.length);
   } finally {

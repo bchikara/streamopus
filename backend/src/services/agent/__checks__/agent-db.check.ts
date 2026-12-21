@@ -77,6 +77,12 @@ async function agentSignIn(s: Seed): Promise<void> {
   check((await get('/api/user/profile')) === 401, 'agent sign-in refused on the account route');
   check((await get(`/api/social/posts/${new mongoose.Types.ObjectId()}`, 'DELETE')) === 401, 'agent sign-in refused on delete routes');
   check((await get(`/api/agent/confirmations/${new mongoose.Types.ObjectId()}/confirm`, 'POST')) === 401, 'agent sign-in refused on the approval route');
+  // Express routes case-insensitively and ignores a trailing slash (security review 2026-12-20): the agent gates read paths the same way.
+  check((await get('/API/Library/')) === 200, 'a case or slash variant of an agent route gets the same answer');
+  check((await get('/API/USER/PROFILE/')) === 401 && (await get(`/API/Agent/Confirmations/${new mongoose.Types.ObjectId()}/confirm/`, 'POST')) === 401, 'variants of off-list routes stay refused');
+  for (const path of ['/api/social/posts/', '/API/SOCIAL/POSTS', '/Api/Social/Posts/']) {
+    check((await get(path, 'POST')) === 403, `a confirm-only route needs the person's approval in every variant: ${path}`);
+  }
 }
 
 async function prepareSchedule(s: Seed): Promise<{ id: string; token: string }> {

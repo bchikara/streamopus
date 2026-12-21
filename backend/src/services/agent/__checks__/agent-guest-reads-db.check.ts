@@ -90,6 +90,11 @@ async function main(): Promise<void> {
     const cY = await get(agent, `/api/clips?recordingId=${recY._id}`);
     check(cY.status === 200, "the agent reads Y's clips", cY.status);
     check((await get(person, `/api/clips?recordingId=${recX._id}`)).status === 200, "the person's own sign-in lists X's clips");
+    // The same reads with case and slash variants (Express routes them all the same way).
+    for (const path of [`/API/Recordings/${recX._id}/Transcript`, `/api/recordings/${recX._id}/transcript/`, `/API/CLIPS/?recordingId=${recX._id}`]) {
+      const v = await get(agent, path);
+      check(v.status === 403 && v.body.code === 'guest-no-ai', `a variant of an agent read is refused too: ${path}`, v);
+    }
   } finally {
     srv.close();
     await Promise.all([ShowGuest.deleteMany({}), Recording.deleteMany({}), Project.deleteMany({}), Workspace.deleteMany({}), User.deleteMany({ email: /\.ag@example\.test$/ })]);

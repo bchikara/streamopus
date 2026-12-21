@@ -1,3 +1,4 @@
+import { canonicalPath, routeRegex } from './routePath';
 /**
  * The only internal routes an "Ask Cue" agent sign-in may call
  * (services/agent/tools/). A second lock beside the tool catalog: even a
@@ -15,24 +16,25 @@
 const ID = '[a-f0-9]{24}';
 
 export const AGENT_ROUTES: ReadonlyArray<{ method: 'GET' | 'POST'; path: RegExp; confirmOnly?: true }> = [
-  { method: 'GET', path: /^\/api\/library$/ },
-  { method: 'GET', path: new RegExp(`^/api/recordings/${ID}/transcript$`) },
-  { method: 'GET', path: /^\/api\/clips$/ },
-  { method: 'POST', path: /^\/api\/clips\/detect$/ },
-  { method: 'POST', path: /^\/api\/clips\/selection$/ },
-  { method: 'POST', path: new RegExp(`^/api/clips/${ID}/render$`) },
-  { method: 'GET', path: /^\/api\/social\/accounts$/ },
-  { method: 'GET', path: /^\/api\/social\/compose$/ },
-  { method: 'GET', path: /^\/api\/social\/posts$/ },
-  { method: 'GET', path: /^\/api\/social\/best-times$/ },
-  { method: 'GET', path: /^\/api\/social\/insights$/ },
-  { method: 'GET', path: /^\/api\/social\/publisher\/drafts$/ },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/library$`) },
+  { method: 'GET', path: routeRegex(`^/api/recordings/${ID}/transcript$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/clips$`) },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/detect$`) },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/selection$`) },
+  { method: 'POST', path: routeRegex(`^/api/clips/${ID}/render$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/accounts$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/compose$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/posts$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/best-times$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/insights$`) },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/publisher\/drafts$`) },
   // Confirm-only: an agent sign-in reaches these only with `agc`, the approval the person redeemed, and only for its own call (services/agent/confirmGate.ts).
-  { method: 'POST', path: /^\/api\/social\/posts$/, confirmOnly: true },
-  { method: 'POST', path: new RegExp(`^/api/social/publisher/drafts/${ID}/approve$`), confirmOnly: true },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/social\/posts$`), confirmOnly: true },
+  { method: 'POST', path: routeRegex(`^/api/social/publisher/drafts/${ID}/approve$`), confirmOnly: true },
 ];
 
-const pathOf = (path: string): string => path.split('?')[0].replace(/\/+$/, '') || '/';
+/** Matched the way Express routes (utils/routePath.ts), so case or a trailing slash never changes the answer. */
+const pathOf = canonicalPath;
 
 /** Whether an agent sign-in may call this method and path (the path without its query). */
 export function agentMayCall(method: string, path: string): boolean {
