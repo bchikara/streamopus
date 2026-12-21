@@ -25,9 +25,17 @@ type Id = mongoose.Types.ObjectId;
 
 export interface TakeRow { _id: Id; name: string; duration: number; status: 'processing' | 'ready' | 'error'; tempRecordingId?: string; transcriptStatus?: string; transcriptProgress?: number; takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error' }>; createdAt: Date }
 
+/**
+ * Only this show's run: rows made since the session last went live (`startedAt`, kept while the session stays
+ * active, services/SessionStateService.ts). A session opened again after an earlier run keeps that run's takes,
+ * and an old take the server closed as unfinished would otherwise mark the person failed on every later recap.
+ */
+export const sinceRun = (session: Pick<ISession, 'startedAt'>): { createdAt?: { $gte: Date } } =>
+  (session.startedAt ? { createdAt: { $gte: session.startedAt } } : {});
+
 export async function takesOf(session: ISession): Promise<TakeRow[]> {
   const rehearsal = new Set(session.rehearsalTakeIds ?? []);
-  const rows = await Recording.find({ sessionId: session._id, still: { $exists: false } }).sort({ createdAt: 1 }).limit(50)
+  const rows = await Recording.find({ sessionId: session._id, still: { $exists: false }, ...sinceRun(session) }).sort({ createdAt: 1 }).limit(50)
     .select('name duration status tempRecordingId transcriptStatus transcriptProgress takeParts createdAt').lean<TakeRow[]>();
   return rows.filter((r) => !r.tempRecordingId || !rehearsal.has(r.tempRecordingId));
 }
@@ -35,7 +43,7 @@ export async function takesOf(session: ISession): Promise<TakeRow[]> {
 /** Each person's upload: live report, uploaded pieces, assembled parts. */
 export async function uploadsOf(session: ISession, userIds: string[], takes: TakeRow[], now: number): Promise<Map<string, PersonUpload>> {
   const pieces = await MultipartUpload.aggregate<{ _id: Id; total: number; done: number; failed: number }>([
-    { $match: { sessionId: session._id, recordingClientId: { $exists: true } } },
+    { $match: { sessionId: session._id, recordingClientId: { $exists: true }, ...sinceRun(session) } },
     { $group: { _id: '$userId', total: { $sum: 1 }, done: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } }, failed: { $sum: { $cond: [{ $in: ['$status', ['failed', 'aborted']] }, 1, 0] } } } },
   ]);
   const byUser = new Map(pieces.map((p) => [String(p._id), p]));
@@ -52,7 +60,7 @@ export async function uploadsOf(session: ISession, userIds: string[], takes: Tak
 export async function recordedIds(session: ISession, takes: TakeRow[]): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const t of takes) for (const k of Object.keys(t.takeParts ?? {})) if (mongoose.Types.ObjectId.isValid(k)) ids.add(k);
-  const uploaders = await MultipartUpload.distinct('userId', { sessionId: session._id, recordingClientId: { $exists: true } });
+  const uploaders = await MultipartUpload.distinct('userId', { sessionId: session._id, recordingClientId: { $exists: true }, ...sinceRun(session) });
   for (const u of uploaders) ids.add(String(u));
   return ids;
 }

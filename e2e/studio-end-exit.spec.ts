@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, savedTracks } from './support/helpers';
 
 /**
  * End leaves promptly (owner P0 2026-12-20). The host presses End while a take
@@ -34,7 +34,8 @@ test('host ends mid-take: leaves within 3 s, the guest sees the end, the take is
   await expect(confirm).toBeVisible();
   const pressed = Date.now();
   await confirm.click();
-  await expect(host.getByTestId('session-ending')).toBeVisible({ timeout: 1_000 });
+  // "Ending the session" shows at once, unless the recap has already replaced it.
+  await expect.poll(async () => !new URL(host.url()).pathname.startsWith('/studio/') || host.getByTestId('session-ending').isVisible(), { timeout: 1_000 }).toBe(true);
   await host.waitForURL((u) => !u.pathname.startsWith('/studio/'), { timeout: 3_000 });
   const left = Date.now() - pressed;
   test.info().annotations.push({ type: 'host-left-ms', description: String(left) });
@@ -54,6 +55,11 @@ test('host ends mid-take: leaves within 3 s, the guest sees the end, the take is
   await expect(host.getByTestId('recap-safety')).toHaveText('Every recording is safe.', { timeout: 180_000 });
   const rid = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since.at})}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(r ? String(r._id) : "")`);
   expect(rid).not.toBe('');
+  // Nothing of the tail is lost: the host recorded at least 6 s before End, the guest until the room ended.
+  const { tracks } = await savedTracks(since.at);
+  const camera = (name: string) => tracks.find((t) => t.name === name && t.type === 'video')?.duration ?? 0;
+  expect(camera('E2E Test Host'), JSON.stringify(tracks)).toBeGreaterThan(6);
+  expect(camera('E2E Guest'), JSON.stringify(tracks)).toBeGreaterThan(5);
   const status = mongo(`print(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).status)`);
   expect(status).toBe('ended');
   await ctx.close();

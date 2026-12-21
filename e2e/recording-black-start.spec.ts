@@ -41,10 +41,14 @@ function firstSegmentStarts(since: number): Array<{ name: string; startMs: numbe
     print(JSON.stringify(!r ? [] : db.multipartuploads.find({recordingClientId:r.tempRecordingId,streamType:'camera',segmentIndex:0}).toArray().map(u=>{const p=db.users.findOne({_id:u.userId},{name:1}); return {name:(p&&p.name)||String(u.userId), startMs:u.segmentStartMs}})))`)) as Array<{ name: string; startMs: number }>;
 }
 
-/** The person's saved camera track, downloaded from storage. */
+/**
+ * The person's saved camera track, downloaded from storage. Matched from the take's own tracks to their
+ * participant's name: every guest join makes a new guest account named "E2E Guest", so looking the user up by
+ * name first finds an older guest who has no track in this take.
+ */
 function download(since: number, name: string, dir: string): string {
   const key = mongo(`const r=db.recordings.find({sessionId:ObjectId("${E2E.sessionId}"),createdAt:{$gt:new Date(${since})}}).sort({createdAt:-1}).limit(1).toArray()[0];
-    const u=db.users.findOne({name:${JSON.stringify(name)}}); const t=r&&u&&db.tracks.findOne({recordingId:r._id,participantId:u._id,type:'video'}); print(t?t.s3Key:'')`);
+    const t=r&&db.tracks.find({recordingId:r._id,type:'video'}).toArray().find(x=>{const u=db.users.findOne({_id:x.participantId},{name:1}); return u&&u.name===${JSON.stringify(name)}}); print(t?t.s3Key:'')`);
   expect(key, `no saved video track for ${name}`).not.toBe('');
   const file = path.join(dir, `${name.replace(/\W+/g, '-')}${path.extname(key) || '.mp4'}`);
   execFileSync('node', [S3, 'get', key, file], { env: process.env });
@@ -89,7 +93,7 @@ test('solo take: picture and sound from the first half second', async ({ page: h
 test('host and guest: both start with picture, and stay in line', async ({ page: host, browser }) => {
   test.setTimeout(6 * 60_000);
   await hostEntersStudio(host);
-  const { page: guest } = await newPerson(browser);
+  const { ctx, page: guest } = await newPerson(browser);
   await guestJoins(guest, 'E2E Guest');
   await bringOn(host, 'E2E Guest');
   await expect(guest.getByText('On stage', { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -115,5 +119,7 @@ test('host and guest: both start with picture, and stay in line', async ({ page:
     expect(Math.abs(h!.duration - g!.duration), JSON.stringify(tracks)).toBeLessThan(1.5);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+    // The guest leaves with the test: one still in the room is a second "E2E Guest" backstage in the next spec.
+    await ctx.close();
   }
 });
