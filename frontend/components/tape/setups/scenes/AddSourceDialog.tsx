@@ -49,11 +49,12 @@ export function AddSourceDialog({ open, scenes, currentSceneId, onClose, onAdd, 
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-label="Add a source"
       className="m-auto h-[min(760px,calc(100vh-48px))] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-[20px] border-2 border-black bg-white p-0 text-black shadow-[0_6px_0_0_#000] backdrop:bg-black/30">
       <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex items-center gap-1 border-b border-[#E3E5E8] px-4 py-3">
-          <div role="tablist" aria-label="Source types" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="flex gap-1">
+        {/* Wraps on phones: the five tabs and a 220 px search ran past the dialog and cut "Designs" at 390 px. */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-[#E3E5E8] px-4 py-3">
+          <div role="tablist" aria-label="Source types" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="flex flex-wrap gap-1">
             {CATALOG_TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)} className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${tab === t.id ? 'bg-black text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}>{t.label}</button>)}
           </div>
-          <label className="ml-auto flex w-[220px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
+          <label className="ml-auto flex w-full items-center sm:w-[220px] gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
             <Search size={15} className="text-[#6B6F76]" aria-hidden /><span className="sr-only">Search sources</span>
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="w-full bg-transparent text-[13px] outline-none" />
           </label>

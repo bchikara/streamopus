@@ -169,12 +169,14 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   return (
     <BrandContext.Provider value={brand}>
     <div role={studio ? 'dialog' : undefined} aria-modal={studio ? true : undefined} aria-label={studio ? `Edit scene ${scene.name}` : undefined} className={`fixed inset-0 flex flex-col bg-[#ECEDEF] text-black ${studio ? 'z-[80]' : ''}`}>
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
+      {/* Wraps to a second row when it does not fit (Figma's and Canva's toolbars do the same below their full width): it
+          held 18 controls in one 48 px row and pushed Add source, Save and Done off the screen at 390 and 1024 px. */}
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2 py-1">
         <h1 className="sr-only">Scene editor: {scene.name}</h1>
         {studio
           ? <button type="button" onClick={studio.onClose} aria-label="Close the scene editor" title="Close the scene editor" className={TOOL}><ArrowLeft size={18} aria-hidden /></button>
           : <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} aria-hidden /></Link>}
-        <div className="flex min-w-[200px] max-w-[360px] shrink-0 items-center gap-1 px-1 text-[14px]">{studio ? <span className="truncate text-[#4A4E55]">{setupName}</span> : <SetupTitle setupId={setupId} name={setupName} />}<span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
+        <div className="flex min-w-0 max-w-[360px] items-center gap-1 px-1 text-[14px] sm:min-w-[200px] sm:shrink-0">{studio ? <span className="truncate text-[#4A4E55]">{setupName}</span> : <SetupTitle setupId={setupId} name={setupName} />}<span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
         <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
         <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
@@ -231,7 +233,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           </div>
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>
-            <div className="min-h-0 overflow-y-auto p-3" style={{ width: scenesW }}>
+            {/* Scenes and Mixer keep at most a third each, so Sources never drops to 60 px when Properties opens at 1024 px. */}
+            <div className="min-h-0 max-w-[32%] overflow-y-auto p-3" style={{ width: scenesW }}>
               <SceneList limited={limited} scenes={doc.scenes} current={scene.id} onPick={w.pickScene} onAdd={w.sceneOps.add} onTemplates={() => setTemplates(true)} onRename={w.sceneOps.rename}
                 onReorder={w.sceneOps.reorder} onReorderEnd={doc.settle} onDuplicate={w.sceneOps.duplicate} onDelete={w.sceneOps.remove} onSettings={(id) => { w.pickScene(id); setSceneSettings(true); }} />
             </div>
@@ -241,7 +244,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
                 onReorder={w.layerOps.reorder} onReorderEnd={doc.settle} onDuplicate={(id) => w.layerOps.duplicate([id])} onDelete={(id) => w.layerOps.remove([id])} onMenu={openMenu} />
             </div>
             <Splitter axis="x" invert label="Resize mixer" size={mixerW} onSize={setMixerW} onReset={resetMixer} />
-            <div className="min-h-0 p-3" style={{ width: mixerW }}>
+            <div className="min-h-0 max-w-[32%] p-3" style={{ width: mixerW }}>
               {limited
                 ? <section aria-label="Mixer"><h3 className="mb-2 text-[13px] font-semibold">Mixer</h3><p className="text-[12px] text-[#4A4E55]">Sound levels stay as the host set them. {LIMITED_REASON}</p></section>
                 : <Mixer scene={scene} streamOf={local.audioOf} preview={preview} commit={commit} />}
