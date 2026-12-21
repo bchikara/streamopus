@@ -14,6 +14,11 @@ import { FOCUS, SEGMENT } from '../ui';
  * shows up at booking, not at go-live. Reuses Setups: nothing new to set up
  * here, and the stream keys stay in Setups. "None" keeps the old behaviour
  * (pick at Go live).
+ *
+ * On a repeating booking it is kept on the series and every date gets it
+ * (ux-booking-series-setup), the way a recurring Google Calendar event keeps
+ * its conference link and Restream's recurring events keep their channels;
+ * `reach` says which dates the pick covers.
  */
 
 interface Brief { id: string; name: string; isDefault: boolean; mine?: boolean; destinations: Array<{ platform: string }> }
@@ -23,7 +28,7 @@ const where = (s: Brief) => {
   return names.length ? names.join(', ') : 'no destinations yet';
 };
 
-export function BookingSetup({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function BookingSetup({ value, onChange, reach }: { value: string; onChange: (id: string) => void; reach?: 'series' | 'date' }) {
   const [setups, setSetups] = useState<Brief[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -53,7 +58,9 @@ export function BookingSetup({ value, onChange }: { value: string; onChange: (id
           {!known && <span className="text-[13px] text-[#4A4E55]">The setup booked before is no longer yours to use.</span>}
         </div>
       )}
-      <p className="mt-1.5 text-[14px] text-[#4A4E55]">The studio opens with it and Go live picks it first. Stream keys stay in Setups.</p>
+      <p className="mt-1.5 text-[14px] text-[#4A4E55]">
+        {reach === 'series' ? 'Every date streams here. ' : reach === 'date' ? 'Only this date. ' : ''}The studio opens with it and Go live picks it first. Stream keys stay in Setups.
+      </p>
     </div>
   );
 }

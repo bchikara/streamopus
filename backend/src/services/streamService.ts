@@ -18,7 +18,7 @@ import type {
   StreamOptions,
   RecordingVideoStreamOptions,
 } from '../types/services';
-import { canOnDoc } from './workspaceAccess';
+import { canInProject } from './workspaceAccess';
 import { BUCKET_NAME, cancels, s3Client, sendStream } from './streamSend';
 
 export { sendStream, cancelStream } from './streamSend';
@@ -135,7 +135,8 @@ class StreamService {
 
       // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
       const project = recording.projectId;
-      if (!project || !(await canOnDoc(userId, project, 'view'))) {
+      // canInProject: workspace members and this show's guests (services/access/guests.ts).
+      if (!project || !(await canInProject(userId, (project as unknown as { _id: unknown })._id, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }
@@ -485,8 +486,8 @@ class StreamService {
       }
 
       // Anyone in the show's workspace may play it (services/workspaceAccess.ts).
-      const project = recording.projectId as unknown as { userId?: { toString(): string }; workspaceId?: unknown } | null;
-      if (!project || !(await canOnDoc(userId, project, 'view'))) {
+      const project = recording.projectId as unknown as { _id: unknown; userId?: { toString(): string }; workspaceId?: unknown } | null;
+      if (!project || !(await canInProject(userId, project._id, 'view'))) {
         logger.debug('User does not own project', { projectUserId: project?.userId, userId });
         return { authorized: false };
       }

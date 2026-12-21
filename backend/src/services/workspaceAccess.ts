@@ -7,6 +7,9 @@ import { logger } from '../utils/logger';
 import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type WorkspaceRole } from '../utils/workspaceRoles';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { blockedByTwoStepRule } from './twoStep/enrolled';
+import { currentOrigin } from '../middleware/requestOrigin';
+import { guestRoleOn, guestWorkspaceRole } from './access/guestRole';
+import type { GuestRole } from '../models/ShowGuest';
 
 /**
  * The one place that answers "may this person do this to that?" for
@@ -122,8 +125,11 @@ export async function canOnDoc(userId: string, doc: OwnedDoc | null | undefined,
 }
 
 type ProjectLean = Pick<IProject, 'userId' | 'workspaceId' | 'name'> & { _id: Id };
-export type ProjectAccess = { ok: true; project: ProjectLean; role: WorkspaceRole } | { ok: false; status: 403 | 404; message: string };
+/** `guest`: the caller is not in the workspace, only a guest on this one show (models/ShowGuest.ts). */
+export type ProjectAccess = { ok: true; project: ProjectLean; role: WorkspaceRole; guest?: GuestRole } | { ok: false; status: 403 | 404; message: string };
 
+export const GUEST_NO_AI_MESSAGE = 'Guests on a show cannot use AI features. Ask whoever shared it to run this.';
+export const GUEST_ONLY_MESSAGE = 'You were added to this show as a guest who can comment. Ask whoever shared it for edit access.';
 export const VIEW_ONLY_MESSAGE = 'You can view and comment in this workspace, not change things. Ask an admin for Editor access.';
 
 /**
@@ -134,10 +140,28 @@ export const VIEW_ONLY_MESSAGE = 'You can view and comment in this workspace, no
 export async function projectAccess(userId: string, projectId: unknown, action: WorkspaceAction): Promise<ProjectAccess> {
   const pid = asId(projectId);
   const project = pid ? await Project.findById(pid).select('userId workspaceId name').lean<ProjectLean>() : null;
-  const role = project ? await roleForDoc(userId, project) : null;
+  const member = project ? await roleForDoc(userId, project) : null;
+  // Not in the workspace: a guest on this one show acts with its guest role here, and only here (services/access/guests.ts).
+  const guest = project && !member ? await guestRoleOn(userId, project._id) : null;
+  const role = member ?? (guest ? guestWorkspaceRole(guest) : null);
   if (!project || !can(role, 'view') || !role) return { ok: false, status: 404, message: 'Show not found' };
-  if (!can(role, action)) return { ok: false, status: 403, message: VIEW_ONLY_MESSAGE };
-  return { ok: true, project, role };
+  // An Ask Cue run (agent sign-in) never reads a show its person is only a guest on: the model would process it (guests get no AI).
+  if (guest && currentOrigin()?.via === 'agent') return { ok: false, status: 403, message: GUEST_NO_AI_MESSAGE };
+  if (!can(role, action)) return { ok: false, status: 403, message: guest ? GUEST_ONLY_MESSAGE : VIEW_ONLY_MESSAGE };
+  return { ok: true, project, role, ...(guest ? { guest } : {}) };
+}
+
+export const GUEST_NOT_ALLOWED = 'Guests on a show cannot do this. Ask a member of the workspace.';
+
+/**
+ * projectAccess for things only workspace MEMBERS may do to a show (delete or
+ * rename it, move takes between shows, read its history): a guest on the show
+ * gets 403 (services/access/guests.ts).
+ */
+export async function memberProjectAccess(userId: string, projectId: unknown, action: WorkspaceAction): Promise<ProjectAccess> {
+  const access = await projectAccess(userId, projectId, action);
+  if (access.ok && access.guest) return { ok: false, status: 403, message: GUEST_NOT_ALLOWED };
+  return access;
 }
 
 /** The yes/no form, for the many places that answer 404 either way. */
@@ -150,15 +174,28 @@ export async function canInProject(userId: string, projectId: unknown, action: W
   }
 }
 
+/** Ask about the whole workspace without a viewer: server work only (an export job reading sources already checked). */
+export const ANY_VIEWER = Symbol('any-viewer');
+
+/** Is this person a MEMBER of the show's workspace (not only a guest on the show)? */
+export async function isShowMember(userId: string, projectId: unknown): Promise<boolean> {
+  const pid = asId(projectId);
+  const show = pid ? await Project.findById(pid).select('userId workspaceId').lean<ProjectLean>() : null;
+  return Boolean(show && (await roleForDoc(userId, show)));
+}
+
 /**
  * The shows in the same workspace as this one (itself included), for the
  * editor's media bin and added sources: an edit may use any show of its
- * workspace, never another workspace's.
+ * workspace, never another workspace's. Only for a MEMBER of that workspace:
+ * a guest on the show (or anyone else) gets the show alone (security review
+ * 2026-12-20: a guest must never reach the workspace's other shows).
  */
-export async function sameWorkspaceShows(projectId: unknown): Promise<Id[]> {
+export async function sameWorkspaceShows(projectId: unknown, viewer: string | typeof ANY_VIEWER): Promise<Id[]> {
   const pid = asId(projectId);
   const show = pid ? await Project.findById(pid).select('userId workspaceId').lean<ProjectLean>() : null;
   if (!show) return pid ? [pid] : [];
+  if (viewer !== ANY_VIEWER && !(await roleForDoc(viewer, show))) return [show._id];
   return (await Project.find(await homeFilter(show)).distinct('_id')) as Id[];
 }
 

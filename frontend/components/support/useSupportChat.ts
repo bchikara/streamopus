@@ -18,6 +18,8 @@ export interface SupportChatState {
   thread: SupportThread | null;
   /** The account's own address when Cue can email it; null for a guest (they can leave one). */
   accountEmail: string | null;
+  /** A signed-in account (replies go to its own email, no email field); false for a guest or signed out; null until the first load answers. */
+  signedIn: boolean | null;
   /** "a day", "a few hours": the server's SUPPORT_REPLY_HOURS in words, and the hours themselves (expected reply time per conversation). */
   replyHours: number;
   replyPromise: string;
@@ -39,6 +41,7 @@ export function useSupportChat(open: boolean): SupportChatState {
   const { socket } = useSocket();
   const [thread, setThread] = useState<SupportThread | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [replyPromise, setReplyPromise] = useState('a day');
   const [replyHours, setReplyHours] = useState(24);
   const [notice, setNotice] = useState<SupportNotice | null>(null);
@@ -55,8 +58,10 @@ export function useSupportChat(open: boolean): SupportChatState {
     void listSupportThreads().then((r) => {
       if (!alive) return;
       setLoaded(true);
-      if (!r.ok) return;
+      // No answer (signed out, or offline): offer the email field rather than lose the reply.
+      if (!r.ok) { setSignedIn(false); return; }
       setAccountEmail(r.data.accountEmail);
+      setSignedIn(r.data.signedIn);
       if (r.data.replyPromise) setReplyPromise(r.data.replyPromise);
       if (r.data.replyHours) setReplyHours(r.data.replyHours);
       setNotice(r.data.notice);
@@ -95,5 +100,5 @@ export function useSupportChat(open: boolean): SupportChatState {
   const markSeen = useCallback(() => setUnread(0), []);
   const startNew = useCallback(() => { setThread(null); setError(null); }, []);
 
-  return { thread, accountEmail, replyPromise, replyHours, notice, loaded, sending, error, unread, send, markSeen, startNew };
+  return { thread, accountEmail, signedIn, replyPromise, replyHours, notice, loaded, sending, error, unread, send, markSeen, startNew };
 }

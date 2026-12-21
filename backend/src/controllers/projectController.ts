@@ -7,7 +7,7 @@ import { deleteProjectWithContents } from '../services/recordingPurge';
 import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
 import { recordActivity, workspaceIdOfDoc } from '../services/activity';
-import { projectAccess, workspaceScope } from '../services/workspaceAccess';
+import { memberProjectAccess, workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { takeSafety, takeUploadStates, type TakeRow } from '../services/takeUploadState';
@@ -15,7 +15,7 @@ import { takeSafety, takeUploadStates, type TakeRow } from '../services/takeUplo
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const access = await projectAccess(req.user!.userId, id, 'edit');
+    const access = await memberProjectAccess(req.user!.userId, id, 'edit');
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
 
     const where = await workspaceIdOfDoc(access.project);
@@ -72,7 +72,7 @@ export const renameProject = async (req: Request, res: Response): Promise<void> 
   try {
     const name = cleanName((req.body as { name?: unknown })?.name);
     if (!name || !mongoose.Types.ObjectId.isValid(req.params.id)) { res.status(400).json({ success: false, message: 'Give the show a name' }); return; }
-    const access = await projectAccess(String(req.user?.userId), req.params.id, 'edit');
+    const access = await memberProjectAccess(String(req.user?.userId), req.params.id, 'edit');
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
     const project = await Project.findOneAndUpdate({ _id: access.project._id }, { name }, { new: true });
     if (!project) { res.status(404).json({ success: false, message: 'Show not found' }); return; }

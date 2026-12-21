@@ -75,6 +75,8 @@ test.beforeAll(async () => {
   }
   ensureProducerAccount();
   cleanTeams();
+  // Approval emails are batched by default (backend utils/notifyBatch.ts); this spec reads them at once.
+  mongo(`db.users.updateMany({email:{$in:["${E2E.email}","${E2E_PRODUCER.email}"]}},{$set:{"notificationPrefs.batch":"immediate"}})`);
 });
 
 test.afterAll(() => cleanTeams());

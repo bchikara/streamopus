@@ -56,7 +56,7 @@ export const getEditCleanup = async (req: Request, res: Response): Promise<void>
     const answer = await cleanupFor(recording, {
       fillers: both || on(req.query.fillers), silences: both || on(req.query.silences), hedges: on(req.query.hedges), minSilence, keep,
       retakes: on(req.query.retakes), boring: on(req.query.boring), minBoring, sources: idsOf(req.query.sources),
-    });
+    }, { userId: String(req.user?.userId) });
     if (answer.status === 'preparing') { res.status(202).json({ success: true, status: 'preparing' }); return; }
     const { status: _status, ...found } = answer;
     res.json({ success: true, ...found, minSilence, keep, minBoring });
@@ -77,7 +77,8 @@ export const getEditShots = async (req: Request, res: Response): Promise<void> =
   try {
     const recording = await editTake(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
-    const added = await Promise.all(idsOf(req.query.sources).map((id) => oneSource(recording, id)));
+    const viewer = { userId: String(req.user?.userId) };
+    const added = await Promise.all(idsOf(req.query.sources).map((id) => oneSource(recording, id, viewer)));
     const all = [await buildEditSource(recording), ...added.filter((s) => s !== null)];
     const sources = await Promise.all(all.map(async (s) => ({ id: s.recordingId, ...(await sourceShots(s)) })));
     res.json({ success: true, sources });

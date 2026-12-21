@@ -5,7 +5,7 @@ import { can } from '../utils/workspaceRoles';
 import { AUDIT_ONLY_TYPES, parseActivityQuery } from '../utils/activityRules';
 import { actorsOf, listActivity, workspaceIdOfDoc } from '../services/activity';
 import { memberContext, WorkspaceError } from '../services/workspaceMembers';
-import { loadWorkspace, projectAccess, workspaceRole } from '../services/workspaceAccess';
+import { loadWorkspace, memberProjectAccess, workspaceRole } from '../services/workspaceAccess';
 
 /**
  * The activity log over REST. A workspace's log is for its members (anyone in
@@ -37,7 +37,8 @@ export const getWorkspaceActivity = async (req: Request, res: Response): Promise
 /** GET /api/projects/:id/activity?type=&before=&limit=: one show's history. */
 export const getShowActivity = async (req: Request, res: Response): Promise<void> => {
   try {
-    const access = await projectAccess(me(req), req.params.id, 'view');
+    // The show's history names the workspace's members: members only, never a guest on the show.
+    const access = await memberProjectAccess(me(req), req.params.id, 'view');
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
     const wsId = await workspaceIdOfDoc(access.project);
     const ws = wsId ? await loadWorkspace(wsId) : null;

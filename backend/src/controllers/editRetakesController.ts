@@ -23,7 +23,7 @@ export const getEditRetakes = async (req: Request, res: Response): Promise<void>
   try {
     const recording = await editTake(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
-    const found = await retakesFor(recording, idsOf(req.query.sources));
+    const found = await retakesFor(recording, idsOf(req.query.sources), { userId: String(req.user?.userId) });
     const available = getLlm().available;
     res.json({ success: true, ...found.main, sources: found.sources, ai: { available, ...(available ? {} : { message: AI_OFF }) } });
   } catch (error) {
@@ -45,7 +45,7 @@ export const refineEditRetakes = async (req: Request, res: Response): Promise<vo
     const recording = await editTake(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     const raw = (req.body as { source?: unknown } | undefined)?.source;
-    const source = typeof raw === 'string' && raw !== String(recording._id) ? await oneSource(recording, raw) : await buildEditSource(recording);
+    const source = typeof raw === 'string' && raw !== String(recording._id) ? await oneSource(recording, raw, { userId: String(req.user?.userId) }) : await buildEditSource(recording);
     if (!source) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     const found = await sourceRetakes(source);
     const verdicts = await refineRetakes(llm, String(req.user?.userId), found.retakes, await wordsOf(source.recordingId));

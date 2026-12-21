@@ -2,13 +2,15 @@ import mongoose, { Document, Schema } from 'mongoose';
 import type { ApprovalStatus } from '../utils/approvalRules';
 
 /**
- * The approval of one export or one take (services/approvals/). One row per
+ * The approval of one export, one take or one social post (services/approvals/;
+ * posts only under the workspace rule "Approval required before posting",
+ * services/approvals/postGate.ts). One row per
  * thing; each request starts a new round (`round`), and `history` keeps every
  * request and decision with its note. The rules: utils/approvalRules.ts.
  * Deleted with what it is about (services/review/reviewCleanup.ts).
  */
 
-export const APPROVAL_KINDS = ['export', 'take'] as const;
+export const APPROVAL_KINDS = ['export', 'take', 'post'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 export interface IApprover { userId: mongoose.Types.ObjectId; decision: 'pending' | 'approved' | 'changes_requested'; note?: string; at?: Date }
@@ -25,7 +27,8 @@ export interface IApproval extends Document {
   targetId: mongoose.Types.ObjectId;
   workspaceId: mongoose.Types.ObjectId;
   projectId: mongoose.Types.ObjectId;
-  recordingId: mongoose.Types.ObjectId;
+  /** Absent on a post whose source has no take (an older export). */
+  recordingId?: mongoose.Types.ObjectId;
   editId?: mongoose.Types.ObjectId;
   /** An export: the fingerprint of the version it was made from. */
   docHash?: string;
@@ -36,8 +39,14 @@ export interface IApproval extends Document {
   note?: string;
   approvers: IApprover[];
   viaLink: boolean;
+  /** A post: one approval releases it, and owners and admins may decide unnamed (utils/approvalRules.ts anyOne). */
+  anyOne?: boolean;
   links: ILinkDecision[];
   history: IApprovalEvent[];
+  /** When the asker needs a decision by (this round); reminders in services/approvals/dueReminders.ts. */
+  dueAt?: Date;
+  /** The round each reminder went out for (day before, overdue), so each is sent once per round. */
+  dueSent?: { soon?: number; late?: number };
   decidedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -50,7 +59,7 @@ const ApprovalSchema = new Schema<IApproval>({
   targetId: { type: Schema.Types.ObjectId, required: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
   projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
-  recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true },
+  recordingId: { type: Schema.Types.ObjectId, ref: 'Recording' },
   editId: { type: Schema.Types.ObjectId, ref: 'Edit' },
   docHash: { type: String },
   status: { type: String, enum: ['draft', 'in_review', 'changes_requested', 'approved'], default: 'draft' },
@@ -66,6 +75,7 @@ const ApprovalSchema = new Schema<IApproval>({
     at: { type: Date },
   }],
   viaLink: { type: Boolean, default: false },
+  anyOne: { type: Boolean },
   links: [{
     _id: false,
     key: { type: String, required: true, maxlength: 100 },
@@ -84,6 +94,8 @@ const ApprovalSchema = new Schema<IApproval>({
     round: { type: Number, default: 0 },
     at: { type: Date, default: Date.now },
   }],
+  dueAt: { type: Date },
+  dueSent: { soon: { type: Number }, late: { type: Number } },
   decidedAt: { type: Date },
 }, { timestamps: true });
 
@@ -93,5 +105,6 @@ ApprovalSchema.index({ editId: 1 });
 ApprovalSchema.index({ recordingId: 1 });
 ApprovalSchema.index({ projectId: 1 });
 ApprovalSchema.index({ workspaceId: 1 });
+ApprovalSchema.index({ status: 1, dueAt: 1 }, { partialFilterExpression: { dueAt: { $exists: true } } });
 
 export const Approval = mongoose.model<IApproval>('Approval', ApprovalSchema);

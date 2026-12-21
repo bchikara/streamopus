@@ -10,6 +10,13 @@ import { deviceConstraints, pickCapture } from '@/lib/stage/capture';
  * (Streamlabs shows every source live). Devices start once one is chosen; a
  * screen or desktop sound starts only when asked, because the browser makes
  * you pick it each time.
+ *
+ * Inside the live studio (`shared`, the studio's own captured scene sources)
+ * the editor opens no device at all and shows the streams the show already
+ * has: a second open of the call's camera at another size made macOS cameras
+ * drop frames and the stage flash black while the host edited (owner bug
+ * 2026-12-20). OBS and vMix edit a running scene with the sources it already
+ * runs; nothing is reopened for the editor.
  */
 
 /** Keep one open stream per wanted device key; close the ones no longer used. */
@@ -27,14 +34,14 @@ function sync(map: Map<string, MediaStream>, wanted: string, changed: () => void
   return () => { alive = false; };
 }
 
-export function useLocalSources(scenes: Scene[]) {
+export function useLocalSources(scenes: Scene[], shared?: Map<string, MediaStream>) {
   const devices = useRef(new Map<string, MediaStream>());
   const [screen, setScreen] = useState<MediaStream | null>(null);
   const [desktop, setDesktop] = useState<MediaStream | null>(null);
   const [, bump] = useState(0);
 
   // Only sources that are showing: a hidden layer's camera and mic are closed (hidden means off, not just invisible).
-  const wanted = Array.from(new Set(scenes.flatMap((s) => s.layers).filter((l) => l.visible).map(sourceKey).filter((k): k is string => Boolean(k) && k !== 'display' && k !== 'desktop'))).sort().join(',');
+  const wanted = shared ? '' : Array.from(new Set(scenes.flatMap((s) => s.layers).filter((l) => l.visible).map(sourceKey).filter((k): k is string => Boolean(k) && k !== 'display' && k !== 'desktop'))).sort().join(',');
   useEffect(() => sync(devices.current, wanted, () => bump((n) => n + 1)), [wanted]);
   useEffect(() => () => { devices.current.forEach((s) => s.getTracks().forEach((t) => t.stop())); }, []);
   useEffect(() => () => screen?.getTracks().forEach((t) => t.stop()), [screen]);
@@ -51,10 +58,11 @@ export function useLocalSources(scenes: Scene[]) {
   }, []);
 
   const streamOf = (l: Layer): MediaStream | null => {
-    if (l.type === 'display') return screen;
-    if (l.type === 'desktop') return desktop;
     const k = sourceKey(l);
-    return k ? devices.current.get(k) ?? null : null;
+    const own = shared && k ? shared.get(k) ?? null : null;
+    if (l.type === 'display') return screen ?? own;
+    if (l.type === 'desktop') return desktop ?? own;
+    return own ?? (k ? devices.current.get(k) ?? null : null);
   };
   /** Streams for one scene's layers, by layer id, for the renderer. */
   const forScene = (scene: Scene) => {

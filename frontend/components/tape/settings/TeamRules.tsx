@@ -19,6 +19,8 @@ import { Group, Row, Switch } from './parts';
 type Key = keyof TeamRuleSet;
 const RULES: Array<{ key: Key; title: string; hint: string }> = [
   { key: 'requireApproval', title: 'Require approval before downloading the final', hint: 'When on, an export can be downloaded once it is approved. Owners and admins, and the people asked to approve it, can always download.' },
+  // Canva's design approval: nothing publishes until approved; posts wait in Publish > Posts with Approve in place.
+  { key: 'requirePostApproval', title: 'Require approval before posting', hint: 'When on, posts made by editors, and every autopilot post, wait in Publish > Posts until an owner, an admin or the person asked approves them. Turning it off sends waiting posts on.' },
   { key: 'requireTwoStep', title: 'Require two-step for all members', hint: 'Members without two-step sign-in cannot open this workspace\'s work until they turn it on in Sign-in & security. Turn it on for yourself first.' },
   { key: 'askAfterSocial', title: 'Ask for the code after Google or GitHub sign-in', hint: 'Members with two-step give a code even when they sign in with Google or GitHub.' },
 ];

@@ -14,7 +14,11 @@
  * - a series whose show is gone makes no more dates
  * - security review: resetting a date's link retires the series link (old tokens join nothing);
  *   a series whose booker was removed from the workspace stops and makes no more dates
- * - the recap: people, a live upload bar from the kept report, a saved person, clips found
+ * - "Streams to" on a series: every date gets the setup, only the booker's own, never a meeting;
+ *   "this and following" moves or clears it on those dates only; a deleted setup is not carried on
+ * - the recap: people, a live upload bar from the kept report, a saved person, clips found; only this
+ *   run of the session (since startedAt): an earlier run's failed part or unfinished piece is left out
+ * - the run start (Session.startedAt) stays while the session is live and is new after it ended
  *
  *   run:   npx tsx src/services/series/__checks__/series-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI's server, default localhost:27017). Uses its own
@@ -225,6 +229,65 @@ async function securityPart(userId: mongoose.Types.ObjectId, projectId: mongoose
   check(!(await stillAllowed(team.series)), 'their edits are refused (the routes ask the same rule)');
 }
 
+/** "Streams to" on a series (ux-booking-series-setup): every date gets it, only the booker's own setups, never a meeting. */
+async function setupPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId): Promise<void> {
+  const { default: Session } = await import('../../../models/Session');
+  const { default: Setup } = await import('../../../models/Setup');
+  const { createSeries, editFollowing, SeriesInputError } = await import('../seriesService');
+  const { fillSeries } = await import('../occurrences');
+  const mine = await Setup.create({ userId, name: 'My stream', destinations: [] });
+  const other = await Setup.create({ userId: new mongoose.Types.ObjectId(), name: 'Not mine', destinations: [] });
+  const later = await Setup.create({ userId, name: 'Second stream', destinations: [] });
+  let start = Date.now() + 2 * 86_400_000;
+  while (new Date(start).getUTCDay() !== 4) start += 86_400_000;
+  const base = { date: ymd(start), startTime: '15:00', endTime: '16:00', timezone: 'UTC', repeat: { freq: 'weekly', count: 8 } };
+  const setupOf = (s: { live?: { setupId?: unknown } }) => (s.live?.setupId ? String(s.live.setupId) : '');
+  const refused = async (body: Record<string, unknown>): Promise<string> => {
+    try { await createSeries(String(userId), String(projectId), body); return ''; } catch (e) { return e instanceof SeriesInputError ? e.message : `other: ${(e as Error).message}`; }
+  };
+
+  const { series, sessions } = await createSeries(String(userId), String(projectId), { ...base, name: 'Streamed weekly', setupId: String(mine._id) });
+  check(String(series.setupId) === String(mine._id), 'the series keeps its setup');
+  check(sessions.length === 4 && sessions.every((s) => setupOf(s) === String(mine._id)), 'every date made streams to it', sessions.map(setupOf));
+  check((await refused({ ...base, name: 'Someone else', setupId: String(other._id) })) === 'That setup was not found.', "another person's setup is refused");
+  check((await refused({ ...base, name: 'A meeting', kind: 'meeting', setupId: String(mine._id) })) === 'A meeting does not stream.', 'a meeting never streams');
+  check((await refused({ ...base, name: 'Bad id', setupId: 'nope' })) === 'Pick one of your setups.', 'a bad id is refused');
+
+  // "This and following" from the first date changes it in place: every open date takes the new setup.
+  const first = await Session.findById(sessions[0]._id);
+  if (!first) throw new Error('first date missing');
+  const same = await editFollowing(series, first, { setupId: String(later._id) });
+  const dates = await Session.find({ seriesId: same._id, status: 'scheduled' }).sort({ seriesIndex: 1 });
+  check(String(same.setupId) === String(later._id) && dates.length === 4 && dates.every((s) => setupOf(s) === String(later._id)), 'editing the series moves every date', dates.map(setupOf));
+
+  // An edit that does not name it leaves the dates alone, even one set on its own ("this one").
+  await Session.updateOne({ _id: dates[1]._id }, { $set: { 'live.setupId': mine._id } });
+  const again = await Session.findById(dates[0]._id);
+  if (!again) throw new Error('first date missing');
+  await editFollowing(same, again, { name: 'Streamed weekly (renamed)' });
+  check(setupOf((await Session.findById(dates[1]._id).lean()) ?? {}) === String(mine._id), 'an edit without "Streams to" keeps a date its own setup');
+
+  // From a later date: the new series carries the setup; clearing it clears those dates.
+  const third = await Session.findById(dates[2]._id);
+  if (!third) throw new Error('third date missing');
+  const next = await editFollowing(same, third, { setupId: '' });
+  const tail = await Session.find({ seriesId: next._id, status: 'scheduled' });
+  check(!next.setupId && tail.length > 0 && tail.every((s) => !setupOf(s)), 'clearing it from a date on clears those dates', tail.map(setupOf));
+  check(setupOf((await Session.findById(dates[0]._id).lean()) ?? {}) === String(later._id), 'dates before keep theirs');
+  const second = await Session.findById(dates[1]._id);
+  if (!second) throw new Error('second date missing');
+  const editRefusal = await editFollowing(same, second, { setupId: String(other._id) }).then(() => '', (e: Error) => e.message);
+  check(editRefusal === 'That setup was not found.', "an edit to someone else's setup is refused", editRefusal);
+
+  // A setup deleted after booking: dates made later get none.
+  const { series: gone } = await createSeries(String(userId), String(projectId), { ...base, name: 'Deleted setup', setupId: String(mine._id), repeat: { freq: 'weekly', count: 8 } });
+  await Setup.deleteOne({ _id: mine._id });
+  await Session.updateMany({ seriesId: gone._id, seriesIndex: 0 }, { $set: { status: 'cancelled' } });
+  await fillSeries(gone._id as mongoose.Types.ObjectId);
+  const made = await Session.findOne({ seriesId: gone._id, seriesIndex: 4 }).lean();
+  check(Boolean(made) && !setupOf(made ?? {}), 'a date made after its setup was deleted gets none', made && setupOf(made));
+}
+
 async function recapPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId): Promise<void> {
   const { default: Session } = await import('../../../models/Session');
   const { Recording } = await import('../../../models/Project');
@@ -237,17 +300,37 @@ async function recapPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Ty
   const rec = await Recording.collection.insertOne({ projectId, sessionId: s._id, tempRecordingId: 'take-1', name: 'Take 1', duration: 1200, status: 'ready', transcriptStatus: 'completed', participants: [], trackIds: [], tracks: [], takeParts: { [String(userId)]: { status: 'ready', at: new Date() } }, createdAt: new Date(), updatedAt: new Date() });
   await MultipartUpload.collection.insertMany([0, 1, 2, 3].map((i) => ({ userId: guest, projectId, sessionId: s._id, recordingClientId: 'take-1', uploadId: `u-${i}`, key: `k${i}`, bucket: 'b', fileName: 'f', fileSize: 1, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: i < 1 ? 'completed' : 'uploading', createdAt: new Date(), updatedAt: new Date() })));
   await Clip.collection.insertMany([1, 2, 3].map((i) => ({ recordingId: rec.insertedId, projectId, userId, startSec: i * 10, endSec: i * 10 + 30, score: 70 })));
+  // An earlier run of the same session: the server closed the host's part as unfinished, and a piece never finished.
+  const before = new Date(Date.now() - 7200_000);
+  await Recording.collection.insertOne({ projectId, sessionId: s._id, tempRecordingId: 'take-old', name: 'Old take', duration: 60, status: 'ready', participants: [], trackIds: [], tracks: [], takeParts: { [String(userId)]: { status: 'error', error: "Upload didn't finish", at: before } }, createdAt: before, updatedAt: before });
+  await MultipartUpload.collection.insertOne({ userId, projectId, sessionId: s._id, recordingClientId: 'take-old', uploadId: 'u-old', key: 'k-old', bucket: 'b', fileName: 'f', fileSize: 1, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: 'uploading', createdAt: before, updatedAt: before });
   let r = await sessionRecap(s);
   const sam = r.people.find((p) => p.name === 'Sam');
   check(r.session.lengthSec === 1800 && r.people.length === 2, 'length and who joined', r.session);
   check(sam?.upload?.state === 'uploading' && sam.upload.percent === 25, 'a guest still uploading, from their pieces', sam?.upload);
-  check(r.people.find((p) => p.role === 'host')?.upload?.state === 'saved', 'the host is saved');
+  check(r.people.find((p) => p.role === 'host')?.upload?.state === 'saved', 'the host is saved; an earlier run of the session (failed part, unfinished piece) is not this recap', r.people);
+  check(r.takes.length === 1, "only this run's takes are listed", r.takes);
   check(r.clips.state === 'ready' && r.clips.count === 3, 'clips found', r.clips);
   check(r.settled === false && r.stream === null, 'still moving; no stream');
   keepUploadReport(String(s._id), String(guest), { phase: 'uploading', percent: 81, secondsLeft: 12 }, Date.now());
   await pause(200);
   r = await sessionRecap(s);
   check(r.people.find((p) => p.name === 'Sam')?.upload?.percent === 81, 'the live report drives the bar', r.people);
+  await runStartPart(s._id as mongoose.Types.ObjectId);
+}
+
+/** The run's start stays while the session is live (a host refresh), and is new when an ended session goes live again. */
+async function runStartPart(sessionId: mongoose.Types.ObjectId): Promise<void> {
+  const { default: Session } = await import('../../../models/Session');
+  const { default: SessionStateService } = await import('../../SessionStateService');
+  const id = String(sessionId);
+  const first = new Date(Date.now() - 600_000);
+  await Session.updateOne({ _id: sessionId }, { $set: { status: 'active', startedAt: first } });
+  await SessionStateService.updateSessionStatus(id, 'active');
+  check((await Session.findById(sessionId))?.startedAt?.getTime() === first.getTime(), 'a host rejoining a live session keeps the run start');
+  await Session.updateOne({ _id: sessionId }, { $set: { status: 'ended' } });
+  await SessionStateService.updateSessionStatus(id, 'active');
+  check(((await Session.findById(sessionId))?.startedAt?.getTime() ?? 0) > first.getTime(), 'an ended session going live again starts a new run');
 }
 
 async function main(): Promise<void> {
@@ -264,6 +347,7 @@ async function main(): Promise<void> {
     const p = await Project.collection.insertOne({ name: 'My Show', userId, createdAt: new Date(), updatedAt: new Date() });
     await seriesPart(userId, p.insertedId);
     await securityPart(userId, p.insertedId);
+    await setupPart(userId, p.insertedId);
     await recapPart(userId, p.insertedId);
   } finally {
     await closeCheckDb();

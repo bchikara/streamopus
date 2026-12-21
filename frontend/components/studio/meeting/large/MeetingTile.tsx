@@ -74,8 +74,9 @@ export const MeetingTile = memo(function MeetingTile(p: TileProps) {
       )}
       {p.note && <span className="absolute bottom-2 right-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white">{p.note}</span>}
       <span className={`absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-white px-2 py-0.5 font-medium text-black ${p.size === 'strip' ? 'text-[11px]' : 'text-[12px]'}`}>
-        {!p.micOn && <MicOff size={12} className="shrink-0 text-[#FF3B1F]" aria-label="Muted" />}
         <span className="truncate">{label}</span>
+        {/* The mic in one spot after the name, a plain line icon while muted (owner 2026-12-20, as VideoTile). */}
+        {!p.micOn && <MicOff size={12} className="shrink-0 text-[#4A4E55]" role="img" aria-label="Muted" />}
       </span>
     </div>
   );

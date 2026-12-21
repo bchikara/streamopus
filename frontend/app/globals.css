@@ -576,6 +576,10 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* The phone tab bar (components/tape/app/AppBar.tsx PhoneTabs, below md): pages end above it; bottom notices add --app-tabs to their offset. */
 @media (max-width: 767.98px) {
+  /* The phone app bar leads with the workspace when there is one (Slack, Linear); the wordmark shows only without it. */
+  [data-app-bar]:has([data-testid="workspace-switcher"]) [data-app-wordmark] {
+    display: none;
+  }
   body:has([data-app-tabs]) {
     --app-tabs: calc(58px + env(safe-area-inset-bottom));
     padding-bottom: var(--app-tabs);

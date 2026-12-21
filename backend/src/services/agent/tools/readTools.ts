@@ -1,5 +1,5 @@
 import { clipText } from '../fence';
-import { ask, isId, list, num, schema, str } from './http';
+import { ask, draftClip, isId, isoOf, jsonText, list, num, schema, str } from './http';
 import type { CatalogTool, ToolAnswer, ToolContext } from './types';
 
 /**
@@ -178,8 +178,8 @@ const publisherDrafts: CatalogTool = {
     const drafts = list(r.body.drafts).slice(0, 20);
     return {
       ok: true,
-      data: { drafts: drafts.map((d) => ({ draft_id: str(d.id), platform: str(d.platform), account_id: str(d.accountId), clip_id: str((d.clip as Record<string, unknown> | undefined)?.id), score: num((d.clip as Record<string, unknown> | undefined)?.score), proposed_at: d.proposedAt ?? null })) },
-      untrusted: { words: Object.fromEntries(drafts.map((d) => [str(d.id), clipText(JSON.stringify(d.fields ?? {}), 300)])) },
+      data: { drafts: drafts.map((d) => { const c = draftClip(d); return { draft_id: str(d.id) || str(d._id), platform: str(d.platform), account_id: str(d.accountId), clip_id: c.id, score: Math.round(c.score), proposed_at: isoOf(d.proposedAt) }; }) },
+      untrusted: { words: Object.fromEntries(drafts.map((d) => [str(d.id) || str(d._id), { clip_title: clipText(draftClip(d).title, 100), fields: clipText(jsonText(d.fields), 300) }])) },
     };
   },
 };

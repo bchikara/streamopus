@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import User from '../models/User';
 import { analyticsOn } from '../services/analytics/provider';
 import { trackFromClient } from '../services/analytics/track';
+import { forgetFunnelOf } from '../services/analytics/funnel';
 import { logger } from '../utils/logger';
 
 /**
@@ -31,6 +32,7 @@ export const putPreference = async (req: Request, res: Response): Promise<void> 
     const share = (req.body as { share?: unknown } | undefined)?.share;
     if (typeof share !== 'boolean') { res.status(400).json({ success: false, message: 'share must be true or false' }); return; }
     await User.updateOne({ _id: me(req) }, share ? { $unset: { analyticsOptOut: '' } } : { $set: { analyticsOptOut: true } });
+    if (!share) await forgetFunnelOf(me(req));
     res.json({ success: true, share, on: analyticsOn() });
   } catch (error) {
     logger.error('Save analytics preference failed', error as Error);

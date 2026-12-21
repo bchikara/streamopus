@@ -43,22 +43,25 @@ export interface TakeStart {
 /**
  * A session take's start. The selection is stamped atomically (one pipeline update reading it as it is now, so a
  * `record:select` racing the start lands in the stamp or as a change after it), then the take's Recording is
- * created bound to this session. Returns false when the take cannot be bound (no show); nothing is recorded then.
+ * created bound to this session (both before anyone is told). Returns false when the take cannot be bound (no show); nothing is recorded then.
  */
 export async function stampTakeStart(t: TakeStart): Promise<boolean> {
   if (!mongoose.Types.ObjectId.isValid(String(t.projectId))) return false;
   const skip = { $ifNull: ['$recordSkip', []] };
   const entry = { takeId: { $literal: t.takeId }, skip };
-  await Session.updateOne({ _id: t.sessionId }, [{
-    $set: {
-      recordingSkip: entry,
-      recordingTakes: { $slice: [{ $concatArrays: [{ $ifNull: ['$recordingTakes', []] }, [entry]] }, -MAX_TAKE_STAMPS] },
-    },
-  }]);
-  await Recording.create({
-    projectId: t.projectId, sessionId: t.sessionId, tempRecordingId: t.takeId, name: TAKE_PLACEHOLDER_NAME,
-    duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [], recordingStartedAt: t.startedAt,
-    ...(t.music ? { music: t.music } : {}),
-  });
+  // The stamp and the Recording are independent writes: at once, so Record waits for one round trip, not two.
+  await Promise.all([
+    Session.updateOne({ _id: t.sessionId }, [{
+      $set: {
+        recordingSkip: entry,
+        recordingTakes: { $slice: [{ $concatArrays: [{ $ifNull: ['$recordingTakes', []] }, [entry]] }, -MAX_TAKE_STAMPS] },
+      },
+    }]),
+    Recording.create({
+      projectId: t.projectId, sessionId: t.sessionId, tempRecordingId: t.takeId, name: TAKE_PLACEHOLDER_NAME,
+      duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [], recordingStartedAt: t.startedAt,
+      ...(t.music ? { music: t.music } : {}),
+    }),
+  ]);
   return true;
 }

@@ -12,6 +12,7 @@ import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { publisherGate } from '../publisher/sendGuard';
+import { claimStillApproved, postGate } from '../approvals/postGate';
 import { emitPostEvent } from '../webhooks/emit';
 import { comingSoon } from '../../utils/comingSoon';
 import { env } from '../../config/env';
@@ -64,7 +65,10 @@ const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, pl
 
 /** A Publisher post re-checks Pause all and rights before it starts: held (waits for Resume) or failed with the reason. */
 async function gate(post: ISocialPost): Promise<'go' | null> {
-  if (!post.publisher || !['scheduled', 'waiting'].includes(post.status)) return 'go';
+  if (!['scheduled', 'waiting'].includes(post.status)) return 'go';
+  // "Approval required before posting": held until approved (approvals/postGate.ts).
+  if ((await postGate(post)) === 'hold') return null;
+  if (!post.publisher) return 'go';
   const g = await publisherGate(post);
   if (g.kind === 'go') return 'go';
   if (g.kind === 'fail') return fail(post, g.message);
@@ -88,8 +92,10 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   const slot = await takeUploadSlot(post.platform, String(post.accountId), adapter.maxParallelUploads ?? DEFAULT_PLATFORM_UPLOADS);
   if (!slot) return slotRetryMs();
   try {
-    const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 }, $unset: { nextTryAt: 1 } }, { new: true });
+    // Never claim a held post; and what is claimed must still be what was approved (approvals/postGate.ts).
+    const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] }, hold: { $exists: false } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 }, $unset: { nextTryAt: 1 } }, { new: true });
     if (!claimed) return null;
+    if (!(await claimStillApproved(claimed))) return null;
     await adapter.upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });
     return 15_000;
   } finally {

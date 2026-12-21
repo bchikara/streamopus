@@ -190,7 +190,8 @@ function GroupLine({ g, momentsByTake, onReview, renames }: { g: TakeGroup; mome
           <Link href={`/dashboard/library?show=${g.showId}`} aria-label={`Open ${g.showName}`} className={`rounded-[12px] ${FOCUS}`}><Frames takes={g.takes} /></Link>
           <div className="min-w-0 flex-1">
             <p className="text-[17px] font-medium"><Editable value={g.showName} label="Show name" className="text-[17px] font-medium" onSave={(n) => renames.show(g.showId, n)} /></p>
-            <p className="text-[14px] text-[#6B6F76]">{many ? `${g.takes.length} takes` : takeName(lead)}</p>
+            {/* A one-take show named like its take would say the name twice: the second line goes then. */}
+            {(many || takeName(lead).trim() !== g.showName.trim()) && <p className="text-[14px] text-[#6B6F76]">{many ? `${g.takes.length} takes` : takeName(lead)}</p>}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[14px]">
               <GroupSafety takes={g.takes} />
               {withMoments && (

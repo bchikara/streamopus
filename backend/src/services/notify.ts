@@ -9,6 +9,7 @@ import { appUrl, preferencesUrl } from './email/links';
 import { notificationMail } from './email/templates/notification';
 import { socketRef } from './socketRef';
 import { logger } from '../utils/logger';
+import { emailRoute, settingOf } from '../utils/notifyBatch';
 
 /**
  * Puts one line in a person's inbox, tells their open tabs at once over their
@@ -26,6 +27,8 @@ export interface NotifyPayload {
   dedupeKey?: string;
   /** Stored with the row for events that move on (see INotification.stage). */
   stage?: string;
+  /** Who did it: never tell people about their own action. */
+  actorId?: string | null;
 }
 
 export interface NotificationView {
@@ -81,10 +84,14 @@ const QUOTED: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_rep
  */
 async function maybeEmail(userId: string, n: INotification, must = false): Promise<void> {
   if (!emailConfigured()) return;
-  const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: EmailPrefs }>();
+  const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: EmailPrefs & { batch?: string } }>();
   if (!user?.email || /\.invalid$/i.test(user.email)) return;
   const wanted = must ? !(user.notificationPrefs?.emailOff ?? []).includes(n.kind) : user.provider !== 'guest' && wantsEmail(user.notificationPrefs, n.kind);
   if (!wanted) return;
+  // Comments and approvals wait for the person's batch (utils/notifyBatch.ts); @mentions go now.
+  const route = must ? 'now' : emailRoute(n.kind, settingOf(user.notificationPrefs?.batch));
+  if (route === 'none') return;
+  if (route === 'batch') { await Notification.updateOne({ _id: n._id }, { $set: { emailPending: true } }); return; }
   const mail = notificationMail({
     title: n.title, body: n.body, url: n.link ? appUrl(n.link) : undefined, quoted: QUOTED.includes(n.kind), preferencesUrl: preferencesUrl(),
   });
@@ -92,6 +99,7 @@ async function maybeEmail(userId: string, n: INotification, must = false): Promi
 }
 
 export async function notify(userId: string, kind: NotificationKind, payload: NotifyPayload, opts: { mustEmail?: boolean } = {}): Promise<void> {
+  if (payload.actorId && String(payload.actorId) === String(userId)) return;
   try {
     const row = await storeNotification(userId, kind, payload);
     if (!row) return;

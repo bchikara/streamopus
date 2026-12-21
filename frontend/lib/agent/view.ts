@@ -1,4 +1,4 @@
-import type { AgentUsage, Approval, RunStatus, RunStep, RunSummary } from './api';
+import type { AgentRun, AgentUsage, Approval, RunStatus, RunStep, RunSummary } from './api';
 
 /**
  * What the Ask Cue panel says, in plain words (pure, checked by
@@ -78,12 +78,17 @@ export const OUT_LINE: Record<'plan' | 'month' | 'day' | 'ai', string> = {
   ai: 'Your AI allowance for this month is used up. It comes back next month, or choose a plan with more.',
 };
 
-/** One line under the box: what a task costs. */
+/**
+ * One line under the box: what a task costs, in tasks. People count tasks,
+ * not dollars, so the AI held back while it works is not shown here. While
+ * usage loads the line says it is checking; Start still works then, and the
+ * server refuses a task that is not allowed (refusalLine).
+ */
 export function usageLine(u: AgentUsage | null, state: PanelState): string {
+  if (state.kind === 'loading') return 'Checking your tasks…';
   if (!u || state.kind !== 'ready') return '';
-  const held = `About $${u.estimateUsd.toFixed(2)} of AI is set aside while it works; what it does not use comes back.`;
-  if (state.tasksLeft === null) return `Uses 1 task. ${held}`;
-  return `Uses 1 of your ${state.tasksLeft} task${state.tasksLeft === 1 ? '' : 's'} left. ${held}`;
+  if (state.tasksLeft === null) return 'Uses 1 task.';
+  return `Uses 1 of your ${state.tasksLeft} task${state.tasksLeft === 1 ? '' : 's'} left this month.`;
 }
 
 /** Why a start was refused, by the server's code. */
@@ -124,6 +129,51 @@ export function stepLine(s: RunStep): string {
   if (s.kind === 'text') return (s.text ?? '').trim();
   if (s.kind === 'approval') return `${toolLabel(s.tool)}: waits for your approval`;
   return s.ok === false ? `${toolLabel(s.tool)} (did not work)` : toolLabel(s.tool);
+}
+
+/** A step as the list shows it: its line, and how many identical failed tries in a row it stands for. */
+export interface StepRow { step: RunStep; line: string; times: number }
+
+/**
+ * The steps to list. The model's last words are the answer shown once below
+ * the list, so once the run is over that text step is left out here. A failed
+ * tool tried again the same way right after shows as one line with "×2".
+ */
+export function stepRows(run: Pick<AgentRun, 'steps' | 'status' | 'finalText'>): StepRow[] {
+  const steps = run.steps.filter((s) => stepLine(s));
+  const answer = run.finalText.trim();
+  if (run.status !== 'running' && answer) {
+    let last = -1;
+    steps.forEach((s, i) => { if (s.kind === 'text') last = i; });
+    // Only when that last text is the answer (a step keeps the first 1000 characters of it); earlier words always stay.
+    const said = last >= 0 ? (steps[last].text ?? '').trim() : '';
+    if (said && (said === answer || answer.startsWith(said))) steps.splice(last, 1);
+  }
+  const rows: StepRow[] = [];
+  for (const s of steps) {
+    const prev = rows[rows.length - 1];
+    if (prev && s.kind === 'tool' && s.ok === false && prev.step.kind === 'tool' && prev.step.ok === false && prev.step.tool === s.tool) prev.times++;
+    else rows.push({ step: s, line: stepLine(s), times: 1 });
+  }
+  return rows;
+}
+
+/** It said "done" but nothing came of it: a tool failed and there is no draft or approval to show. */
+export function couldNotFinish(run: Pick<AgentRun, 'steps' | 'status' | 'drafts' | 'approvals'>): boolean {
+  return run.status === 'done' && run.approvals.length === 0 && run.drafts.length === 0 && run.steps.some((s) => s.kind === 'tool' && s.ok === false);
+}
+
+/** The heading of a run: honest when a "done" run could not do the work. */
+export function runHeading(run: Pick<AgentRun, 'steps' | 'status' | 'drafts' | 'approvals'>): string {
+  return couldNotFinish(run) ? 'Couldn’t finish' : STATUS_LABEL[run.status];
+}
+
+/** The end line of a run, from its outcome: "Nothing leaves Cue…" only when something waits for the person. */
+export function runEndLine(run: Pick<AgentRun, 'steps' | 'status' | 'drafts' | 'approvals' | 'reason' | 'counted'>): string {
+  if (run.status !== 'done') return endLine(run.status, run.reason, run.counted);
+  if (couldNotFinish(run)) return 'Some steps did not work on Cue’s side, so nothing was prepared. Try again in a moment.';
+  if (actionable(run.approvals).length > 0) return 'Done. Nothing leaves Cue until you approve it.';
+  return 'Done.';
 }
 
 export const STATUS_LABEL: Record<RunStatus, string> = {

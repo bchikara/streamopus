@@ -20,7 +20,9 @@ import { API } from './support/editor';
  * Real backend (only when the API runs with AGENT_FAKE_MODEL=1, the
  * scripted model of backend services/agent/e2eModel.ts; skipped otherwise):
  * a task runs through the real loop and tools and ends Done with its steps;
- * `[slow]` is stopped with Stop; `[fail]` ends "Did not finish".
+ * `[slow]` is stopped with Stop; `[fail]` ends "Did not finish"; `[tool-fail]`
+ * (a tool refused twice, nothing prepared) ends "Couldn't finish", the step
+ * folded "×2", the answer shown once.
  */
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -84,7 +86,7 @@ test.describe('Ask Cue panel (mocked API)', () => {
     await page.getByTestId('appbar-ask-cue').click();
     await expect(panel(page)).toBeVisible();
     await expect(page.getByTestId('ask-cue-left')).toHaveText('22 left');
-    await expect(page.getByTestId('ask-cue-usage')).toContainText('$0.15');
+    await expect(page.getByTestId('ask-cue-usage')).toHaveText('Uses 1 of your 22 tasks left this month.');
     await expect(page.getByLabel('What should Cue do?')).toBeFocused();
 
     await page.getByTestId('ask-cue-history-open').click();
@@ -119,6 +121,33 @@ test.describe('Ask Cue panel (mocked API)', () => {
     const second = page.getByTestId('ask-cue-approval').nth(1);
     await second.getByTestId('ask-cue-decline').click();
     await expect(second).toHaveAttribute('data-status', 'declined');
+  });
+
+  // Owner report 2026-12-20: every tool failed, yet it said "Done", promised approvals, showed the answer twice and each retry.
+  test('a run whose tools failed: honest heading, answer once, retried step folded, no approval promise', async ({ page }) => {
+    const finalText = 'I could not read the Publisher drafts because of an error on Cue’s side.';
+    const failed = runOf({
+      finalText, approvals: [], drafts: [],
+      steps: [
+        { at: NOW, kind: 'text', text: 'Let me look at the Publisher drafts.' },
+        { at: NOW, kind: 'tool', tool: 'publisher_drafts_list', tier: 1, ok: false, ms: 20 },
+        { at: NOW, kind: 'tool', tool: 'publisher_drafts_list', tier: 1, ok: false, ms: 20 },
+        { at: NOW, kind: 'text', text: finalText },
+      ],
+    });
+    const m: Mock = { usage: usage(), available: true, run: failed, sent: [] };
+    await mockAgent(page, m);
+    await signIn(page);
+    await page.goto('/dashboard/library');
+    await page.getByTestId('appbar-ask-cue').click();
+    await page.getByLabel('What should Cue do?').fill('Approve the Publisher drafts for tomorrow');
+    await page.getByTestId('ask-cue-start').click();
+    await expect(page.getByTestId('ask-cue-status')).toHaveText('Couldn’t finish');
+    await expect(page.getByTestId('ask-cue-end')).not.toContainText('Nothing leaves Cue');
+    await expect(page.getByTestId('ask-cue-final')).toHaveText(finalText);
+    await expect(page.getByTestId('ask-cue-steps')).not.toContainText(finalText);
+    await expect(page.getByTestId('ask-cue-steps').locator('li[data-failed="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('ask-cue-step-times')).toHaveText('×2');
   });
 
   test('Review all approves the ticked ones with their own tokens', async ({ page }) => {
@@ -162,7 +191,14 @@ test.describe('Ask Cue panel (mocked API)', () => {
       await mockAgent(page, { usage: usage(), available: true, run: runOf(), sent: [] });
       await signIn(page);
       await page.goto('/dashboard/library');
-      await page.getByTestId('appbar-ask-cue').click();
+      if (size.width < 768) {
+        // Phones: Ask Cue lives in the account menu (AppBar.tsx keeps four targets below md).
+        await expect(page.getByTestId('appbar-ask-cue')).toBeHidden();
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await page.getByTestId('account-ask-cue').click();
+      } else {
+        await page.getByTestId('appbar-ask-cue').click();
+      }
       await expect(panel(page)).toBeVisible();
       const sheet = page.locator('aside').filter({ has: panel(page) });
       await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeGreaterThan(size.height - 2);
@@ -210,7 +246,7 @@ test.describe('Ask Cue panel (real API, scripted model)', () => {
     test.skip(Boolean(u.usage?.enforced) && (u.usage?.tasksLeft ?? 0) < 3, 'The test account has no Ask Cue tasks left.');
   });
 
-  test('a task runs to Done; [slow] stops with Stop; [fail] says it did not finish', async ({ page }) => {
+  test('a task runs to Done; [slow] stops with Stop; [fail] says it did not finish; [tool-fail] says it could not finish', async ({ page }) => {
     await page.goto('/dashboard/library');
     const ask = async (task: string) => {
       await page.getByTestId('appbar-ask-cue').click();
@@ -231,5 +267,12 @@ test.describe('Ask Cue panel (real API, scripted model)', () => {
 
     await ask('Break please [fail]');
     await expect(page.getByTestId('ask-cue-status')).toHaveText('Did not finish', { timeout: 30_000 });
+
+    await ask('Read the clips [tool-fail]');
+    await expect(page.getByTestId('ask-cue-status')).toHaveText('Couldn’t finish', { timeout: 30_000 });
+    await expect(page.getByTestId('ask-cue-step-times')).toHaveText('×2');
+    await expect(page.getByTestId('ask-cue-final')).toHaveText('The clips could not be read, so nothing was prepared.');
+    await expect(page.getByTestId('ask-cue-steps')).not.toContainText('nothing was prepared');
+    await expect(page.getByTestId('ask-cue-end')).not.toContainText('Nothing leaves Cue');
   });
 });

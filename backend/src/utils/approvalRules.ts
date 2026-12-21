@@ -43,6 +43,12 @@ export interface ApprovalState {
   /** Anyone holding a review link of it with comment access may decide too. */
   viaLink: boolean;
   links: LinkDecisionState[];
+  /**
+   * A social post under the workspace rule "Approval required before posting":
+   * one approval is enough, and an owner or admin may decide without being
+   * named (Canva's design approval: any one approver releases it).
+   */
+  anyOne?: boolean;
 }
 
 const ok: Verdict = { ok: true };
@@ -84,7 +90,9 @@ export type DecideActor =
 export function decideVerdict(state: ApprovalState, actor: DecideActor): Verdict {
   if (state.status !== 'in_review') return no(409, 'This is not waiting for a decision.');
   if (actor.kind === 'member') {
-    if (!state.approvers.some((a) => a.userId === actor.userId)) return no(403, 'Only the people asked can approve this.');
+    const named = state.approvers.some((a) => a.userId === actor.userId);
+    if (!named && state.anyOne && actor.userId !== state.requestedBy && can(actor.role, 'members')) return ok;
+    if (!named) return no(403, 'Only the people asked can approve this.');
     if (!actor.role || !APPROVER_ROLES.includes(actor.role)) return no(403, 'Your role in this workspace no longer allows approving.');
     return ok;
   }
@@ -95,17 +103,20 @@ export function decideVerdict(state: ApprovalState, actor: DecideActor): Verdict
 }
 
 /** The status the decisions add up to. */
-export function statusOf(approvers: ApproverState[], links: LinkDecisionState[]): ApprovalStatus {
+export function statusOf(approvers: ApproverState[], links: LinkDecisionState[], anyOne = false): ApprovalStatus {
   if (approvers.some((a) => a.decision === 'changes_requested') || links.some((l) => l.decision === 'changes_requested')) return 'changes_requested';
+  if (anyOne) return approvers.some((a) => a.decision === 'approved') || links.some((l) => l.decision === 'approved') ? 'approved' : 'in_review';
   if (approvers.length > 0) return approvers.every((a) => a.decision === 'approved') ? 'approved' : 'in_review';
   return links.some((l) => l.decision === 'approved') ? 'approved' : 'in_review';
 }
 
 /** The state after a decision (the caller checked decideVerdict first). A link holder's later decision replaces their earlier one. */
 export function applyDecision(state: ApprovalState, actor: DecideActor, decision: Exclude<Decision, 'pending'>): ApprovalState {
-  const approvers = actor.kind === 'member' ? state.approvers.map((a) => (a.userId === actor.userId ? { ...a, decision } : a)) : state.approvers;
+  const named = actor.kind === 'member' && state.approvers.some((a) => a.userId === actor.userId);
+  let approvers = state.approvers;
+  if (actor.kind === 'member') approvers = named ? state.approvers.map((a) => (a.userId === actor.userId ? { ...a, decision } : a)) : [...state.approvers, { userId: actor.userId, decision }];
   const links = actor.kind === 'link' ? [...state.links.filter((l) => l.key !== actor.key), { key: actor.key, decision }] : state.links;
-  return { ...state, approvers, links, status: statusOf(approvers, links) };
+  return { ...state, approvers, links, status: statusOf(approvers, links, Boolean(state.anyOne)) };
 }
 
 /** The maker, or an owner or admin, may withdraw a request that is still open. */
@@ -146,3 +157,33 @@ export function cleanNote(v: unknown): string {
 }
 
 export const isDecision = (v: unknown): v is Exclude<Decision, 'pending'> => v === 'approved' || v === 'changes_requested';
+
+/** A due date may be set from an hour ahead up to a year ahead. */
+export const DUE_MIN_MS = 3600_000;
+export const DUE_MAX_MS = 366 * 86_400_000;
+export const DUE_SOON_MS = 86_400_000;
+
+/**
+ * A request's due date (Ziflow and Filestage put one on each review step):
+ * absent or empty = none; anything else must be a time between an hour and a
+ * year from now, else a plain refusal.
+ */
+export function cleanDue(v: unknown, now: number): { ok: true; at: Date | null } | { ok: false; message: string } {
+  if (v === undefined || v === null || v === '') return { ok: true, at: null };
+  const at = typeof v === 'string' || typeof v === 'number' ? new Date(v) : null;
+  if (!at || Number.isNaN(at.getTime())) return { ok: false, message: 'Pick a due date, or leave it empty.' };
+  if (at.getTime() < now + DUE_MIN_MS) return { ok: false, message: 'Pick a due date at least an hour from now.' };
+  if (at.getTime() > now + DUE_MAX_MS) return { ok: false, message: 'Pick a due date within a year.' };
+  return { ok: true, at };
+}
+
+export type DueStage = 'none' | 'soon' | 'late';
+
+/** Which reminder an open request is due for now (never for a decided or withdrawn one), each once per round. */
+export function dueStage(input: { status: ApprovalStatus; dueAt?: Date | null; round: number; sent?: { soon?: number; late?: number } | null }, now: number): DueStage {
+  if (input.status !== 'in_review' || !input.dueAt) return 'none';
+  const left = input.dueAt.getTime() - now;
+  if (left <= 0) return input.sent?.late === input.round ? 'none' : 'late';
+  if (left <= DUE_SOON_MS) return input.sent?.soon === input.round || input.sent?.late === input.round ? 'none' : 'soon';
+  return 'none';
+}

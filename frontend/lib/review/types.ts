@@ -34,8 +34,8 @@ export interface ShareLinkView {
   id: string; kind: 'take' | 'export'; targetId: string; title: string; url: string | null; access: ShareAccess;
   expiresAt: string | null; state: 'open' | 'expired' | 'revoked'; opens: number; members: number; createdAt: string;
   hasPassword: boolean; allowDownload: boolean;
-  /** Follows the edit's newest export (version stack). */
-  stack?: boolean;
+  /** Follows the edit's newest export (version stack, opt-in). `versionIds`: an unstacked export link's own export plus those the owner attached ("Add to this link"). */
+  stack?: boolean; versionIds?: string[];
 }
 
 /** A thread as shown: its first comment, its replies, and where it sits on the clock being played. */

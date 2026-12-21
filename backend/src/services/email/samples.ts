@@ -11,7 +11,9 @@ import {
 import { notificationMail } from './templates/notification';
 import { contactFormMail, supportReplyMail, supportTeamMail } from './templates/support';
 import { cancelEmail, inviteEmail } from '../inviteEmail';
-import { workspaceInviteEmail } from '../workspaceEmail';
+import { showGuestEmail, workspaceInviteEmail } from '../workspaceEmail';
+import { digestMail } from './templates/digest';
+import { confirmMail as reviewConfirmSample, replyMail as reviewReplySample } from './templates/reviewReply';
 import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
 import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
@@ -72,6 +74,10 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   crm_sync_failed: (s) => ({ title: `Some registrants did not reach HubSpot: ${s.title}`, body: 'HubSpot refused the contact: a required property is missing. Open the webinar to see who and press Retry.' }),
   review_link_locked: (s) => ({ title: 'Password entry on a review link is paused', body: `Someone tried more than 200 wrong passwords on your review link for ${s.title} in an hour. Nobody can enter a password there for an hour. Change the password to reopen it now (share the new one only with your reviewers), or turn the link off.` }),
   domain_check: (s) => ({ title: `Cue can no longer find the DNS records for ${s.title}`, body: 'The records that prove the single sign-on domain acme.com are missing. If they are still missing after 3 days, sign-ins on it no longer go through single sign-on and it no longer requires it. Put them back, or verify the domain again in Settings.' }),
+  approval_due: (s) => ({ title: `Due tomorrow: approve ${s.title}`, body: `${s.who} asked for it by Friday, December 12.` }),
+  access_request: (s) => ({ title: `${s.who} asks to see ${s.title}`, body: s.note, quoted: true }),
+  access_decision: (s) => ({ title: `You can now open ${s.title}`, body: 'As a commenter.' }),
+  show_shared: (s) => ({ title: `${s.who} shared ${s.title} with you`, body: 'You can comment on it. You do not join their workspace.' }),
   webhook_disabled: (s) => ({ title: `Cue turned off a webhook endpoint in ${s.title}`, body: 'hooks.example.com failed every delivery for 3 days. Fix it, then turn it back on in Settings > Developer; Resend any events it missed.' }),
 };
 
@@ -127,6 +133,10 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   session_update: invite('update'),
   session_reminder: invite('reminder-day'),
   session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
+  collab_digest: (s) => digestMail({ lines: [{ title: `${s.who} commented on ${s.title}`, body: s.note, url: link('/dashboard/edit/sample?comment=1') }, { title: `${s.who} approved ${s.title}`, url: link('/dashboard/edit/sample?export=1') }], inboxUrl: link('/dashboard'), preferencesUrl: link('/dashboard/settings?s=notifications') }),
+  review_reply: (s) => reviewReplySample({ who: s.who, what: s.title, reply: s.note, url: link('/review/sample?comment=1') }),
+  review_reply_confirm: () => reviewConfirmSample({ url: link('/review-email/confirm/sample'), stopUrl: link('/review-email/stop/sample') }),
+  show_guest_invite: (s) => showGuestEmail({ inviter: s.who, show: s.title, role: 'commenter', link: link('/dashboard/projects/sample'), email: 'you@cue.example' }),
   workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
   booking_confirmed: bookingSample('confirmed'),
   booking_host_new: bookingSample('confirmed', 'host'),

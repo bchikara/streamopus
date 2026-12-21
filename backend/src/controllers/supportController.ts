@@ -7,7 +7,7 @@ import { audit } from '../services/support/supportAudit';
 import { replyPromise } from '../services/support/staffRules';
 import { activeNotice } from '../services/support/statusNotices';
 import { logger } from '../utils/logger';
-import { parseBody, parseCreate, realEmail, replyAddress, shouldNotifyTeam } from '../services/support/supportRules';
+import { isSignedInAccount, parseBody, parseCreate, realEmail, replyAddress, shouldNotifyTeam } from '../services/support/supportRules';
 import {
   addTeamReply, appendPersonMessage, createThread, findThreadForTeam, getOwnThread, listOwnThreads, markTeamNotified, threadView,
 } from '../services/support/supportThreads';
@@ -45,13 +45,13 @@ async function noticeOrNull(): Promise<Awaited<ReturnType<typeof activeNotice>>>
   }
 }
 
-/** GET /api/support/threads: their latest threads, and whether Cue can email them a reply. */
+/** GET /api/support/threads: their latest threads, whether Cue can email them a reply, and whether they are signed in (then no email field). */
 export const listThreads = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const userId = req.user!.userId;
     const [threads, a, notice] = await Promise.all([listOwnThreads(userId), account(userId), noticeOrNull()]);
     res.json({
-      success: true, threads: threads.map(threadView), accountEmail: replyAddress(a) ?? null,
+      success: true, threads: threads.map(threadView), accountEmail: replyAddress(a) ?? null, signedIn: isSignedInAccount(a),
       replyHours: env.SUPPORT_REPLY_HOURS, replyPromise: replyPromise(env.SUPPORT_REPLY_HOURS), notice,
     });
   } catch (error) { next(error); }

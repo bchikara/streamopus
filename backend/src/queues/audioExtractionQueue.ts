@@ -52,7 +52,8 @@ async function generateAndStoreThumbnail(recordingId: string, localVideoPath: st
     const jpgPath = await AudioExtractionService.generatePosterFrame(localVideoPath);
     if (!jpgPath) return;
     const { key } = await R2FileManager.uploadToR2(jpgPath, 'image');
-    await Recording.findByIdAndUpdate(recordingId, { $set: { thumbnail: key }, $unset: POSTER_RESET });
+    // posterPick: picked from a frame that is not black already (thumbnails/posterFrame.ts), so no later check.
+    await Recording.findByIdAndUpdate(recordingId, { $set: { thumbnail: key, posterPick: 1 }, $unset: POSTER_RESET });
     try { const fs = await import('fs'); fs.unlinkSync(jpgPath); } catch { /* temp cleanup */ }
     logger.info('Thumbnail generated', { recordingId, key });
   } catch (err) {

@@ -1,6 +1,7 @@
 import Session from '../models/Session';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { capped, EGRESS_STOP_MS } from '../utils/capped';
 import { egressClient, syncStageToRoom } from './livekitServer';
 import { ensureRecording, setTakePart, PROGRAM_PART } from './takeParts';
 import { addProgramRecordingJob } from '../queues/programRecordingQueue';
@@ -131,7 +132,8 @@ export async function stopProgramRecording(sessionId: string): Promise<boolean> 
     if (!prior || !program?.egressId) return false;
 
     try {
-      await (await egressClient()).stopEgress(program.egressId);
+      // Capped: LiveKit Egress not answering must not hold the end of the show (the file is collected either way).
+      await capped((async () => (await egressClient()).stopEgress(program.egressId))(), EGRESS_STOP_MS, 'Stopping the program recording');
     } catch (error) {
       // Already ended on its own (room closed, limit reached): the queue still collects the file.
       logger.warn('Program recording stop: egress already ended', { egressId: program.egressId, error: (error as Error).message });

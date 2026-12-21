@@ -23,6 +23,7 @@ import { leaveWarning } from '@/lib/recording/uploadProgress';
 import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
 import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
+import { endForEveryone } from '@/lib/studio/endFlow';
 import { takeClockNow } from '@/lib/studio/takeControlStore';
 import { useTakeControls } from '@/hooks/useTakeControls';
 
@@ -30,6 +31,7 @@ import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { requestTake, type StartTakeAck } from '@/lib/recording/requestTake';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
 import type { ParticipantTimeoutPayload } from '@/types/studio-events';
+import { isOwnRemoval } from '@/lib/studio/timeoutRemoval';
 
 /**
  * A join that fails goes back to the green room at the same address, where a
@@ -171,7 +173,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
     const handleTimeoutRemoval = (data: ParticipantTimeoutPayload) => {
       if (!data.userId) return;
-      if (data.userId === resolveUserId(user)) {
+      // A removal names the socket that timed out. Another socket of this person (this tab after a reconnect, an
+      // earlier tab or the previous visit) timing out never sends this tab home (lib/studio/timeoutRemoval.ts).
+      if (isOwnRemoval(data, resolveUserId(user), socket.id)) {
         showToast('error', 'Connection lost - You were removed from the session', 5000);
         setTimeout(async () => {
           try {
@@ -200,11 +204,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [participants.size, role, isRecording]);
 
-  const handleEndSession = () => {
-    socket?.emit('end-session', sessionId);
-    leaveStudioRef.current();
-    router.push('/dashboard');
-  };
+  const handleEndSession = () => endForEveryone({
+    sessionId,
+    emitEnd: (id, answered) => { socket?.timeout(5000).emit('end-session', id, (err: Error | null, reply: unknown) => answered(err ? { ok: false } : reply)); },
+    stopOwnRecording: () => (localRecordingRef.current ? stopRecordingRef.current() : recordingOrchestrator.stop()),
+    leave: () => leaveStudioRef.current(),
+    navigate: (path) => router.push(path),
+    log: (message, data) => logger.info(message, data),
+  });
 
   const showEnhancedError = (error: Error | string, context: string, retryAction?: () => void) => {
     const enhancedError = RecordingErrorHandler.handleError(error, context);

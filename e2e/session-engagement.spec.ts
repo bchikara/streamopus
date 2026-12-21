@@ -85,7 +85,8 @@ test('engagement report: from Live shows and the session page; real data only; e
 
     // From the session page.
     await page.goto(`/dashboard/library/${SID}`);
-    await page.getByTestId('session-engagement').click({ timeout: 60_000 });
+    await page.getByTestId('session-more').click({ timeout: 60_000 });
+    await page.getByTestId('session-engagement').click();
     await expect(page).toHaveURL(new RegExp(`/dashboard/engagement/${SID}`));
     await expect(page.getByTestId('engagement-title')).toBeVisible({ timeout: 60_000 });
 

@@ -16,8 +16,8 @@ import { useAskCue, type AskCue } from './useAskCue';
  * reports/AI agent that operates Cue.md). Descript Underlord and Linear's
  * agent sessions dock beside the work instead of covering it, so this is a
  * non-modal sheet: the page stays usable, Escape closes it. Kapwing Kai shows
- * the cost before it runs, so the box says what a task uses (tasks left and
- * the AI set aside). While it works: Linear's activity list with Stop. At the
+ * the cost before it runs, so the box says what a task uses (in tasks left
+ * this month, not dollars). While it works: Linear's activity list with Stop. At the
  * end: Riverside's "nothing goes out without your sign-off" review, an
  * approval card per action and Approve all. Opened from ⌘K ("Ask Cue: ..."),
  * the app bar button and "Turn into posts with Ask Cue" on a recording
@@ -40,9 +40,11 @@ function StateNote({ state }: { state: PanelState }) {
 
 function Composer({ cue, task, setTask }: { cue: AskCue; task: string; setTask: (t: string) => void }) {
   const state = panelState(cue.usage);
-  // Loading still lets the person type; a known blocking state turns the box off.
+  // Loading lets the person type and press Start (Linear's agent and Superhuman
+  // never gate a send on a quota fetch; the server refuses a task that is not
+  // allowed and refusalLine says why). Only a known blocking state turns it off.
   const blocked = state.kind !== 'ready' && state.kind !== 'loading';
-  const off = state.kind !== 'ready';
+  const off = blocked;
   const submit = () => { const t = task.trim(); if (t.length >= 3 && !off && !cue.starting) void cue.start(t).then((ok) => { if (ok) setTask(''); }); };
   return (
     <div className="space-y-3">
@@ -57,7 +59,10 @@ function Composer({ cue, task, setTask }: { cue: AskCue; task: string; setTask: 
           {EXAMPLES.map((x) => <li key={x}><button type="button" onClick={() => setTask(x)} className={`rounded-full border border-[#C9CDD2] px-2.5 py-1 text-[13px] hover:border-black ${FOCUS}`}>{x}</button></li>)}
         </ul>
       )}
-      <p className="text-[13px] text-[#4A4E55]" data-testid="ask-cue-usage">{usageLine(cue.usage?.usage ?? null, state)}</p>
+      <p className="flex items-center gap-1.5 text-[13px] text-[#4A4E55]" data-testid="ask-cue-usage" aria-live="polite">
+        {state.kind === 'loading' && <Loader2 size={13} className="animate-spin" aria-hidden />}
+        {usageLine(cue.usage?.usage ?? null, state)}
+      </p>
       {cue.startError && <p role="alert" className="text-[14px] text-[#B42318]" data-testid="ask-cue-error">{cue.startError}</p>}
       <div className="flex items-center justify-between gap-2">
         <p className="text-[13px] text-[#4A4E55]">Nothing is posted or sent until you approve it.</p>

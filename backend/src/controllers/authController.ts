@@ -112,6 +112,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, code: 'invalid', message: 'This link was already used or is not valid.' });
     }
 
+    track(claimed._id, 'email_verified', {}, { dedupeKey: `${String(claimed._id)}:verified` });
     if (claimed.suspension?.at) return res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN });
     // Where they were heading when they signed up (checked again by the page, lib/auth/safeRedirect).
     const redirect = safeReturnPath(user.emailVerificationRedirect);

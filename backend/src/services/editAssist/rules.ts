@@ -28,7 +28,7 @@ const spoken = (sec: number) => (sec >= 90 ? `${Math.round(sec / 6) / 10} min` :
 async function tighten(take: AssistTake, fillers: boolean, silences: boolean): Promise<RulesAnswer> {
   const found = await cleanupFor(take.recording, {
     fillers, silences, hedges: false, minSilence: DEFAULT_MIN_SILENCE, keep: DEFAULT_KEEP, retakes: false, boring: false, minBoring: 4, sources: [],
-  });
+  }, { userId: take.userId });
   if (found.status === 'preparing') return { proposals: [], note: 'Cue is still reading the sound of this take. Ask again in a moment.' };
   const out: RawProposal[] = [];
   if (fillers && found.fillers.length) {

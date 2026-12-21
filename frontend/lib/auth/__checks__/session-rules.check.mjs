@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { signedIn, renewAfter401, expiresAt, userIdOf, renewalDue } = await import('../sessionRules.ts');
+const { signedIn, renewAfter401, expiresAt, userIdOf, renewalDue, afterSignInEnded, expiredSignInUrl, PROTECTED_PATHS } = await import('../sessionRules.ts');
 let fail = 0;
 let pass = 0;
 const t = (name, got, want) => {
@@ -38,6 +38,23 @@ t('renewal follows the kept token', renewalDue(10_000, 50_000, 2_000), 8_000);
 t('renewal follows the cookie sign-in without a kept token', renewalDue(null, 50_000, 2_000), 48_000);
 t('nothing known -> no timer', renewalDue(null, null, 2_000), null);
 
+// An ended sign-in: to sign in, or only clear the stale cookies.
+const nobody = { stored: false, cookie: false };
+const known = { stored: false, cookie: true };
+t('known sign-in ended on the dashboard -> sign in', afterSignInEnded(known, '/dashboard'), 'sign-in');
+t('known sign-in ended on a public page -> sign in', afterSignInEnded({ stored: true, cookie: false }, '/p/show'), 'sign-in');
+t('stale cookie nobody knew of, dashboard -> sign in', afterSignInEnded(nobody, '/dashboard'), 'sign-in');
+t('stale cookie nobody knew of, nested dashboard page -> sign in', afterSignInEnded(nobody, '/dashboard/projects/1'), 'sign-in');
+t('stale cookie nobody knew of, studio -> sign in', afterSignInEnded(nobody, '/studio/abc'), 'sign-in');
+t('stale cookie nobody knew of, public page -> clear only', afterSignInEnded(nobody, '/p/show'), 'clear');
+t('stale cookie nobody knew of, landing -> clear only', afterSignInEnded(nobody, '/'), 'clear');
+t('stale cookie nobody knew of, egress overlay -> clear only', afterSignInEnded(nobody, '/overlay/x'), 'clear');
+t('join link never sent away', afterSignInEnded(known, '/join/tok'), 'clear');
+t('sign-in page never sent away', afterSignInEnded(nobody, '/signin'), 'clear');
+t('a /studiox page is not the studio', afterSignInEnded(nobody, '/studiox'), 'clear');
+t('expired url keeps the page and query', expiredSignInUrl('/dashboard/library', '?tab=a&b=1'), '/signin?expired=true&redirect=%2Fdashboard%2Flibrary%3Ftab%3Da%26b%3D1');
+t('dashboard is protected', PROTECTED_PATHS.includes('/dashboard'), true);
+
 // The wiring: the profile decides by the server's answer, and a cookie sign-in's renewed token is not stored.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => fs.readFileSync(path.join(here, '..', '..', '..', p), 'utf8');
@@ -48,6 +65,11 @@ t('profile reports a cookie sign-in', /noteCookieSession\(/.test(profile), true)
 const session = read('lib/auth/session.ts');
 t('renewal keeps a token only where one was kept', /if \(storedToken\(\)\) rememberToken\(fresh\);/.test(session), true);
 t('renewal never writes the cookie sign-in token to storage', /localStorage\.setItem/.test(session), false);
+t('an ended sign-in is acted on even when the page never knew the user', /if \(ending \|\| typeof window === 'undefined'\) return;/.test(session), true);
+t('ended sign-in goes to the expired sign-in page with the way back', /expiredSignInUrl\(pathname, search\)/.test(session), true);
+const middleware = read('middleware.ts');
+t('middleware lets /signin?expired=true load on a stale cookie', /isAuthRoute && token && !expired/.test(middleware), true);
+t('middleware and the page share the protected list', /PROTECTED_PATHS/.test(middleware), true);
 const verify = read('app/verify/[token]/page.tsx');
 t('verify link does not copy the token to readable storage', /rememberToken|localStorage\.setItem/.test(verify), false);
 const socket = read('contexts/SocketContext.tsx');

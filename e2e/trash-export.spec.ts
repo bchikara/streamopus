@@ -58,7 +58,8 @@ test('delete a take, restore it, then delete it forever', async ({ page }) => {
     expect(made.status).toBe(201);
     expect(await review()).toBe(200);
     await page.goto(`/dashboard/library/rec-${t.take}`);
-    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
     await page.waitForURL(/\/dashboard\/library\?show=.*trashed=/);
     await expect(page.getByRole('status').filter({ hasText: 'Moved the take to the Trash' })).toBeVisible();

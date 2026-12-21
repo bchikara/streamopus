@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { cancelListingsOf } from '../social/scheduledStreams';
 import Session, { ISession } from '../../models/Session';
 import Webinar from '../../models/Webinar';
+import Setup from '../../models/Setup';
 import { Project } from '../../models/Project';
 import { projectAccess } from '../workspaceAccess';
 import { SessionSeries, type ISessionSeries } from '../../models/SessionSeries';
@@ -49,14 +50,25 @@ async function copyWebinar(series: ISessionSeries, session: ISession): Promise<v
   }
 }
 
+/**
+ * The series' "Streams to" for a new date, while it is still one of the booker's own setups (the
+ * rule of services/bookingSetup.ts, asked again because a setup can be deleted after booking).
+ */
+export async function occurrenceSetup(series: Pick<ISessionSeries, 'kind' | 'setupId' | 'userId'>): Promise<mongoose.Types.ObjectId | undefined> {
+  if (series.kind === 'meeting' || !series.setupId) return undefined;
+  return (await Setup.exists({ _id: series.setupId, userId: series.userId })) ? series.setupId : undefined;
+}
+
 /** One date of the series as a Session. Null when it already exists. */
 export async function createOccurrence(series: ISessionSeries, index: number, day: string): Promise<ISession | null> {
   const invitees = series.invitees.map((i) => ({ email: i.email, role: i.role, ...(i.invitedAt ? { invitedAt: i.invitedAt } : {}) }));
+  const setupId = await occurrenceSetup(series);
   try {
     const session = await Session.create({
       userId: series.userId, projectId: series.projectId, name: series.name, kind: series.kind,
       meetingRoom: startingRoom(series.kind, undefined, env.STUDIO_WAITING_ROOM_DEFAULT, env.ASK_TO_JOIN_DEFAULT),
       ...(series.meetingNotes ? { meetingNotes: series.meetingNotes } : {}),
+      ...(setupId ? { live: { setupId } } : {}),
       date: new Date(day), startTime: series.startTime, endTime: series.endTime, timezone: series.timezone,
       description: series.description, invitees, status: 'scheduled',
       seriesId: series._id, seriesIndex: index, seriesDate: day,

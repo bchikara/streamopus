@@ -55,6 +55,8 @@ export interface ISocialPost extends Document {
    * app. `required` when the source was made with Cue's AI avatar. Absent: no label.
    */
   aiDisclosure?: PostDisclosure | null;
+  /** Who changed the words or settings last (posts.ts editPost); a post under "Approval required before posting" asks for approval from them too. */
+  lastEditedBy?: mongoose.Types.ObjectId;
   /** Made by the Publisher worker from a draft (services/publisher/); `held` while Pause all stops it. */
   publisher?: { draftId: mongoose.Types.ObjectId; auto: boolean; held?: boolean };
   /** One post of a drip (models/DripCampaign.ts, social-crosspost-drip). */
@@ -70,9 +72,10 @@ export interface ISocialPost extends Document {
    * is reconnected (services/social/reconnectRelease.ts). Never retried
    * against the platform while held. 'trash': its recording (or edit) is in
    * the Trash (services/social/trashHold.ts); it goes on restore and is
-   * cancelled on delete forever.
+   * cancelled on delete forever. 'approval': the workspace needs an approval
+   * before posting (services/approvals/postGate.ts); it goes once approved.
    */
-  hold?: 'reconnect' | 'suspended' | 'trash';
+  hold?: 'reconnect' | 'suspended' | 'trash' | 'approval';
   /** Deleted on the platform from Cue (the AI activity log's undo, services/aiActivity/undo.ts). */
   removedAt?: Date;
   removedBy?: mongoose.Types.ObjectId;
@@ -127,12 +130,13 @@ const SocialPostSchema = new Schema<ISocialPost>(
     requestKey: { type: String },
     dripId: { type: Schema.Types.ObjectId, ref: 'DripCampaign', index: { sparse: true } },
     aiDisclosure: { type: new Schema({ how: { type: String, enum: ['field', 'caption', 'in-app'], required: true }, field: String, required: { type: Boolean, default: false } }, { _id: false }), default: undefined },
+    lastEditedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     publisher: { type: new Schema({ draftId: { type: Schema.Types.ObjectId, required: true }, auto: { type: Boolean, default: false }, held: { type: Boolean } }, { _id: false }) },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },
     error: { type: String },
     notes: { type: [String], default: [] },
-    hold: { type: String, enum: ['reconnect', 'suspended', 'trash'] },
+    hold: { type: String, enum: ['reconnect', 'suspended', 'trash', 'approval'] },
     removedAt: { type: Date },
     removedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     failure: { type: new Schema({ kind: { type: String, enum: ['reconnect', 'policy', 'gave-up', 'other'], required: true }, code: String, at: { type: Date, required: true } }, { _id: false }) },

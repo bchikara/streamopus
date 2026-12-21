@@ -51,12 +51,14 @@ test('add a recording to a new show, rename, move and delete it', async ({ page 
     await page.keyboard.press('Enter');
     await expect.poll(() => mongo(`print(db.recordings.countDocuments({name:"E2E renamed take"}))`)).toBe('1');
 
-    await page.getByRole('button', { name: 'Move' }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Move to another show' }).click();
     await page.getByLabel('Move to show').selectOption({ label: 'E2E move target' });
     await expect(page.getByRole('status').filter({ hasText: 'Moved to E2E move target' })).toBeVisible();
     expect(mongo(`const r=db.recordings.findOne({name:"E2E renamed take"}); print(db.projects.findOne({_id:r.projectId}).name)`)).toBe('E2E move target');
 
-    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
     await page.waitForURL(/\/dashboard\/library\?show=/);
     expect(mongo(`print(db.recordings.countDocuments({name:"E2E renamed take", deletedAt:null}))`)).toBe('0');
@@ -107,9 +109,13 @@ test('plan & usage shows what was counted this month', async ({ page }) => {
   try {
     mongo(`db.usages.updateOne({userId:${user()},period:"${period}"},{$set:{aiSeconds:1800}},{upsert:true})`);
     await page.goto('/dashboard/settings?s=plan');
-    await expect(page.getByText('30 min of 2 h')).toBeVisible();
-    await expect(page.getByText('1.5 h left')).toBeVisible();
-    await expect(page.getByText('Yours')).toBeVisible();
+    // The plan's hours come from config/plans.ts (trial 5 h today): read them, then check the 30 minutes counted.
+    const used = page.getByText(/^30 min of \d+(\.\d+)? h$/).first();
+    await expect(used).toBeVisible();
+    const hours = Number(/of ([\d.]+) h/.exec((await used.textContent()) ?? '')?.[1]);
+    await expect(page.getByText(`${hours - 0.5} h left`).first()).toBeVisible();
+    // The usage block names whose hours these are ("Used in your trial", or the plan's).
+    await expect(page.getByRole('heading', { name: /^Used in your / })).toBeVisible();
   } finally {
     mongo(`db.usages.updateOne({userId:${user()},period:"${period}"},{$set:{aiSeconds:${Number(before) || 0}}})`);
   }
