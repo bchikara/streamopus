@@ -193,3 +193,24 @@ export function sampleTimes(startSec: number, endSec: number, count: number): nu
   const n = Math.max(1, Math.min(count, Math.floor((to - from) / 0.5) + 1));
   return Array.from({ length: n }, (_, i) => Math.round((from + ((to - from) * (i + 0.5)) / n) * 1000) / 1000);
 }
+
+/**
+ * A take's poster (Library and Today thumbnail, the player's poster) must not
+ * be black: takes can open on seconds of black while cameras start. Mean
+ * brightness under this, or a flat frame, counts as black.
+ */
+export const DARK_LUMA = 24;
+
+export const isDarkFrame = (s: Pick<FrameStats, 'brightness' | 'spread'>): boolean => s.brightness < DARK_LUMA || s.spread < 6;
+
+/**
+ * Where to look for a poster frame, in order: about 10% in (past the camera
+ * start, still the opening), then a quarter, half and three quarters, then 1 s
+ * and the first frame for clips too short to seek into. Unknown length: 1 s, 0.
+ */
+export function posterTimes(durationSec: number): number[] {
+  if (!(durationSec > 0)) return [1, 0];
+  const last = Math.max(0, durationSec - 0.25);
+  const at = [0.1, 0.25, 0.5, 0.75].map((f) => Math.min(last, Math.round(durationSec * f * 1000) / 1000));
+  return [...new Set([...at, Math.min(1, last), 0])];
+}

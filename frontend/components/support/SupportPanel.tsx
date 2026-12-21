@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { BTN_PRIMARY_SM, DIALOG, FOCUS, INPUT } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, FOCUS, INPUT, TAP } from '@/components/tape/ui';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { isReplyableEmail, type SupportContext } from '@/lib/support/supportContext';
 import { DiagnosticsCard } from './DiagnosticsCard';
@@ -25,7 +25,21 @@ import { duration, expectedReply } from '@/lib/support/inboxFormat';
  * the team; StreamYard's and Crowdcast's AI-bot support is a top one-star
  * complaint, Restream's human support its most praised trait. A known incident shows as
  * one calm line linking the status page (Statuspage pattern), never a modal.
+ *
+ * Below md it is a full-height sheet, as Intercom's, Linear's and Slack's
+ * phone apps open a conversation (owner, 2026-12-21: the floating card sat on
+ * the tab bar and read heavy): edge to edge over the tab bar, a header with
+ * the title and a 44 px close, the thread scrolling in the middle, the
+ * composer pinned at the bottom above the home indicator. Bubbles follow chat
+ * apps: the team's in plain grey, yours in a lime tint, no outlines. The box
+ * has one focus style (a thicker black edge), and Send stays readable as a
+ * grey outline until there is something to send.
  */
+
+/** The message box: one focus style, the black edge thickening (no lime halo plus an outer ring). 16 px on phones so iOS does not zoom. */
+const BOX = 'w-full resize-none rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[14px] text-black outline-none placeholder:text-[#6B6F76] max-sm:text-[16px] focus-visible:outline-none focus-visible:shadow-[0_0_0_1.5px_#000]';
+/** Send before there is anything to send: a grey outline with readable text, not a faded lime button. */
+const SEND_IDLE = `inline-flex items-center justify-center rounded-full border-[1.5px] border-[#C9CDD2] bg-white px-4 py-1.5 text-[14px] font-semibold text-[#4A4E55] ${TAP}`;
 
 interface Props {
   chat: SupportChatState;
@@ -38,7 +52,7 @@ function Bubble({ m }: { m: SupportMessage }) {
   return (
     <li className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
       {!mine && <span className="mb-0.5 text-[11px] font-medium text-[#4A4E55]">Cue team</span>}
-      <p className={`max-w-[85%] whitespace-pre-wrap break-words rounded-[14px] px-3 py-2 text-[14px] ${mine ? 'bg-[#F6F7F8] text-black' : 'border-[1.5px] border-black bg-white text-black'}`}>{m.body}</p>
+      <p className={`max-w-[85%] whitespace-pre-wrap break-words rounded-[14px] px-3 py-2 text-[14px] ${mine ? 'bg-[#C7F000]/40 text-black' : 'bg-[#F6F7F8] text-black'}`}>{m.body}</p>
     </li>
   );
 }
@@ -80,7 +94,7 @@ function Messages({ chat }: { chat: SupportChatState }) {
       <ul className="flex flex-col gap-2.5">
         <li className="flex flex-col items-start">
           <span className="mb-0.5 text-[11px] font-medium text-[#4A4E55]">Cue team</span>
-          <p className="max-w-[85%] rounded-[14px] border-[1.5px] border-black bg-white px-3 py-2 text-[14px]">
+          <p className="max-w-[85%] rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[14px]">
             Hi! Tell us what is going wrong and a person on the team will help. Connecting a platform or a phone?{' '}
             <a href="/help/connect" target="_blank" rel="noopener" className={`rounded underline ${FOCUS}`}>See the how-to guides</a>.
           </p>
@@ -106,8 +120,11 @@ export function SupportPanel({ chat, context, onClose }: Props) {
   useEffect(() => { box.current?.focus(); }, []);
 
   const isNew = !chat.thread;
-  const needsEmail = !chat.accountEmail && !chat.thread?.replyEmail;
+  // Only once the server says this is a guest or signed out: a signed-in account's replies go to its own email,
+  // and the field must not flash while the first load is on its way.
+  const needsEmail = chat.signedIn === false && !chat.accountEmail && !chat.thread?.replyEmail;
   const emailOk = !email.trim() || isReplyableEmail(email);
+  const ready = Boolean(body.trim()) && emailOk;
 
   const submit = async () => {
     const text = body.trim();
@@ -122,17 +139,18 @@ export function SupportPanel({ chat, context, onClose }: Props) {
       ref={panel}
       role="dialog"
       aria-labelledby="support-title"
-      className={`${tapeFontVars} font-tape fixed bottom-4 right-4 z-[60] flex max-h-[min(620px,calc(100dvh-32px))] w-[min(380px,calc(100vw-32px))] flex-col overflow-hidden text-black max-sm:bottom-2 max-sm:right-2 max-sm:w-[calc(100vw-16px)] ${DIALOG}`}
+      data-testid="support-panel"
+      className={`${tapeFontVars} font-tape fixed z-[60] flex flex-col overflow-hidden bg-white text-black max-md:inset-0 max-md:h-[100dvh] md:bottom-4 md:right-4 md:max-h-[min(620px,calc(100dvh-32px))] md:w-[min(380px,calc(100vw-32px))] md:rounded-[24px] md:border-2 md:border-black md:shadow-[0_6px_0_0_#000]`}
     >
-      <header className="flex items-start gap-3 border-b border-[#E3E5E8] px-4 py-3">
+      <header className="flex items-start gap-3 border-b border-[#E3E5E8] px-4 py-3 max-md:pr-2 max-md:pt-[max(12px,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1">
           <h2 id="support-title" className="font-tape-display text-[18px] font-semibold leading-tight">Talk to a person</h2>
           <p className="text-[12px] text-[#4A4E55]">A real person on the Cue team reads every message, never a bot. Usually replies within {chat.replyPromise}.</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close support chat" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={17} /></button>
+        <button type="button" onClick={onClose} aria-label="Close support chat" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] max-md:h-11 max-md:w-11 ${FOCUS}`}><X size={17} className="max-md:h-5 max-md:w-5" aria-hidden /></button>
       </header>
       <Messages chat={chat} />
-      <form className="flex flex-col gap-2 border-t border-[#E3E5E8] px-4 py-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <form className="flex flex-col gap-2 border-t border-[#E3E5E8] px-4 py-3 max-md:pb-[max(12px,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         {isNew && <DiagnosticsCard context={context} include={include} onInclude={setInclude} />}
         {needsEmail && (
           <label className="flex flex-col gap-1 text-[12px] text-[#4A4E55]">
@@ -150,11 +168,11 @@ export function SupportPanel({ chat, context, onClose }: Props) {
           rows={3}
           maxLength={4000}
           placeholder={isNew ? 'What is happening? For example: my camera shows black.' : 'Write a reply'}
-          className={`${INPUT} resize-none !text-[14px]`}
+          className={BOX}
         />
         <div className="flex items-center justify-between gap-3">
           <p className="min-h-[1em] text-[12px] text-[#4A4E55]" role="alert">{chat.error ?? (!emailOk ? 'That email does not look right.' : '')}</p>
-          <button type="submit" disabled={!body.trim() || chat.sending || !emailOk} className={BTN_PRIMARY_SM}>{chat.sending ? 'Sending…' : 'Send'}</button>
+          <button type="submit" disabled={!ready || chat.sending} className={ready ? `${BTN_PRIMARY_SM} ${TAP}` : SEND_IDLE}>{chat.sending ? 'Sending…' : 'Send'}</button>
         </div>
       </form>
     </section>

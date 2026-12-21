@@ -91,8 +91,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   // Participants and per-source volume live in keyed stores, read per person (contexts/studioStores.ts).
   const [stores] = useState<StudioStores>(() => ({ participants: createKeyedStore<StudioParticipant>(), audio: createKeyedStore<GlobalAudioSetting>() }));
   const participantsStore = stores.participants;
-  const [isCameraOn, setIsCameraOn] = useState(true);
-  const [isMicOn, setIsMicOn] = useState(true);
+  const [isCameraOn, setIsCameraOn] = useState(false); // Off until a join says otherwise (useLocalDevices beginJoin).
+  const [isMicOn, setIsMicOn] = useState(false);
   const [hasRaisedHand, setHasRaisedHand] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -115,7 +115,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   /** The newest manager made by joinSession, set before its join finishes (studioManagerRef is set after). */
   const latestManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  const { toggleCamera, toggleMic, onDeviceLost, onDeviceFailed, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices } = useLocalDevices({
+  const { toggleCamera, toggleMic, onDeviceLost, onDeviceFailed, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices, beginJoin } = useLocalDevices({
     managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
   });
   const userInfoRef = useRef<{ userId: string; userName: string; role: 'host' | 'producer' | 'guest' } | null>(null);
@@ -160,7 +160,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
     const camOn = config?.isCameraOn ?? true;
     const micOn = config?.isMicOn ?? true;
-    wantedDevices.current = { camera: camOn, microphone: micOn };
+    beginJoin({ camera: camOn, microphone: micOn });
     let self: LiveKitManager | null = null;
 
     try {
@@ -225,7 +225,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       } else logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, onDeviceFailed, wantedDevices, stopStudio, participantsStore]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, onDeviceFailed, beginJoin, stopStudio, participantsStore]);
 
   const { attempt: rejoinAttempt, retryNow: retryConnection } = useAutoRejoin({
     livekitState, sessionIdRef, managerRef: studioManagerRef,

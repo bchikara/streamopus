@@ -7,7 +7,7 @@
  */
 import {
   SUPPORT_BODY_MAX, SUPPORT_MAX_MESSAGES, TEAM_NOTIFY_GAP_MS,
-  appendAllowed, contextLines, parseBody, parseCreate, realEmail, replyAddress, sanitizeContext, shouldNotifyTeam,
+  appendAllowed, contextLines, isSignedInAccount, parseBody, parseCreate, realEmail, replyAddress, sanitizeContext, shouldNotifyTeam,
 } from '../supportRules';
 
 let failed = 0;
@@ -31,6 +31,10 @@ check(replyAddress({ email: 'host@mail.com', provider: 'local' }, 'other@mail.co
 check(replyAddress({ email: 'g@guest.cue.invalid', provider: 'guest' }, 'typed@mail.com') === 'typed@mail.com', 'a guest uses the address they typed');
 check(replyAddress({ email: 'g@guest.cue.invalid', provider: 'guest' }) === undefined, 'a guest with nothing typed has no reply address');
 check(replyAddress(null, undefined) === undefined, 'no account, nothing typed');
+check(replyAddress({ email: 'e2e-host@test.local', provider: 'local' }) === 'e2e-host@test.local', 'a signed-in account on a test domain still gets the reply');
+check(replyAddress({ email: 'x@guest.cue.invalid', provider: 'local' }, 'typed@mail.com') === 'typed@mail.com', 'an .invalid account email is never a reply address');
+check(isSignedInAccount({ provider: 'local' }) && isSignedInAccount({ provider: 'google' }) && isSignedInAccount({}), 'password and OAuth accounts are signed in');
+check(!isSignedInAccount({ provider: 'guest' }) && !isSignedInAccount(null), 'a guest, or no account, is not');
 
 // Diagnostics.
 const id = 'a'.repeat(24);

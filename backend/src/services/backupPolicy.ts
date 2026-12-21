@@ -14,7 +14,7 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'memberpayments', 'products', 'purchases', 'sponsordeals', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
+  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'memberpayments', 'products', 'purchases', 'sponsordeals', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals', 'funnelprogresses'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'shareactivities', 'showguests', 'accessrequests', 'slackalerts', 'revieweremails', 'reviewemailsuppressions', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains', 'scimusers'],

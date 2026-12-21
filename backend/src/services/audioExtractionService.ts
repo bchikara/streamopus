@@ -4,6 +4,7 @@ import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { logger } from '../utils/logger';
 import { whitelistOption } from '../utils/ffmpegInput';
+import { pickPosterTime } from './thumbnails/frames';
 
 export class AudioExtractionService {
   /**
@@ -87,15 +88,17 @@ export class AudioExtractionService {
   }
 
   /**
-   * Generate a poster-frame thumbnail (JPG) from a video. Seeks ~1s in (0 for
-   * very short clips), scales to 640px wide. Returns the local JPG path, or null
-   * on failure — thumbnail generation is best-effort and must never fail the job.
+   * Generate a poster-frame thumbnail (JPG) from a video, from a frame that is
+   * not black (about 10% in, else later; thumbnails/posterFrame.ts), scaled to
+   * 640px wide. Returns the local JPG path, or null on failure — thumbnail
+   * generation is best-effort and must never fail the job.
    */
   static async generatePosterFrame(videoPath: string): Promise<string | null> {
-    // Try ~1s in (better frame than black intro); if that yields nothing
-    // (clip shorter than 1s, or seek past end), retry from the very first frame.
-    const at1s = await this.grabFrame(videoPath, '00:00:01');
-    if (at1s) return at1s;
+    const length = await this.getMediaDuration(videoPath);
+    const t = await pickPosterTime(videoPath, length).catch(() => 1);
+    const picked = await this.grabFrame(videoPath, t.toFixed(3));
+    if (picked) return picked;
+    // Nothing at that time (very short clip, or a seek past the end): the first frame.
     return this.grabFrame(videoPath, '00:00:00');
   }
 

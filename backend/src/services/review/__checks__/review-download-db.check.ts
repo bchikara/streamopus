@@ -9,14 +9,44 @@
  * - turning it off again refuses at once; the owner signed in may always
  * - a take link downloads its picture file the same way
  * - a bad value is refused
+ * - media (security review 2026-12-20): always inline with no file name; with
+ *   downloads off a 4-minute link, with them on an hour; under Require
+ *   approval an unapproved export is not played (403), once approved it is
  *
  *   run (from backend/):  npx tsx src/services/review/__checks__/review-download-db.check.ts
  *   needs: CHECK_MONGO_URI, redis-server on the PATH.
  */
 import { finish } from '../../publicApi/__checks__/harness';
-import { call, check, makeLink, startReview } from './reviewHarness';
+import mongoose from 'mongoose';
+import { call, check, makeLink, startReview, type Harness } from './reviewHarness';
 
 const KEY = 'd'.repeat(32);
+
+async function media(h: Harness): Promise<void> {
+  const { f, port } = h;
+  const off = await makeLink(h, { kind: 'export', id: f.newExport });
+  const on = await makeLink(h, { kind: 'export', id: f.newExport, allowDownload: true });
+  const locOf = async (token: string, as?: string) => {
+    const r = await call(port, 'GET', `/api/review/${token}/media/video`, as ? { as } : { key: KEY });
+    return { status: r.status, loc: decodeURIComponent(String(r.headers.location ?? '')), code: r.body.code };
+  };
+  const a = await locOf(off.token);
+  check(a.status === 302 && /X-Amz-Expires=240\b/.test(a.loc) && /response-content-disposition=inline(&|$)/.test(a.loc) && !/filename/.test(a.loc), 'downloads off: 4-minute inline link, no file name', a.loc.slice(0, 300));
+  const b = await locOf(on.token);
+  check(b.status === 302 && /X-Amz-Expires=3600\b/.test(b.loc) && /response-content-disposition=inline/.test(b.loc), 'downloads on: an hour, still inline');
+  const { Workspace } = await import('../../../models/Workspace');
+  const { Project } = await import('../../../models/Project');
+  const { Approval } = await import('../../../models/Approval');
+  const ws = new mongoose.Types.ObjectId();
+  const owner = new mongoose.Types.ObjectId(f.owner);
+  await Workspace.collection.insertOne({ _id: ws, name: 'Strict', ownerId: owner, members: [{ userId: owner, role: 'owner' }], settings: { requireApproval: true } });
+  await Project.collection.updateOne({ _id: f.project }, { $set: { workspaceId: ws } });
+  const c = await locOf(off.token);
+  check(c.status === 403 && c.code === 'approval-required' && !c.loc, 'Require approval: an unapproved export is not played', c);
+  check((await locOf(off.token, f.ownerToken)).status === 302, 'its owner still plays it');
+  await Approval.collection.insertOne({ kind: 'export', targetId: new mongoose.Types.ObjectId(f.newExport), ownerId: owner, projectId: f.project, status: 'approved', round: 1, approvers: [], links: [], history: [] });
+  check((await locOf(off.token)).status === 302, 'once approved it plays');
+}
 
 async function main(): Promise<void> {
   const h = await startReview('review-download');
@@ -49,6 +79,7 @@ async function main(): Promise<void> {
   const t = await call(port, 'GET', `/api/review/${take.token}/download`, { key: KEY });
   check(t.status === 302 && decodeURIComponent(String(t.headers.location)).includes('tracks/cam.webm'), 'a take link downloads its picture', t.status);
 
+  await media(h);
   await h.done();
   finish();
 }

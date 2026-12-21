@@ -1,3 +1,4 @@
+import { track } from './analytics/track';
 import { randomUUID } from 'crypto';
 import mongoose from 'mongoose';
 import { Recording, Project, IRecording } from '../models/Project';
@@ -176,6 +177,7 @@ export async function createRecordingFromFile(file: AddedFile): Promise<IRecordi
 
   void recordActivity({ actorId: file.userId, action: 'take.created', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: file.projectId }, detail: 'added a file' });
   await enqueuePrepare({ recordingId: String(recording._id), userId: file.userId });
+  if (file.origin !== 'avatar') track(file.userId, 'media_added', { video: probe.kind === 'video' }, { dedupeKey: String(recording._id) });
   logger.info('Recording created from an added file', { recordingId: String(recording._id), kind: probe.kind, container: probe.container });
   return recording;
 }

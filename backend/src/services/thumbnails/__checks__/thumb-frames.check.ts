@@ -8,13 +8,43 @@
 // sample above every blurred one and black last; the six picks are all sharp and spaced apart; a sample on
 // a hard cut is pushed down (pair change and stored cuts); a skin-toned face-like frame beats the same frame
 // without it; speech is a bonus; a mid-exposure frame beats a blown-out one; sample times stay inside.
+// Take posters (ux-qa-pass-1221): posterTimes order and bounds, isDarkFrame; on a take that opens with 4 s of
+// black (rec-black-start) pickPosterTime lands on a lit frame and the old 1 s seek would have been black; an
+// all-black clip still answers a time.
 
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { pickFrames, readSample, sampleRange } from '../frames';
-import { frameStats, PAIR_CUT, pickTop, rankSamples, sampleTimes, SAMPLE_H, SAMPLE_W, type Sample } from '../../../utils/thumbScore';
+import { pickFrames, pickPosterTime, readSample, readStill, sampleRange } from '../frames';
+import { frameStats, isDarkFrame, PAIR_CUT, pickTop, posterTimes, rankSamples, sampleTimes, SAMPLE_H, SAMPLE_W, type Sample } from '../../../utils/thumbScore';
+
+async function onPoster(dir: string): Promise<void> {
+  check(JSON.stringify(posterTimes(20)) === JSON.stringify([2, 5, 10, 15, 1, 0]), 'poster times: 10% first, then later, then 1 s and 0', posterTimes(20));
+  check(JSON.stringify(posterTimes(0)) === JSON.stringify([1, 0]), 'unknown length: 1 s then 0');
+  check(posterTimes(0.5).every((t) => t >= 0 && t <= 0.25), 'a very short clip never seeks past its end', posterTimes(0.5));
+  check(isDarkFrame({ brightness: 5, spread: 30 }) && isDarkFrame({ brightness: 120, spread: 2 }) && !isDarkFrame({ brightness: 90, spread: 40 }), 'dark = dim or flat');
+  const late = path.join(dir, 'late.mp4');
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=30:d=4', '-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=8',
+    '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0,format=yuv420p[v]', '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', late]);
+  const t = await pickPosterTime(late, 12);
+  const at = await readSample(late, t);
+  check(t >= 4 && Boolean(at) && !isDarkFrame(at!.stats), 'black opening: the poster frame is lit', { t });
+  const old = await readSample(late, 1);
+  check(Boolean(old) && isDarkFrame(old!.stats), 'the old 1 s poster of that take was black');
+  const black = path.join(dir, 'black.mp4');
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=30:d=3', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', black]);
+  const tb = await pickPosterTime(black, 3);
+  check(tb >= 0 && tb < 3, 'an all-black clip still gets a time', tb);
+  // A stored poster (one JPEG) is read as a still: the fps filter gives a lone image no frame.
+  const darkJpg = path.join(dir, 'dark.jpg');
+  const litJpg = path.join(dir, 'lit.jpg');
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=640x360', '-frames:v', '1', darkJpg]);
+  ff(['-ss', '6', '-i', late, '-frames:v', '1', litJpg]);
+  const [d, l] = await Promise.all([readStill(darkJpg), readStill(litJpg)]);
+  check(Boolean(d) && isDarkFrame(d!.stats), 'a black stored poster reads as dark');
+  check(Boolean(l) && !isDarkFrame(l!.stats), 'a lit stored poster reads as lit');
+}
 
 let pass = 0;
 let fail = 0;
@@ -99,6 +129,7 @@ async function main(): Promise<void> {
   try {
     onSynthetic();
     await onVideo(makeVideo(dir));
+    await onPoster(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

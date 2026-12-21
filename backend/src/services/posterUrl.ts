@@ -41,6 +41,8 @@ export async function ensurePosterKey(recordingId: string): Promise<string | nul
 /** The poster path of one row (select `thumbnail posterKey`), or null when it has no picture. */
 export async function posterOf(row: PosterRow | null | undefined): Promise<string | null> {
   if (!row?.thumbnail) return null;
+  // Older takes may show a black first frame: checked once, in the background (thumbnails/posterFrame.ts). Loaded late: it imports this file.
+  if (!viewingAs()) void import('./thumbnails/posterFrame').then((m) => m.checkPoster(String(row._id))).catch(() => undefined);
   const key = row.posterKey && POSTER_KEY.test(row.posterKey) ? row.posterKey : await ensurePosterKey(String(row._id));
   return key ? posterPath(key) : null;
 }

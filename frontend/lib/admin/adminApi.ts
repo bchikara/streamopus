@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import { failureOf, getData } from '@/lib/net/loadError';
+import type { Funnel } from './funnelView';
 
 /**
  * REST for the internal admin console (backend routes/adminRoutes.ts, staff
@@ -53,6 +54,9 @@ export const loadReport = (id: string) => getData(`/api/admin/reports/${encodeUR
 export const loadCases = (view: string) => getData(`/api/admin/dmca?view=${view}`, (b) => b.cases as DmcaCaseView[]);
 export const loadCase = (id: string) => getData(`/api/admin/dmca/${encodeURIComponent(id)}`, (b) => ({ case: b.case as DmcaCaseView, strikes: Number(b.strikes ?? 0) }));
 export const loadAudit = (userId?: string) => getData(`/api/admin/audit${userId ? `?userId=${encodeURIComponent(userId)}` : ''}`, (b) => ({ rows: b.rows as AuditRow[], people: b.people as Record<string, { name: string; email: string }> }));
+
+export const loadFunnel = (weeks: number, via: string | null) =>
+  getData(`/api/admin/funnel?weeks=${weeks}${via ? `&via=${encodeURIComponent(via)}` : ''}`, (b) => b.funnel as Funnel);
 
 export const personAction = (id: string, what: 'suspend' | 'unsuspend' | 'resend-verification' | 'sign-out-everywhere' | 'reset-two-step' | 'plan' | 'refund' | 'view-as', body: Record<string, unknown> = {}) =>
   act(`/api/admin/users/${encodeURIComponent(id)}/${what}`, body, (b) => b);

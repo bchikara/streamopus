@@ -108,7 +108,8 @@ test('chapters: draft, rename, remove, copy for YouTube and Spotify, make again,
     await expect(rows).toHaveCount(3);
 
     // Deleting the take (to the Trash, then for good) removes its chapters.
-    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
     // The take's own page is under /dashboard/library too: wait for the list it lands on once the move is done.
     await page.waitForURL(/\/dashboard\/library\?/);

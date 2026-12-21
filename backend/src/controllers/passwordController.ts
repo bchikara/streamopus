@@ -10,6 +10,7 @@ import { forgetTokenVersion } from '../services/tokenVersion';
 import { clearSignInCookies, endAllSignIns } from '../services/signInSession';
 import { findAccountByEmail, reauthenticate, REAUTH_MESSAGES } from '../services/accountLookup';
 import { FORGOT_SENT, RESET_TTL_MS } from '../utils/authRules';
+import { track } from '../services/analytics/track';
 
 /**
  * Asks for a reset link. Always the same answer (also when sending fails), so
@@ -68,6 +69,7 @@ export const resetPassword = async (req: Request, res: Response) => {
     }
 
     user.password = password;
+    const newlyVerified = !user.emailVerified;
     user.emailVerified = true;
     // A new password signs out every device, including any stolen session.
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
@@ -75,6 +77,7 @@ export const resetPassword = async (req: Request, res: Response) => {
     forgetTokenVersion(String(user._id));
     await endAllSignIns(String(user._id));
     void sendPasswordChangedEmail(user.email, user.name);
+    if (newlyVerified) track(user._id, 'email_verified', {}, { dedupeKey: `${String(user._id)}:verified` });
 
     res.status(200).json({ success: true, message: 'Password reset successful! You can now sign in with your new password.' });
   } catch (error: unknown) {

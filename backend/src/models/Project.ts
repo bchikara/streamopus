@@ -85,8 +85,8 @@ export interface IRecording extends Document, ITrashed {
   name: string;
   duration: number;
   thumbnail?: string;
-  /** Random name of the public poster URL /api/stream/poster/<key> (services/posterUrl.ts). */
-  posterKey?: string;
+  /** Random name of the public poster URL /api/stream/poster/<key> (services/posterUrl.ts); posterPick 1 = frame checked for black (thumbnails/posterFrame.ts). */
+  posterKey?: string; posterPick?: number;
   videoUrl?: string; // Store video file path for playback
 
   // PHASE 3: Multi-participant support
@@ -326,8 +326,8 @@ const RecordingSchema = new Schema<IRecording>(
     thumbnail: {
       type: String,
     },
-    // Random name of the public poster URL (services/posterUrl.ts); made on first read, renewed when the picture changes.
-    posterKey: { type: String },
+    // Random name of the public poster URL (services/posterUrl.ts); made on first read, renewed when the picture changes. posterPick: frame checked for black.
+    posterKey: { type: String }, posterPick: { type: Number },
     videoUrl: {
       type: String,
     },

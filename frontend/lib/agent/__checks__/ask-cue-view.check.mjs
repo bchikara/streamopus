@@ -33,7 +33,9 @@ t('plan without tasks', panelState({ usage: usage({ tasksAllowed: 0, tasksLeft: 
 t('month used', panelState({ usage: usage({ tasksUsed: 25, tasksLeft: 0 }), available: true }), { kind: 'out', why: 'month' });
 t('day used', panelState({ usage: usage({ usedToday: 20, tasksLeft: 0 }), available: true }), { kind: 'out', why: 'day' });
 t('AI pool used', panelState({ usage: usage({ tasksLeft: 0 }), available: true }), { kind: 'out', why: 'ai' });
-t('usage line names tasks left and the estimate', usageLine(usage(), { kind: 'ready', tasksLeft: 22 }), 'Uses 1 of your 22 tasks left. About $0.15 of AI is set aside while it works; what it does not use comes back.');
+t('usage line leads with tasks left this month, no dollars', usageLine(usage(), { kind: 'ready', tasksLeft: 22 }), 'Uses 1 of your 22 tasks left this month.');
+t('usage line, one task left', usageLine(usage(), { kind: 'ready', tasksLeft: 1 }), 'Uses 1 of your 1 task left this month.');
+t('usage line while loading says it is checking', usageLine(null, { kind: 'loading' }), 'Checking your tasks…');
 t('no usage line when not ready', usageLine(usage(), { kind: 'unavailable' }), '');
 
 // Refusals.

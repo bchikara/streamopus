@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { ArrowUpRight, Gift, X } from 'lucide-react';
 import { logger } from '@/lib/logger';
 import { useApiData } from '@/lib/net/useApiData';
+import { useBarCache } from '@/lib/app/barCache';
 import { dismissWhatsNew, isInternalLink, loadWhatsNew, markWhatsNewSeen, type WhatsNewEntry, type WhatsNewView } from '@/lib/whatsNew/whatsNewApi';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { FOCUS, ICON_BTN_SM, MENU } from '../ui';
+import { WHATS_NEW_OPEN_EVENT, setWhatsNewSignal } from '@/lib/nav/appBarSignals';
 
 /**
  * What's new: the Cue team's short notes about changes, in the app bar.
@@ -20,6 +22,9 @@ import { FOCUS, ICON_BTN_SM, MENU } from '../ui';
  * title, a line or two of plain text and at most one link; opening the panel
  * reads them all (the dot goes), and an entry can be closed for good with
  * its X. Entries are drawn as text only (staff write plain text; no HTML).
+ * Below md the button leaves the bar and the account menu's "What's new" row
+ * opens this panel (Linear's mobile app keeps its changelog in the account
+ * menu); the unread state reaches that row through lib/nav/appBarSignals.ts.
  */
 
 const POLL_MS = 10 * 60_000;
@@ -53,8 +58,11 @@ export function WhatsNew() {
   }, [open]);
   const panel = useFocusScope(open, () => setOpen(false), { trap: false });
   const unread = q.data?.unread ?? 0;
-  const toggle = () => {
-    const next = !open;
+  const shown = Boolean(q.data && q.data.entries.length > 0);
+  useEffect(() => { setWhatsNewSignal({ shown, unread }); }, [shown, unread]);
+  useEffect(() => () => setWhatsNewSignal({ shown: false, unread: 0 }), []);
+  const toggle = (want?: boolean) => {
+    const next = want ?? !open;
     setOpen(next);
     if (next && unread > 0) {
       setData((prev) => ({ entries: prev?.entries ?? [], seenAt: prev?.seenAt ?? null, unread: 0 }));
@@ -65,11 +73,20 @@ export function WhatsNew() {
     setData((prev) => ({ unread: prev?.unread ?? 0, seenAt: prev?.seenAt ?? null, entries: (prev?.entries ?? []).filter((x) => x.id !== id) }));
     dismissWhatsNew(id).then((v) => { if (v) setData(v); }).catch((e: unknown) => logger.warn("Closing a What's new entry failed", e));
   };
-  if (q.data && q.data.entries.length === 0 && !open) return null;
+  const openRef = useRef(toggle);
+  openRef.current = toggle;
+  useEffect(() => {
+    const show = () => openRef.current(true);
+    window.addEventListener(WHATS_NEW_OPEN_EVENT, show);
+    return () => window.removeEventListener(WHATS_NEW_OPEN_EVENT, show);
+  }, []);
+  // While loading, the gift shows only if it showed last time (lib/app/barCache.ts), so the bar does not draw it and then drop it.
+  const hasNews = useBarCache<boolean>('whats-new', q.data ? q.data.entries.length > 0 : undefined);
+  if (!open && (q.data ? q.data.entries.length === 0 : !hasNews)) return null;
   return (
     <div ref={ref} className="relative">
-      <button type="button" data-testid="whats-new-button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open}
-        aria-label={unread ? `What's new, ${unread} new` : "What's new"} title="What's new" className={`relative ${ICON_BTN_SM}`}>
+      <button type="button" data-testid="whats-new-button" onClick={() => toggle()} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={unread ? `What's new, ${unread} new` : "What's new"} title="What's new" className={`relative max-md:hidden ${ICON_BTN_SM}`}>
         <Gift size={16} aria-hidden />
         {unread > 0 && <span data-testid="whats-new-dot" className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-hidden />}
       </button>

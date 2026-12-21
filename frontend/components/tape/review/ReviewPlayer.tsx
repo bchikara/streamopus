@@ -54,6 +54,20 @@ export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; aud
     if (!el) return;
     const on = () => onTime(el.currentTime);
     el.addEventListener('timeupdate', on);
+    // The file's link is short-lived when downloads are off (backend MEDIA_LINK_NO_DOWNLOAD_SEC): on a load error ask
+    // the API again (it answers a fresh link) and carry on where it was, at most once every 10 s.
+    let lastRetry = 0;
+    const retry = () => {
+      const media = el;
+      const base = video ?? audio;
+      if (!base || Date.now() - lastRetry < 10_000) return;
+      lastRetry = Date.now();
+      const at = media.currentTime;
+      const wasPlaying = !media.paused;
+      media.src = `${base}${base.includes('?') ? '&' : '?'}r=${Date.now()}`;
+      media.addEventListener('loadedmetadata', () => { media.currentTime = at; if (wasPlaying) void media.play().catch(() => undefined); }, { once: true });
+    };
+    el.addEventListener('error', retry);
     const played = () => onFirstPlay?.();
     el.addEventListener('play', played, { once: true });
     const playOn = () => onPlaying?.(true);
@@ -61,7 +75,7 @@ export const ReviewPlayer = forwardRef<ReviewPlayerHandle, { video?: string; aud
     el.addEventListener('play', playOn);
     el.addEventListener('pause', playOff);
     const unfollow = video && audio && v.current && a.current ? follow(v.current, a.current) : () => undefined;
-    return () => { el.removeEventListener('timeupdate', on); el.removeEventListener('play', played); el.removeEventListener('play', playOn); el.removeEventListener('pause', playOff); unfollow(); };
+    return () => { el.removeEventListener('timeupdate', on); el.removeEventListener('error', retry); el.removeEventListener('play', played); el.removeEventListener('play', playOn); el.removeEventListener('pause', playOff); unfollow(); };
   }, [video, audio, onTime, onFirstPlay, onPlaying]);
   if (!video && !audio) return <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">Nothing to play here yet.</div>;
   return (

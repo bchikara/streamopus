@@ -15,6 +15,7 @@ import { sendEmail } from '../emailService';
 import { sendOnce, tally, type PassResult } from '../lifecycle/send';
 import { trashTake } from '../trash/moves';
 import { trialMail } from './trialEmails';
+import { track } from '../analytics/track';
 import { billingLinks } from './webhookStore';
 
 /**
@@ -57,6 +58,13 @@ async function cleanup(u: Row, a: Access, now: Date, r: PassResult): Promise<voi
   if (moved) logger.info('Read-only account: recordings moved to the Trash', { userId: String(u._id), moved });
 }
 
+/** The analytics moment an account turned read-only: sent on the passes within two days of it (the funnel and PostHog keep it once). */
+function noteReadOnly(u: Row, a: Access, now: Date): void {
+  if (a.state !== 'read-only' || !a.readOnlySince || now.getTime() - a.readOnlySince.getTime() > 2 * DAY) return;
+  const reason = a.reason === 'plan-ended' ? 'plan_ended' : 'trial_ended';
+  track(u._id, 'went_read_only', { reason }, { dedupeKey: `${String(u._id)}:read-only:${a.readOnlySince.toISOString()}` });
+}
+
 export async function trialPass(now = new Date()): Promise<PassResult> {
   const r: PassResult = { sent: 0, failed: 0 };
   const from = new Date(now.getTime() - (TRIAL.keepDays + TRIAL.warnDays + 30) * DAY);
@@ -69,6 +77,7 @@ export async function trialPass(now = new Date()): Promise<PassResult> {
     .sort({ trialEndsAt: 1 }).limit(BATCH).select('email name plan billing comp trialEndsAt').lean<Row[]>();
   for (const u of rows) {
     const a = accessOf(u, now, env.BILLING_GRACE_DAYS);
+    noteReadOnly(u, a, now);
     try {
       if (cleanupDueNow(a, now, env.READONLY_CLEANUP)) { await cleanup(u, a, now, r); continue; }
       const due = trialMailDue(a, now, env.READONLY_CLEANUP);
