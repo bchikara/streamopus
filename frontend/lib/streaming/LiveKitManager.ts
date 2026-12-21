@@ -7,6 +7,7 @@
 import { apiOrigin } from '@/lib/api-config';
 import { attachMicProcessing, micCapture } from '@/lib/audio/liveDsp/micProcessing';
 import { IdentityChangedError, MeetingFullError } from '@/lib/studio/identityGuard';
+import { RoomConnectError, asError } from './joinErrors';
 import { readPhoto, readRole } from '@/lib/studio/participantMeta';
 import { CALL_PUBLISH, captureResolution, type CaptureFps, type CaptureQuality } from './captureSize';
 import {
@@ -33,7 +34,7 @@ import {
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
 import type { CameraLook } from '@/lib/video/cameraLook';
-import { sameParticipantView, streamForTrack } from './trackStream';
+import { keepStream, sameParticipantView, streamForTrack } from './trackStream';
 import { SubscriptionControl, type SubscriptionPolicy } from './subscriptions';
 import { ownerOfPhone } from '@/lib/phoneCamera/identity';
 import { extraScreenNumber, primaryScreenPub, screenVideoPubs } from './extraScreens';
@@ -75,6 +76,8 @@ export interface LiveKitCallbacks {
   onEffectFallback?: (message: string) => void;
   /** Fires when the screen-share track ends from outside our UI (browser "Stop sharing" button). */
   onLocalScreenShareEnded?: () => void;
+  /** The camera or mic could not start at join; the call stays connected without it (lib/streaming/joinErrors.ts). */
+  onDeviceFailed?: (source: 'camera' | 'microphone', error: Error) => void;
   /** Fires when a local camera/mic track ends unexpectedly (permission revoked, device unplugged). */
   onLocalTrackEnded?: (source: 'camera' | 'microphone') => void;
   /** The same account joined the room from another window; this one must not retry. */
@@ -183,14 +186,17 @@ export class LiveKitManager {
     const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '1080p', frameRate = 30, cameraId = null, micId = null } = options;
     this.capture = { quality: videoQuality, fps: frameRate, cameraId, micId };
 
-    const { token, wsUrl } = await this.fetchToken(roomName, identity, participantName);
-    this.joinContext = { roomName, identity, participantName, wsUrl };
-
-    const connectOptions: RoomConnectOptions = {
-      autoSubscribe: false,
-    };
-
-    await this.room.connect(wsUrl, token, connectOptions);
+    let wsUrl = '';
+    try {
+      const got = await this.fetchToken(roomName, identity, participantName);
+      wsUrl = got.wsUrl;
+      this.joinContext = { roomName, identity, participantName, wsUrl };
+      const connectOptions: RoomConnectOptions = { autoSubscribe: false };
+      await this.room.connect(wsUrl, got.token, connectOptions);
+    } catch (err) {
+      if (err instanceof IdentityChangedError || err instanceof MeetingFullError) throw err;
+      throw new RoomConnectError(asError(err), wsUrl);
+    }
     this.subs.applyAll();
 
     if (enableCamera || enableMicrophone) {
@@ -215,16 +221,25 @@ export class LiveKitManager {
     // Capture follows Studio sound (Settings > Audio) and the live chain's rules (lib/audio/liveDsp/settings.ts).
     this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...micCapture(micId) };
     this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
-    // Publish mic first so it can be added to the camera MediaStream below; live processing goes on it before the recorder reads it.
-    if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack(micCapture(micId));
-      await this.room.localParticipant.publishTrack(audioTrack);
-      await attachMicProcessing(audioTrack, () => this.refreshLocalStreams());
-    }
-
-    if (enableCamera) await this.publishCamera(resolution, cameraId);
+    // A device that fails to start never fails the join (lib/streaming/joinErrors.ts): the call stays
+    // connected with that device off, and a notice offers Try again. Mic first: it joins the camera's stream.
+    if (enableMicrophone) await this.tryDevice('microphone', () => this.publishMic(micId));
+    if (enableCamera) await this.tryDevice('camera', () => this.publishCamera(resolution, cameraId));
 
     this.refreshLocalStreams();
+  }
+
+  private async tryDevice(source: 'camera' | 'microphone', start: () => Promise<void>): Promise<void> {
+    try { await start(); } catch (err) { this.callbacks.onDeviceFailed?.(source, asError(err)); }
+  }
+
+  private async publishMic(micId: string | null): Promise<void> {
+    const audioTrack = await createLocalAudioTrack(micCapture(micId));
+    try {
+      await this.room.localParticipant.publishTrack(audioTrack);
+    } catch (err) { audioTrack.stop(); throw err; }
+    // Live processing waits for the page's audio to run (a click): it never holds up the camera behind it.
+    void attachMicProcessing(audioTrack, () => this.refreshLocalStreams()).catch(() => undefined);
   }
 
   /**
@@ -242,17 +257,18 @@ export class LiveKitManager {
     const audioMst = micPub?.track?.mediaStreamTrack;
 
     if (audioMst) {
-      this.localStreams.audio = new MediaStream([audioMst]);
+      this.localStreams.audio = keepStream(this.localStreams.audio, [audioMst]);
     } else {
       delete this.localStreams.audio;
     }
 
     if (videoMst) {
-      const withSound = (video: MediaStreamTrack) => new MediaStream(audioMst ? [video, audioMst] : [video]);
-      this.localStreams.camera = withSound(videoMst);
+      // The same stream objects while the tracks are the same (keepStream): a mute must not reload the picture.
+      const withSound = (video: MediaStreamTrack, was?: MediaStream) => keepStream(was, audioMst ? [video, audioMst] : [video]);
+      this.localStreams.camera = withSound(videoMst, this.localStreams.camera);
       const original = camPub?.track && this.effects.isAttachedTo(camPub.track as LocalVideoTrack) ? this.effects.originalTrack() : null;
       const recorded = pickRecordedCameraTrack(videoMst, original, this.recordOriginal) ?? videoMst;
-      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded);
+      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded, this.localStreams.cameraRecord);
     } else {
       delete this.localStreams.camera;
       delete this.localStreams.cameraRecord;
@@ -268,8 +284,14 @@ export class LiveKitManager {
   /** Open the camera, put the effect on it, then publish: nobody ever sees the raw picture first. */
   private async publishCamera(resolution = captureResolution(this.capture.quality, this.capture.fps), cameraId = this.capture.cameraId): Promise<void> {
     const videoTrack = await createLocalVideoTrack({ resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
-    await this.effects.attach(videoTrack);
-    await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
+    try {
+      await this.effects.attach(videoTrack);
+      await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
+    } catch (err) {
+      // A camera opened but never published is closed again, so it does not stay busy (light on) for the retry.
+      videoTrack.stop();
+      throw err;
+    }
   }
 
   async publishScreen(): Promise<void> {

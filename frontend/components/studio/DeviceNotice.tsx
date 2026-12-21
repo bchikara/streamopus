@@ -16,11 +16,13 @@ const COPY = {
   camera: {
     lost: 'Your camera stopped.',
     blocked: 'Cue can’t use your camera. Allow it in your browser’s site settings (the icon left of the address), then try again.',
+    busy: 'Your camera didn’t start. Another app or tab may be using it: close it, then try again. You’re still in the call.',
     action: 'Turn camera back on',
   },
   microphone: {
     lost: 'Your mic stopped. Nobody can hear you.',
     blocked: 'Cue can’t use your microphone. Allow it in your browser’s site settings (the icon left of the address), then try again.',
+    busy: 'Your mic didn’t start. Another app or tab may be using it: close it, then try again. You’re still in the call.',
     action: 'Turn mic back on',
   },
 } as const;
@@ -37,7 +39,7 @@ export function DeviceNotice({ stacked = false }: { stacked?: boolean }) {
   return (
     <div role="alert" className={`flex items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000] ${stacked ? 'w-full max-w-[560px]' : 'fixed left-1/2 top-[7.5rem] z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2'}`}>
       <Icon className="h-4 w-4 shrink-0 text-[#C42A14]" aria-hidden="true" />
-      <p className="flex-1">{background ? `Your ${deviceNotice.device === 'camera' ? 'camera' : 'mic'} stopped while Cue was in the background.` : deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
+      <p className="flex-1">{background ? `Your ${deviceNotice.device === 'camera' ? 'camera' : 'mic'} stopped while Cue was in the background.` : deviceNotice.reason === 'lost' ? copy.lost : deviceNotice.reason === 'busy' ? copy.busy : copy.blocked}</p>
       <button
         type="button"
         onClick={() => retryDevice(deviceNotice.device)}
