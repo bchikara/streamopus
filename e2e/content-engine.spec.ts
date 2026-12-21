@@ -56,6 +56,45 @@ async function connectYoutube(page: Page): Promise<string> {
   return yt?.id ?? '';
 }
 
+/** The [data-w] words the page's selection touches, lowest and highest. */
+const pickedWords = (page: Page) => page.evaluate(() => {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return [] as number[];
+  const range = sel.getRangeAt(0);
+  const ids = [...document.querySelectorAll<HTMLElement>('[data-w]')].filter((el) => range.intersectsNode(el)).map((el) => Number(el.dataset.w));
+  return ids.length ? [Math.min(...ids), Math.max(...ids)] : [];
+});
+
+/**
+ * Drags from the n-th word's left edge to the m-th word's right edge and returns the words selected. Content
+ * above the transcript that fills in late (cards and lines with their own requests) can move the words between
+ * reading a spot and pressing on it, so the press lands on the line before: seen 24..55 for 30..55 (the end of
+ * the previous speaker's line) and 30..47 earlier. Each spot is read just before the mouse uses it, after the
+ * words held still for 600 ms, and a drag that missed is cleared and done again (at most 4 times).
+ */
+async function dragSelect(page: Page, n: number, m: number): Promise<number[]> {
+  const words = page.locator('[data-w]');
+  const spot = async () => JSON.stringify([await words.nth(n).boundingBox(), await words.nth(m).boundingBox()]);
+  const want = [Number(await words.nth(n).getAttribute('data-w')), Number(await words.nth(m).getAttribute('data-w'))];
+  let picked: number[] = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    let last = '';
+    await expect.poll(async () => { const now = await spot(); const still = now === last; last = now; return still; }, { intervals: [600], timeout: 15_000 }).toBe(true);
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    const a = await words.nth(n).boundingBox();
+    if (!a) throw new Error('words not laid out');
+    await page.mouse.move(a.x + 2, a.y + a.height / 2);
+    await page.mouse.down();
+    const b = await words.nth(m).boundingBox();
+    if (!b) throw new Error('words not laid out');
+    await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 12 });
+    await page.mouse.up();
+    picked = await pickedWords(page);
+    if (picked[0] === want[0] && picked[1] === want[1]) return picked;
+  }
+  return picked;
+}
+
 const target = (accountId: string, title: string) => ({ accountId, youtube: { title, description: '', madeForKids: false, privacy: 'private', tags: [], categoryId: '22' } });
 
 test.describe('content engine', () => {
@@ -147,28 +186,16 @@ test.describe('content engine', () => {
     // Both ends well inside the window: a drag that ends near its edge makes Chrome scroll while selecting,
     // and the end lands on another word (30..47 seen).
     await words.nth(42).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    const spot = async () => JSON.stringify([await words.nth(30).boundingBox(), await words.nth(55).boundingBox()]);
-    let last = '';
-    await expect.poll(async () => { const now = await spot(); const still = now === last; last = now; return still; }, { intervals: [300], timeout: 15_000 }).toBe(true);
-    const a = await words.nth(30).boundingBox();
-    const b = await words.nth(55).boundingBox();
-    if (!a || !b) throw new Error('words not laid out');
-    await page.mouse.move(a.x + 2, a.y + a.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 12 });
-    await page.mouse.up();
     // The words under the drag are the ones meant (the clip is made from exactly these).
-    const picked = await page.evaluate(() => {
-      const range = window.getSelection()?.getRangeAt(0);
-      const ids = [...document.querySelectorAll<HTMLElement>('[data-w]')].filter((el) => range?.intersectsNode(el)).map((el) => Number(el.dataset.w));
-      return [Math.min(...ids), Math.max(...ids)];
-    });
-    expect(picked).toEqual([Number(await words.nth(30).getAttribute('data-w')), Number(await words.nth(55).getAttribute('data-w'))]);
+    const want = [Number(await words.nth(30).getAttribute('data-w')), Number(await words.nth(55).getAttribute('data-w'))];
+    expect(await dragSelect(page, 30, 55)).toEqual(want);
     await page.getByTestId('clip-selection-make').click();
     await expect(page.getByTestId('clip-selection-done')).toBeVisible({ timeout: 30_000 });
     const clips = (await call(page, 'GET', `/api/clips?recordingId=${ids.recordingId}`)).body.clips as Array<{ direction?: { source: string }; transcript: string }>;
     const sel = clips.filter((c) => c.direction?.source === 'selection');
     expect(sel.length).toBe(1);
-    expect(sel[0].transcript.split(' ').length).toBeGreaterThanOrEqual(20);
+    // Exactly the selected words: the clip starts where the selection starts, never snapped back to a sentence start.
+    expect(sel[0].transcript.split(' ')).toHaveLength(want[1] - want[0] + 1);
+    expect(sel[0].transcript.startsWith((await words.nth(30).textContent())?.trim() ?? '?')).toBe(true);
   });
 });
