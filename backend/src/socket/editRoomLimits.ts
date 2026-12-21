@@ -17,3 +17,11 @@ export const MAX_PEOPLE_LISTED = 24;
 export const MAX_DOING = 24;
 /** Bounds for a playhead or selection, in seconds. */
 export const MAX_SECONDS = 24 * 3600;
+/**
+ * Presence deliveries a room may cause per second (each message goes to every
+ * other tab, so a room of n costs n x (n - 1) x rate). Past it each tab's
+ * playhead is sent less often, latest position kept (docs/COEDIT_LOAD.md).
+ */
+export const PRESENCE_ROOM_BUDGET = 2400;
+/** The longest a tab's presence waits under that budget. */
+export const PRESENCE_GAP_MAX_MS = 2000;

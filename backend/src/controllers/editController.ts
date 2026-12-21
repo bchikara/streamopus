@@ -18,6 +18,7 @@ import { trashEdit } from '../services/trash/moves';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { announceSave, changedParts, editAccess } from '../services/editRoom';
 import { cutRanges } from '../utils/cutRanges';
+import { saveSeatRefusal } from '../services/editSeats';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -209,6 +210,9 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
     const edit = await ownedEdit(req.params.id, userId);
     if (!edit) { notFound(res); return; }
     if (!(typeof body.rev === 'number' && Number.isInteger(body.rev))) { res.status(400).json({ success: false, message: 'Send the rev you loaded.' }); return; }
+    // Past the plan's editors at once (utils/editSeats.ts) only seat holders save; everyone else watches.
+    const full = await saveSeatRefusal(String(edit._id), userId);
+    if (full) { res.status(403).json({ success: false, code: 'editors-full', message: full }); return; }
     const changes = await changesFrom(body, edit, userId);
     if ('status' in changes) { res.status(changes.status).json({ success: false, message: changes.message }); return; }
 
