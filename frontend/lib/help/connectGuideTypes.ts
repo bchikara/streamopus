@@ -62,11 +62,20 @@ export const GROUP_LABEL: Record<GuideGroup, string> = {
 
 export const GROUP_ORDER: GuideGroup[] = ['stream', 'social', 'import', 'podcast', 'alerts', 'calendar', 'join'];
 
-export const STATUS_LABEL: Record<GuideStatus, string> = {
-  works: 'Works today',
+/**
+ * The status chip, shown only for the exceptions (owner, 2026-12-21). Most
+ * guides work today, and a "Works today" chip on every row meant nothing and
+ * hid the few that need Cue to turn them on. Same rule as Stripe's and
+ * GitHub's docs, which badge only Beta or Preview and leave the normal case
+ * unmarked. `works` has no chip.
+ */
+export const STATUS_LABEL: Record<Exclude<GuideStatus, 'works'>, string> = {
   'server-setup': 'Works once Cue turns it on',
   'not-yet': 'Not available yet',
 };
+
+/** The chip text for a guide, or null when it works today (no chip). */
+export const statusChip = (status: GuideStatus): string | null => (status === 'works' ? null : STATUS_LABEL[status]);
 
 /** Guide ids are lowercase words joined by single dashes. */
 export const GUIDE_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;

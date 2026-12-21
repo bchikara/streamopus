@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { SiteFooter, SiteNav } from '../SiteChrome';
 import { CHIP, FOCUS, LIST_CARD } from '../ui';
-import { GROUP_LABEL, STATUS_LABEL, guidePath, guidesByGroup, type ConnectGuide } from '@/lib/help/connectGuides';
+import { GROUP_LABEL, guidePath, guidesByGroup, statusChip, type ConnectGuide } from '@/lib/help/connectGuides';
 import { GuideBody, StatusLine } from './GuideBody';
 import { TalkToPerson } from '@/components/support';
 
@@ -27,6 +27,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function GuideRow({ g }: { g: ConnectGuide }) {
+  const chip = statusChip(g.status);
   return (
     <li>
       <Link href={guidePath(g.id)} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3.5 hover:bg-[#F6F7F8] ${FOCUS}`}>
@@ -34,7 +35,7 @@ function GuideRow({ g }: { g: ConnectGuide }) {
           <span className="block font-medium">{g.title}</span>
           <span className="block text-[14px] text-[#4A4E55]">{g.summary}</span>
         </span>
-        <span className={CHIP}>{STATUS_LABEL[g.status]}</span>
+        {chip && <span className={CHIP} data-testid="guide-row-status">{chip}</span>}
       </Link>
     </li>
   );

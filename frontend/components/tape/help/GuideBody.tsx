@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CHIP, FOCUS } from '../ui';
-import { STATUS_LABEL, guideById, guidePath, type ConnectGuide } from '@/lib/help/connectGuides';
+import { guideById, guidePath, statusChip, type ConnectGuide } from '@/lib/help/connectGuides';
 
 /**
  * One How to connect guide, shared by the side panel and its own page.
@@ -8,7 +8,8 @@ import { STATUS_LABEL, guideById, guidePath, type ConnectGuide } from '@/lib/hel
  * need first (Instagram must be a professional account, YouTube needs live
  * turned on), then numbered steps, then "If you see" headed by the exact
  * words the person is looking at. The status line says plainly when a
- * connection needs this server set up or is not available yet.
+ * connection needs this server set up or is not available yet; a guide that
+ * works today gets no chip (only its note, if it has one).
  */
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -21,10 +22,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function StatusLine({ guide }: { guide: ConnectGuide }) {
+  const chip = statusChip(guide.status);
+  if (!chip && !guide.statusNote) return null;
   return (
     <div className="mt-3" data-testid="guide-status" data-status={guide.status}>
-      <span className={`${CHIP} ${guide.status === 'works' ? '' : '!bg-[#F6F7F8] !text-black'}`}>{STATUS_LABEL[guide.status]}</span>
-      {guide.statusNote && <p className="mt-2 text-[14px] leading-snug text-[#4A4E55]">{guide.statusNote}</p>}
+      {chip && <span className={`${CHIP} !bg-[#F6F7F8] !text-black`}>{chip}</span>}
+      {guide.statusNote && <p className={`${chip ? 'mt-2 ' : ''}text-[14px] leading-snug text-[#4A4E55]`}>{guide.statusNote}</p>}
     </div>
   );
 }

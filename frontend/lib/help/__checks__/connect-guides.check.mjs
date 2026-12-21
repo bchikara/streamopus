@@ -3,7 +3,8 @@
 //   run (from frontend/):  node --experimental-strip-types --no-warnings lib/help/__checks__/connect-guides.check.mjs
 //
 // Asserts: every guide id is valid and unique and every guide is complete
-// (title, summary, where, steps; a status note unless it works today); every
+// (title, summary, where, steps; a status note unless it works today); a
+// guide that works today shows no status chip, only the exceptions do; every
 // related id exists; every setup stream platform, every Go live platform and
 // every publishing platform has its guide; publishing guides never say
 // "works" (they need server keys) and platforms Cue cannot post to are "not
@@ -15,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONNECT_POINTS, GROUP_LABEL, GUIDE_ID, socialGuideId, streamGuideId } from '../connectGuideTypes.ts';
+import { CONNECT_POINTS, GROUP_LABEL, GUIDE_ID, STATUS_LABEL, socialGuideId, statusChip, streamGuideId } from '../connectGuideTypes.ts';
 import { STREAM_GUIDES } from '../guidesStream.ts';
 import { ACCOUNT_GUIDES } from '../guidesAccounts.ts';
 import { PLATFORMS as SETUP_PLATFORMS } from '../../../components/tape/setups/platforms.ts';
@@ -40,6 +41,11 @@ const incomplete = guides.filter((g) => !g.title || !g.summary || !g.where || !g
 t('every guide has a title, summary, where, steps and a known group', incomplete.length === 0, incomplete.map((g) => g.id));
 const silent = guides.filter((g) => g.status !== 'works' && !g.statusNote);
 t('a guide that does not work today says why', silent.length === 0, silent.map((g) => g.id));
+// Owner, 2026-12-21: no "Works today" chip; only the exceptions get one.
+t('a guide that works today has no status chip', statusChip('works') === null && !Object.values(STATUS_LABEL).some((l) => /works today/i.test(l)));
+t('every exception has a chip', statusChip('server-setup') === STATUS_LABEL['server-setup'] && statusChip('not-yet') === STATUS_LABEL['not-yet']);
+const chipSaysWorksToday = ['components/tape/help/ConnectHelpPages.tsx', 'components/tape/help/GuideBody.tsx', 'components/tape/help/ConnectGuidePanel.tsx'].filter((f) => /Works today/.test(read(f)));
+t('no help screen spells out "Works today"', chipSaysWorksToday.length === 0, chipSaysWorksToday);
 const badRelated = guides.flatMap((g) => (g.related ?? []).filter((r) => !ids.has(r) || r === g.id).map((r) => `${g.id} -> ${r}`));
 t('every related guide exists', badRelated.length === 0, badRelated);
 
