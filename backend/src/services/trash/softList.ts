@@ -40,7 +40,7 @@ async function workspaceRows(scope: WorkspaceScope): Promise<SoftRow[]> {
 async function ownRows(userId: string): Promise<SoftRow[]> {
   const uid = new mongoose.Types.ObjectId(userId);
   const [sessions, meetings, memory] = await Promise.all([
-    Session.find({ userId: uid, ...IN_TRASH }).select('name deletedAt deletedBy').sort({ deletedAt: -1 }).limit(MAX_ROWS).lean<Array<Base & { name?: string }>>(),
+    Session.find({ userId: uid, ...IN_TRASH, trashedWith: { $exists: false } }).select('name deletedAt deletedBy').sort({ deletedAt: -1 }).limit(MAX_ROWS).lean<Array<Base & { name?: string }>>(),
     Meeting.find({ userId: uid, ...IN_TRASH }).select('name deletedAt deletedBy').sort({ deletedAt: -1 }).limit(MAX_ROWS).lean<Array<Base & { name?: string }>>(),
     MeetingMemory.find({ userId: uid, ...IN_TRASH, trashedWith: { $exists: false } }).select('text meetingName deletedAt deletedBy').sort({ deletedAt: -1 }).limit(MAX_ROWS)
       .lean<Array<Base & { text?: string; meetingName?: string }>>(),

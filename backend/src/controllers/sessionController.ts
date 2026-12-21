@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { trashedLinkMessage } from '../services/trash/showSessions';
 import { afterBookingSaved, bookingBefore, slotKey } from '../services/bookingChanges';
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
@@ -125,6 +126,9 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       'name date startTime endTime timezone status projectId audioOnly producerToken userId crew kind meetingNotes'
     );
     if (!session) {
+      // In the Trash (or paused with its show): the link says it was removed, not that it is wrong.
+      const removed = await trashedLinkMessage(token);
+      if (removed) { res.status(410).json({ success: false, code: 'removed', message: removed }); return; }
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
       return;
     }

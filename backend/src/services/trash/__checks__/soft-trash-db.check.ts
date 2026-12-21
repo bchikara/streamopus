@@ -9,12 +9,17 @@
  *    memory 404) and brings the item and its work back (posts released or queued again, the reminder
  *    tick sees the session, the meeting's memory and reminder job return);
  *  - a post that went out is not trashed; a live meeting and an active session cannot be deleted;
+ *  - a show in the Trash pauses its upcoming bookings (hidden, no reminders, join link says removed, cannot
+ *    be entered or restored alone); restoring the show brings them back with their reminders; deleting it
+ *    forever cancels them with the calendar cancellation to guests;
  *  - the purge pass leaves items younger than 30 days and deletes older ones for good.
  *
  *   run:   CHECK_MONGO_URI=... REDIS_HOST=... REDIS_PORT=... EMAIL_MODE=outbox npx tsx src/services/trash/__checks__/soft-trash-db.check.ts
  */
 import dotenv from 'dotenv';
 dotenv.config();
+import fs from 'node:fs';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import type { Request, Response } from 'express';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
@@ -41,7 +46,7 @@ async function load() {
     Meeting: (await import('../../../models/Meeting')).default, Memory: (await import('../../../models/MeetingMemory')).default,
     SocialPost: (await import('../../../models/SocialPost')).SocialPost,
     trash: await import('../../../controllers/trashController'), project: await import('../../../controllers/projectController'),
-    session: await import('../../../controllers/sessionController'), social: await import('../../../controllers/socialController'),
+    session: await import('../../../controllers/sessionController'), entry: await import('../../../controllers/sessionEntryController'), social: await import('../../../controllers/socialController'),
     meeting: await import('../../../controllers/meetingController'), memory: await import('../../../controllers/meetingMemoryController'),
     links: await import('../links'), purge: await import('../purge'), list: await import('../list'), posts: await import('../../social/posts'),
     reminders: await import('../../inviteReminders'), publishQ: await import('../../../queues/socialPublishQueue'),
@@ -50,7 +55,7 @@ async function load() {
 }
 type M = Awaited<ReturnType<typeof load>>;
 
-interface World { owner: Id; editor: Id; viewer: Id; outsider: Id; ws: Id; show: Id; take: Id; showPost: Id; post: Id; published: Id; session: Id; meeting: Id; memFromMeeting: Id; note: Id }
+interface World { owner: Id; editor: Id; viewer: Id; outsider: Id; ws: Id; show: Id; take: Id; showPost: Id; post: Id; published: Id; session: Id; showSession: Id; showToken: string; meeting: Id; memFromMeeting: Id; note: Id }
 
 const raw = (m: { collection: mongoose.Collection }, _id: Id) => m.collection.findOne({ _id });
 
@@ -76,7 +81,11 @@ async function seedWorld(seed: Seeder, m: M): Promise<World> {
   const start = new Date(Date.now() + 20 * 3600_000);
   const day = start.toISOString().slice(0, 10);
   const hhmm = start.toISOString().slice(11, 16);
-  const session = await seed.put(m.Session, { userId: p.owner, projectId: show, name: 'Booked', status: 'scheduled', date: new Date(`${day}T00:00:00Z`), startTime: hhmm, endTime: '23:59', timezone: 'UTC', invitees: [{ email: 'guest@cue.check', role: 'guest', invitedAt: new Date() }], shareToken: `t${String(id())}`, inviteSequence: 0 });
+  const booking = { userId: p.owner, status: 'scheduled', date: new Date(`${day}T00:00:00Z`), startTime: hhmm, endTime: '23:59', timezone: 'UTC', inviteSequence: 0 };
+  // A booking of the show: paused while the show is in the Trash (showSessions.ts).
+  const showToken = `t${String(id())}`;
+  const showSession = await seed.put(m.Session, { ...booking, projectId: show, name: 'Show booking', invitees: [{ email: 'show-guest@cue.check', role: 'guest', invitedAt: new Date() }], shareToken: showToken });
+  const session = await seed.put(m.Session, { userId: p.owner, name: 'Booked', status: 'scheduled', date: new Date(`${day}T00:00:00Z`), startTime: hhmm, endTime: '23:59', timezone: 'UTC', invitees: [{ email: 'guest@cue.check', role: 'guest', invitedAt: new Date() }], shareToken: `t${String(id())}`, inviteSequence: 0 });
   const remindAt = new Date(Date.now() + 2 * DAY);
   // A meeting of another session, so purging the session does not take it along.
   const meetingSession = id();
@@ -84,7 +93,7 @@ async function seedWorld(seed: Seeder, m: M): Promise<World> {
   const memFromMeeting = await seed.put(m.Memory, { userId: p.owner, meetingId: meeting, sessionId: meetingSession, kind: 'decision', text: 'Ship Friday', key: 'd1', source: 'auto', forgotten: false, about: [], meetingName: 'Sync' });
   const note = await seed.put(m.Memory, { userId: p.owner, kind: 'note', text: 'Call Ana', source: 'manual', forgotten: false, about: [] });
   await m.reminderQ.scheduleMeetingReminder(String(meeting), { actionId: 'a1', at: remindAt });
-  return { ...p, show, take, showPost, post, published, session, meeting, memFromMeeting, note };
+  return { ...p, show, take, showPost, post, published, session, showSession, showToken, meeting, memFromMeeting, note };
 }
 
 async function listed(m: M, user: Id, kind: string, itemId: Id): Promise<boolean> {
@@ -105,6 +114,36 @@ async function showStep(m: M, w: World): Promise<void> {
   const released = await raw(m.SocialPost, w.showPost);
   check(back.status === 200 && Boolean(await m.Project.findById(w.show)) && !(await m.links.trashedAny(w.take)), 'show: restored, back everywhere', back);
   check(released?.status === 'scheduled' && !released?.hold, 'show: its post is on its way again', released);
+}
+
+/** Owner decision 2026-12-20: a booking whose show is in the Trash must not run. */
+async function showSessionsStep(m: M, w: World): Promise<void> {
+  await call(m.project.deleteProject, w.owner, { id: String(w.show) });
+  const paused = await raw(m.Session, w.showSession);
+  check(!(await m.Session.findById(w.showSession)) && paused?.trashedWith?.equals(w.show), 'show sessions: its upcoming booking is paused and hidden', paused);
+  check(!(await m.Session.find({ userId: w.owner })).some((s) => String(s._id) === String(w.showSession)), 'show sessions: gone from the host’s Schedule');
+  check(!(await listed(m, w.owner, 'session', w.showSession)), 'show sessions: not listed on its own in the Trash');
+  const join = await call(m.session.joinByToken, w.owner, { token: w.showToken });
+  check(join.status === 410 && join.body.code === 'removed' && /removed this show/.test(String(join.body.message)), 'show sessions: the join link says the show was removed', join);
+  const enter = await call(m.entry.enterSession, w.owner, { token: w.showToken }, { name: 'Guest' });
+  check(enter.status === 410 && enter.body.code === 'removed', 'show sessions: nobody can enter it', enter);
+  await m.reminders.sendDueReminders().catch(() => 0);
+  check(!(await raw(m.Session, w.showSession))?.remindersSent?.day, 'show sessions: no reminder while paused');
+  check((await call(m.trash.restoreItem, w.owner, { kind: 'session', id: String(w.showSession) })).status === 409, 'show sessions: it cannot be restored without its show');
+  check((await call(m.trash.restoreItem, w.owner, { kind: 'show', id: String(w.show) })).status === 200, 'show sessions: the show is restored');
+  const back = await raw(m.Session, w.showSession);
+  check(Boolean(await m.Session.findById(w.showSession)) && !back?.trashedWith && back?.status === 'scheduled', 'show sessions: the booking is back as it was', back);
+  await m.reminders.sendDueReminders().catch(() => 0);
+  check(Boolean((await raw(m.Session, w.showSession))?.remindersSent?.day), 'show sessions: its reminders go again after restore');
+  // The tick also reached the other booking; sessionStep starts it fresh.
+  await m.Session.collection.updateOne({ _id: w.session }, { $unset: { remindersSent: '' } });
+}
+
+function outboxTo(address: string): Array<{ icalEvent?: { method?: string } }> {
+  const dir = process.env.EMAIL_OUTBOX_DIR ?? '';
+  if (!dir || !fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) as { to?: unknown; icalEvent?: { method?: string } })
+    .filter((e) => JSON.stringify(e.to ?? '').includes(address));
 }
 
 async function sessionStep(m: M, w: World): Promise<void> {
@@ -186,6 +225,10 @@ async function expiryStep(m: M, w: World, now: number): Promise<void> {
   check(gone.every((r) => !r), 'purge: show with its take, session, post, meeting with its memory, and the note are gone', gone.map(Boolean));
   const held = await raw(m.SocialPost, w.showPost);
   check(held?.status === 'cancelled', 'purge: the show’s post that never went out is cancelled', held?.status);
+  const cancelled = await m.Session.findById(w.showSession).lean<{ status?: string; projectId?: unknown; deletedAt?: unknown }>();
+  check(cancelled?.status === 'cancelled' && !cancelled.projectId && !cancelled.deletedAt, 'purge: the show’s paused booking is cancelled, kept as cancelled', cancelled);
+  await new Promise((done) => setTimeout(done, 500));
+  check(outboxTo('show-guest@cue.check').some((e) => e.icalEvent?.method === 'CANCEL'), 'purge: its guest gets the calendar cancellation');
 }
 
 async function main(): Promise<void> {
@@ -197,6 +240,7 @@ async function main(): Promise<void> {
   try {
     const w = await seedWorld(seed, m);
     await showStep(m, w);
+    await showSessionsStep(m, w);
     await sessionStep(m, w);
     await postStep(m, w);
     await meetingStep(m, w);

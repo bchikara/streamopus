@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { pauseShowSessions, resumeShowSessions } from './showSessions';
 import { Project } from '../../models/Project';
 import Session from '../../models/Session';
 import Meeting from '../../models/Meeting';
@@ -19,7 +20,8 @@ import type { RestoreResult } from './moves';
  * themselves (models/trash.ts withSoftDelete), so what depends on them
  * pauses while they are in the Trash and goes on after a restore:
  * - a show: its review links stop, its waiting posts are held
- *   (social/trashHold.ts); restore brings both back;
+ *   (social/trashHold.ts) and its upcoming sessions pause (showSessions.ts);
+ *   restore brings all of them back;
  * - a session: its invite, webinar and booking reminder ticks no longer see
  *   it; restore lets the next tick pick it up again;
  * - a post: its queue turn is dropped; restore queues it again (at its own
@@ -45,7 +47,8 @@ export async function trashShow(projectId: unknown, actorId: string, now = new D
   if (!row) return false;
   await suspendShowLinks(pid, now);
   await holdPostsOfShow(pid);
-  logger.info('Show moved to the Trash', { projectId: String(pid) });
+  const paused = await pauseShowSessions(pid, actorId, now);
+  logger.info('Show moved to the Trash', { projectId: String(pid), sessionsPaused: paused });
   return true;
 }
 
@@ -57,6 +60,7 @@ export async function restoreShow(projectId: unknown): Promise<RestoreResult> {
   if (!done.modifiedCount) return gone;
   await resumeShowLinks(pid, row.deletedAt);
   await releaseTrashHolds(pid);
+  await resumeShowSessions(pid);
   return { ok: true };
 }
 
@@ -72,6 +76,10 @@ export async function trashSession(sessionId: unknown, actorId: string, now = ne
 }
 
 export async function restoreSession(sessionId: unknown): Promise<RestoreResult> {
+  const row = await Session.findOne({ _id: asId(sessionId), ...IN_TRASH }).select('projectId').lean<{ projectId?: Id } | null>();
+  if (!row) return gone;
+  // A booking of a show in the Trash stays paused with it (showSessions.ts).
+  if (row.projectId && await Project.exists({ _id: row.projectId, ...IN_TRASH })) return { ok: false, status: 409, message: RESTORE_REFUSED.showTrashed };
   const done = await Session.updateOne({ _id: asId(sessionId), ...IN_TRASH }, outOf);
   return done.modifiedCount ? { ok: true } : gone;
 }

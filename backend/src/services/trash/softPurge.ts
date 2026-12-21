@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { cancelShowSessions } from './showSessions';
 import { Project } from '../../models/Project';
 import Session, { type ISession } from '../../models/Session';
 import Meeting from '../../models/Meeting';
@@ -29,6 +30,7 @@ export async function purgeShow(projectId: unknown): Promise<boolean> {
   const row = await Project.findOne({ _id: asId(projectId), ...IN_TRASH }).select('userId').lean<{ _id: Id; userId: Id } | null>();
   if (!row) return false;
   await cancelPostsOfShow(row._id);
+  await cancelShowSessions(row._id);
   return deleteProjectWithContents(String(row._id), String(row.userId));
 }
 
@@ -77,10 +79,10 @@ export async function purgeMemory(itemId: unknown): Promise<boolean> {
 const SOFT_MODELS = { show: Project, session: Session, post: SocialPost, meeting: Meeting, memory: MeetingMemory };
 export type SoftKind = keyof typeof SOFT_MODELS;
 
-/** Rows of a soft-deleted model due for purging, oldest first; memory that went with its meeting is purged by the meeting. */
+/** Rows of a soft-deleted model due for purging, oldest first; memory that went with its meeting and sessions paused with their show go with them. */
 export async function dueIds(kind: SoftKind, cutoff: Date, limit: number): Promise<Id[]> {
   const model = SOFT_MODELS[kind] as unknown as mongoose.Model<{ _id: Id }>;
-  const filter: Record<string, unknown> = { deletedAt: { $type: 'date', $lt: cutoff }, ...(kind === 'memory' ? { trashedWith: { $exists: false } } : {}) };
+  const filter: Record<string, unknown> = { deletedAt: { $type: 'date', $lt: cutoff }, ...(kind === 'memory' || kind === 'session' ? { trashedWith: { $exists: false } } : {}) };
   const rows = await model.find(filter).setOptions(WITH_TRASHED).sort({ deletedAt: 1 }).limit(limit).select('_id').lean<Array<{ _id: Id }>>();
   return rows.map((r) => r._id);
 }

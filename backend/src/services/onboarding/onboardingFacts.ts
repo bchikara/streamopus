@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../../models/trash';
 import { Edit, Export, Project, Recording } from '../../models/Project';
 import Session from '../../models/Session';
 import { Clip } from '../../models/Clip';
@@ -33,7 +34,8 @@ function firstGuest(sessions: SessionRow[]): Date | undefined {
 
 export async function loadFacts(userId: string): Promise<{ facts: OnboardingFacts; seen: Activation }> {
   const uid = new mongoose.Types.ObjectId(userId);
-  const projects = await Project.find({ userId: uid }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+  // A step done stays done when its show or session is later deleted to the Trash.
+  const projects = await Project.find({ userId: uid }).setOptions(WITH_TRASHED).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
   const projectIds = projects.map((p) => p._id);
   const [takeAt, exportAt, liveAt, edit, clip, sessions, anyClip, posted] = await Promise.all([
     projectIds.length
@@ -43,7 +45,7 @@ export async function loadFacts(userId: string): Promise<{ facts: OnboardingFact
     firstAt(StreamRun.findOne({ userId: uid }).sort({ startedAt: 1 }).select('startedAt').lean<{ startedAt?: Date }>(), (r) => r.startedAt),
     Edit.exists({ userId: uid }),
     Clip.exists({ userId: uid, status: { $ne: 'suggested' } }),
-    Session.find({ userId: uid }).sort({ createdAt: -1 }).limit(200).select('date startTime timezone createdAt invitees status crew.role crew.joinedAt').lean<SessionRow[]>(),
+    Session.find({ userId: uid }).setOptions(WITH_TRASHED).sort({ createdAt: -1 }).limit(200).select('date startTime timezone createdAt invitees status crew.role crew.joinedAt').lean<SessionRow[]>(),
     Clip.exists({ userId: uid }),
     SocialPost.exists({ userId: uid, status: 'published' }),
   ]);

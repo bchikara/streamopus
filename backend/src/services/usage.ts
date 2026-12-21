@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import { env } from '../config/env';
 import { planOf, TRIAL, type Plan } from '../config/plans';
 import { readOnlyMessage, type GatedAction } from '../utils/billing/entitlement';
@@ -53,7 +54,8 @@ const storageCache = new Map<string, { bytes: number; at: number }>();
 export async function trackStorageBytes(userId: string): Promise<number> {
   const hit = storageCache.get(userId);
   if (hit && Date.now() - hit.at < 5 * 60_000) return hit.bytes;
-  const projects = await Project.find({ userId: asId(userId) }).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
+  // Shows in the Trash still count toward storage until purged (docs/legal/DATA_RETENTION.md).
+  const projects = await Project.find({ userId: asId(userId) }).setOptions(WITH_TRASHED).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
   const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) } }).select('_id').lean<{ _id: mongoose.Types.ObjectId }[]>();
   const [row] = await Track.aggregate<{ bytes: number }>([
     { $match: { recordingId: { $in: recs.map((r) => r._id) } } },
