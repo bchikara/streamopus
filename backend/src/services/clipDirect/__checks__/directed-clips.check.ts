@@ -106,6 +106,18 @@ async function main(): Promise<void> {
     assert.ok(c && c.startSec >= from && c.endSec <= to && c.transcript.split(' ').length >= 10);
   });
 
+  await check('selection: starts where the selection starts, mid-sentence, never snapped back to the sentence start', () => {
+    // As the transcript's "Make a clip" sends it (frontend lib/clips/directView.ts selectionRange): the first
+    // selected word's start to the last one's end. Words 30..55 start mid-sentence (the sentence began at 25)
+    // and cross into the next block (e2e content-engine "a transcript selection becomes a clip").
+    const c = candidateForSpan(words, duration, words[30].start, words[55].end);
+    assert.ok(c);
+    assert.equal(c.startSec, words[30].start);
+    assert.equal(c.endSec, words[55].end);
+    assert.equal(c.transcript.split(' ').length, 26);
+    assert.ok(c.transcript.startsWith(words[30].text));
+  });
+
   await check('matching: lines are whole sentences with their time', () => {
     const s = sentencesOf(words);
     const inside = words.filter((w) => w.start >= pricingAt - 1 && w.end <= pricingAt + 20);
