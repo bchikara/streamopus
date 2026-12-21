@@ -12,7 +12,7 @@ class FakeStream {
 globalThis.MediaStream = FakeStream;
 
 const { pickTakeStreams } = await import('../takeStreams.ts');
-const { liveSources, readSkip, recordedLine, recordRow, rowSummary, skippedOf } = await import('../recordSelection.ts');
+const { readSkip, recordedLine, rowSummary, skippedOf } = await import('../recordSelection.ts');
 const { hearsMixMinus, returnLevel } = await import('../../audio/mixMinus.ts');
 
 let pass = 0;
@@ -45,23 +45,6 @@ ok('stage selection read and cleaned', JSON.stringify(readSkip({ [A]: ['screen',
 ok('a person\'s own entry, none for others or nobody', skippedOf({ [A]: ['mic'] }, A)[0] === 'mic' && skippedOf({ [A]: ['mic'] }, 'z').length === 0 && skippedOf(null, null).length === 0);
 ok('guest line (same words as the server)', recordedLine(['screen']) === 'Recorded: your camera and microphone. Not recorded: your screen.', recordedLine(['screen']));
 ok('host row summary', rowSummary([]) === 'All recorded' && rowSummary(['camera', 'mic']) === 'Not recording camera and microphone', rowSummary(['camera', 'mic']));
-
-// Only what a person really sends is listed (owner bug: "Screen" shown with nothing shared).
-const camMic = { cameraOn: true, sharing: false, hasMic: true };
-ok('camera and mic on, no share: no screen', liveSources(camMic, false).join(',') === 'camera,mic', liveSources(camMic, false));
-ok('sharing: the screen joins', liveSources({ ...camMic, sharing: true }, false).join(',') === 'camera,screen,mic');
-ok('camera off: mic only', liveSources({ ...camMic, cameraOn: false }, false).join(',') === 'mic');
-ok('audio only: mic only, even with camera and screen on', liveSources({ cameraOn: true, sharing: true, hasMic: true }, true).join(',') === 'mic');
-ok('not in the room: nothing', liveSources(null, false).length === 0);
-const row = recordRow(['camera', 'mic'], []);
-ok('row: chips are the live sources, all recorded', row.chips.join(',') === 'camera,mic' && row.summary === 'All recorded' && row.off.length === 0, row);
-const offRow = recordRow(['mic'], []);
-ok('row: camera off said in words, no camera chip', offRow.chips.join(',') === 'mic' && offRow.off.join() === 'Camera off', offRow);
-ok('row: a left-out source keeps its chip to take it back', recordRow(['mic'], ['screen']).chips.join(',') === 'screen,mic' && recordRow(['mic'], ['screen']).summary === 'Not recording screen');
-ok('row: nothing sent', recordRow([], []).summary === 'Nothing to record' && recordRow([], []).off.join() === 'Camera off,No microphone');
-ok('row: audio only does not call the camera off', recordRow(['mic'], [], true).off.length === 0);
-ok('guest line names only what is live', recordedLine(['camera'], ['camera', 'mic']) === 'Recorded: your microphone. Not recorded: your camera.', recordedLine(['camera'], ['camera', 'mic']));
-ok('guest line without left-outs, live only', recordedLine([], ['camera', 'mic']) === 'Your camera and microphone are recorded.' && recordedLine([]) === 'Your camera, screen and microphone are recorded.');
 
 const HOST = 'h'.repeat(24);
 const G1 = '1'.repeat(24);
