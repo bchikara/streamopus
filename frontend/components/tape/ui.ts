@@ -75,7 +75,22 @@ export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white 
  * panels) use components/tape/Segments.tsx, which keeps equal cells and stacks them into a grid when they do not fit.
  */
 export const SEGMENTED = 'tape-seg flex max-w-full gap-1 overflow-x-auto rounded-full border-[1.5px] border-black bg-white p-1';
-export const SEGMENT = `shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+/**
+ * Focus for a choice inside a SEGMENTED track: the ring is drawn inside the pill (the track scrolls, so it clips
+ * anything outside its padding box, and its edges fade), black on white, lime on the picked black one.
+ */
+export const SEG_FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black aria-checked:focus-visible:outline-[#C7F000] aria-pressed:focus-visible:outline-[#C7F000] aria-selected:focus-visible:outline-[#C7F000]';
+/** Picked: black fill, white text, whether marked with aria-checked (radio), aria-pressed (toggle) or aria-selected (tab). */
+const SEG_ON = 'aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white aria-selected:bg-black aria-selected:text-white';
+export const SEGMENT = `shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] ${SEG_ON} ${SEG_FOCUS}`;
+/**
+ * The compact track and choice for toolbars, rows and studio headers (Layout, Stage shows, Canvas, Script
+ * access): same look as SEGMENTED / SEGMENT, a size smaller. SEGMENT_ICON is an icon-only choice (List / Grid
+ * view); give it an aria-label.
+ */
+export const SEGMENTED_SM = 'tape-seg flex max-w-full shrink-0 gap-0.5 overflow-x-auto rounded-full border-[1.5px] border-black bg-white p-0.5';
+export const SEGMENT_SM = `shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-50 disabled:hover:bg-transparent ${SEG_ON} ${SEG_FOCUS}`;
+export const SEGMENT_ICON = `grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${SEG_ON} ${SEG_FOCUS}`;
 /**
  * A slider: the browser's own, black (thumb and filled part), one look for every slider in a panel. A slider
  * whose track shows a scale (a hue) keeps this thumb and draws the scale as a strip under it.
@@ -89,8 +104,13 @@ export const RANGE = `h-1 min-w-0 cursor-pointer accent-black disabled:cursor-no
 export const CHECKBOX = `tape-check ${FOCUS}`;
 /** A radio button in the same look (app/globals.css .tape-radio): white circle, black outline; picked, lime with a black dot. */
 export const RADIO = `tape-radio ${FOCUS}`;
-/** White card for a list or setting rows. */
-export const LIST_CARD = 'divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
+/**
+ * White card for a list or setting rows. `tape-list` (app/globals.css) rounds the first and last row (and a button
+ * or link that fills it) to the card's corners, so a row's hover or selected fill never pokes square corners
+ * past the rounded outline (Linear's and macOS's grouped lists). Add `tape-list` to any hand-written divided list
+ * in a rounded border. Not overflow-hidden: that would cut a row's menu.
+ */
+export const LIST_CARD = 'tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
 export const KBD = 'inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 text-[12px] font-medium text-[#4A4E55]';
 
 export const CARD = 'rounded-[20px] bg-[#F6F7F8] p-2';
@@ -114,6 +134,13 @@ export const CHIP_ROW = 'flex min-w-0 flex-wrap gap-1.5';
  * A small on/off chip (aria-pressed): black fill when on, struck grey outline when off. Used where each chip
  * switches one thing in or out (What's recorded). Never shrinks below its label; the row wraps instead.
  */
-export const TOGGLE_CHIP = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-medium disabled:opacity-60 aria-pressed:border-black aria-pressed:bg-black aria-pressed:text-white [&[aria-pressed=false]]:border-black/20 [&[aria-pressed=false]]:bg-white [&[aria-pressed=false]]:text-[#4A4E55] [&[aria-pressed=false]]:line-through ${TAP} ${FOCUS}`;
-/** A neutral status chip (not a warning). */
-export const CHIP = 'rounded-full bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]';
+export const TOGGLE_CHIP = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-medium disabled:opacity-60 aria-pressed:border-black aria-pressed:bg-black aria-pressed:text-white [&[aria-pressed=true]:hover:not(:disabled)]:bg-[#2B2E33] [&[aria-pressed=false]]:border-black/20 [&[aria-pressed=false]]:bg-white [&[aria-pressed=false]]:text-[#4A4E55] [&[aria-pressed=false]]:line-through [&[aria-pressed=false]:hover:not(:disabled)]:border-black [&[aria-pressed=false]:hover:not(:disabled)]:bg-[#F6F7F8] ${TAP} ${FOCUS}`;
+/** A neutral status chip (not a warning). One line: a long label ends in an ellipsis inside the pill, never wraps. */
+export const CHIP = 'inline-block max-w-full truncate whitespace-nowrap rounded-full bg-white px-2.5 py-0.5 align-middle text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]';
+/**
+ * A chip you can take out (an email to invite, a blocked word, a reminder): label then a round x inside the pill,
+ * as Gmail's recipient chips and Linear's label chips do. Put the label in `<span className="min-w-0 truncate">`
+ * so a long one ends in an ellipsis instead of running past the pill; the x is CHIP_X.
+ */
+export const REMOVABLE_CHIP = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-0.5 pl-3 pr-0.5 text-[14px]';
+export const CHIP_X = `grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-50 ${TAP} ${FOCUS}`;

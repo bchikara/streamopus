@@ -291,6 +291,20 @@ html {
   animation: float 3s ease-in-out infinite;
 }
 
+/* Divided list in a rounded card (components/tape/ui.ts LIST_CARD): the first and last row, and a button, link
+   or label that fills that row, take the card's corner radius, so a hover or selected fill stays inside the
+   rounded outline instead of showing square corners over it (Linear's and macOS's grouped lists). :where() keeps
+   it at zero specificity: a row that sets its own radius (an inset row) keeps it. Not overflow:hidden, which would
+   cut a row's menu. */
+:where(.tape-list > :first-child, .tape-list > :first-child > :is(a, button, label, [role=button], [role=radio], [role=option], [role=checkbox], [role=link])) {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+:where(.tape-list > :last-child, .tape-list > :last-child > :is(a, button, label, [role=button], [role=radio], [role=option], [role=checkbox], [role=link])) {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
 /* Segmented row (components/tape/ui.ts SEGMENTED): one line, scrolls sideways when it does not fit, no scrollbar,
    the edges fade while there is more to scroll (scroll-driven, where supported; elsewhere it still scrolls). */
 @property --seg-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
