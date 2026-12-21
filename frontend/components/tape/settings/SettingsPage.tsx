@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
-import { FOCUS } from '../ui';
+import { SEG_FOCUS } from '../ui';
 import { GROUPS, searchSettings, sectionOf, type SectionId } from '@/lib/settings/sections';
 import { SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/social/socialApi';
 import { SHORTCUTS } from '../home/CommandK';
@@ -162,7 +162,7 @@ function Section({ id }: { id: SectionId }) {
   }
 }
 
-const navItem = (on: boolean) => `block whitespace-nowrap rounded-[12px] px-3 py-2 text-[15px] ${on ? 'bg-black font-medium text-white' : 'text-[#2B2E33] hover:bg-[#F6F7F8]'} ${FOCUS}`;
+const navItem = (on: boolean) => `block whitespace-nowrap rounded-[12px] px-3 py-2 text-[15px] ${on ? 'bg-black font-medium text-white' : 'text-[#2B2E33] hover:bg-[#F6F7F8]'} ${SEG_FOCUS}`;
 
 /** The left list: group headings over their sections (headings from lg up; a phone scrolls one row of sections). */
 function GroupedNav({ current }: { current: SectionId }) {

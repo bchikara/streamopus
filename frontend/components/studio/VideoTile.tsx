@@ -211,12 +211,15 @@ function VoiceAvatar({ name, photo, stream }: { name: string; photo?: string | n
   );
 }
 
-/** Three bars that follow the person's live level; a mic icon at rest so "on" still reads. */
+/**
+ * Three bars that follow the person's live level; a mic icon at rest so "on" still reads. Both sit in one fixed
+ * 16 px box, so the name label never changes width as the level comes and goes.
+ */
 function TileLevel({ stream }: { stream: MediaStream | null }) {
   const level = useAudioLevel(stream);
-  if (level <= 0) return <Mic className="h-4 w-4 text-[#C7F000]" aria-label="Mic on" />;
+  if (level <= 0) return <Mic className="h-4 w-4 shrink-0 text-[#C7F000]" aria-label="Mic on" />;
   return (
-    <span className="flex h-4 items-end gap-[3px]" role="img" aria-label="Speaking">
+    <span className="flex h-4 w-4 shrink-0 items-end justify-center gap-[3px]" role="img" aria-label="Speaking">
       {[0.55, 1, 0.7].map((w, i) => (
         <span key={i} className="w-[3px] rounded-full bg-[#C7F000] transition-[height] duration-75" style={{ height: `${Math.max(20, Math.min(100, level * w * 160))}%` }} />
       ))}

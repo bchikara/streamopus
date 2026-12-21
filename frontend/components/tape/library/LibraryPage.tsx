@@ -2,7 +2,7 @@
 
 import { ShowBookends } from './ShowBookends';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED, SEGMENTED_SM, SEGMENT_ICON } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED, SEGMENTED_SM, SEGMENT_ICON, SEG_FOCUS } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -256,7 +256,7 @@ export function LibraryPage() {
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">
               {[{ id: null, name: 'All sessions', sessions: data?.items.length ?? 0 }, ...shows].map((s) => (
                 <li key={s.id ?? 'all'}>
-                  <button type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${show === s.id ? 'bg-black text-white' : 'hover:bg-[#F5F6F7]'} ${FOCUS}`}>
+                  <button type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} className={`flex w-full items-center justify-between gap-3 whitespace-nowrap rounded-[10px] px-3 py-2 text-left text-[15px] ${show === s.id ? 'bg-black text-white' : 'hover:bg-[#F5F6F7]'} ${SEG_FOCUS}`}>
                     <span className="truncate">{s.name}</span><span className={`tabular-nums text-[13px] ${show === s.id ? 'text-white/70' : 'text-[#6B6F76]'}`}>{data ? s.sessions : ''}</span>
                   </button>
                 </li>
