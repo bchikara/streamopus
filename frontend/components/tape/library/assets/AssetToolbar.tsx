@@ -2,7 +2,7 @@
 
 import { LayoutGrid, List, Search } from 'lucide-react';
 import { SORTS, type AssetQuery, type AssetSort, type KindFilter, type UseFilter } from '@/lib/assets/library';
-import { FOCUS } from '../../ui';
+import { FOCUS, SEGMENTED_SM, SEGMENT_ICON } from '../../ui';
 
 /** Search, type and use filters, sort and the grid/list switch, in one row (Linear's view bar). */
 
@@ -28,10 +28,10 @@ export function AssetToolbar({ query, set, view, setView, lockKind }: {
       <select aria-label="Sort by" value={query.sort} onChange={(e) => set({ sort: e.target.value as AssetSort })} className={SELECT}>
         {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
       </select>
-      <div role="radiogroup" aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
+      <div role="radiogroup" aria-label="View" className={`${SEGMENTED_SM} !p-1`}>
         {(['grid', 'list'] as const).map((v) => (
           <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => setView(v)}
-            className={`grid h-7 w-7 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
+            className={`${SEGMENT_ICON} !h-7 !w-7`}>
             {v === 'list' ? <List size={15} /> : <LayoutGrid size={15} />}
           </button>
         ))}

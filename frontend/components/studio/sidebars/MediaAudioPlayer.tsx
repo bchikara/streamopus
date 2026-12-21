@@ -2,6 +2,7 @@
 
 import { Play, Pause, Volume2, VolumeX, Repeat } from 'lucide-react';
 import { AudioTrack } from './TrackTile';
+import { SEG_FOCUS } from '@/components/tape/ui';
 
 interface MediaAudioPlayerProps {
   selectedTrack: AudioTrack;
@@ -71,11 +72,11 @@ export function MediaAudioPlayer({
       {isHost && (
         <div role="radiogroup" aria-label="Who hears it" className="grid grid-cols-2 gap-1 rounded-full border-[1.5px] border-black p-1">
           <button type="button" role="radio" aria-checked={playMode === 'preview'} onClick={() => onTogglePlayMode('preview')}
-            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'preview' ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'preview' ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'} ${SEG_FOCUS}`}>
             Only me
           </button>
           <button type="button" role="radio" aria-checked={playMode === 'live'} onClick={() => onTogglePlayMode(playMode === 'live' ? 'preview' : 'live')}
-            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'live' ? 'bg-[#FF3B1F] text-black' : 'text-[#4A4E55] hover:text-black'}`}>
+            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'live' ? 'bg-[#FF3B1F] text-black' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'} ${SEG_FOCUS}`}>
             {playMode === 'live' ? 'Stop for everyone' : 'Play to everyone'}
           </button>
         </div>

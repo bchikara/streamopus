@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { SeatLook } from '@/lib/studio/routing';
-import { CHECKBOX } from '@/components/tape/ui';
+import { CHECKBOX, SEGMENT_SM } from '@/components/tape/ui';
 
 /**
  * One person's framing in the stream. Patterns: Google Meet's "Show my full
@@ -36,11 +36,11 @@ export function SeatFraming({ name, look, onChange, onDone }: { name: string; lo
         <p className="text-xs font-semibold text-cue-text">Framing: {name}</p>
         <button type="button" onClick={onDone} className="rounded-full px-2 py-0.5 text-xs text-cue-muted hover:text-cue-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50">Done</button>
       </div>
-      <div role="radiogroup" aria-label="How this person fills their seat" className="grid grid-cols-2 gap-1 rounded-full border-[1.5px] border-black p-0.5">
+      <div role="radiogroup" aria-label="How this person fills their seat" className="grid grid-cols-2 gap-1 rounded-full border-[1.5px] border-black bg-white p-0.5">
         {FIT_OPTIONS.map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={look.fit === o.value} title={o.hint}
             onClick={() => onChange({ ...look, ...focus, fit: o.value })}
-            className={`rounded-full py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cue-lime/50 ${look.fit === o.value ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+            className={`${SEGMENT_SM} !py-1 !text-[12px] !font-semibold`}>
             {o.label}
           </button>
         ))}

@@ -13,6 +13,7 @@ import { programScreen, programScreens, programTiles } from './programTiles';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
 import { isPhoneKey } from '@/lib/phoneCamera/identity';
+import { SEGMENT_SM, SEGMENTED_SM } from '@/components/tape/ui';
 
 /**
  * The Scenes panel: "what viewers see" on top (the same SceneRenderer the
@@ -68,10 +69,10 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-semibold">{next ? `On air: ${scene?.name ?? 'Auto layout'}` : 'What viewers see'}</p>
-            <div role="radiogroup" aria-label="Which stream to preview" className="flex rounded-full border-[1.5px] border-black p-0.5">
+            <div role="radiogroup" aria-label="Which stream to preview" className={SEGMENTED_SM}>
               {([['landscape', '16:9'], ['portrait', '9:16'], ['square', '1:1']] as const).map(([value, label]) => (
                 <button key={value} type="button" role="radio" aria-checked={format === value} onClick={() => setFormat(value)}
-                  className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${format === value ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+                  className={`${SEGMENT_SM} !px-2.5 !py-0.5 !text-[12px] !font-semibold`}>
                   {label}
                 </button>
               ))}

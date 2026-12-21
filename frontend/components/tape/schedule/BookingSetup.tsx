@@ -46,7 +46,7 @@ export function BookingSetup({ value, onChange }: { value: string; onChange: (id
         <div role="radiogroup" aria-labelledby="b-setup-label" className="flex flex-wrap gap-2">
           <button type="button" role="radio" aria-checked={!value} onClick={() => onChange('')} className={`rounded-full border-[1.5px] border-black ${SEGMENT}`}>Pick at Go live</button>
           {setups.map((s) => (
-            <button key={s.id} type="button" role="radio" aria-checked={value === s.id} onClick={() => onChange(s.id)} className={`rounded-full border-[1.5px] border-black text-left ${SEGMENT}`}>
+            <button key={s.id} type="button" role="radio" aria-checked={value === s.id} onClick={() => onChange(s.id)} className={`max-w-full truncate rounded-full border-[1.5px] border-black text-left ${SEGMENT}`}>
               {s.name} <span className="opacity-70">· {where(s)}</span>
             </button>
           ))}

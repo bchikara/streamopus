@@ -2,7 +2,7 @@
 
 import { ShowBookends } from './ShowBookends';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED, SEGMENTED_SM, SEGMENT_ICON } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -236,9 +236,9 @@ export function LibraryPage() {
               <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76] sm:inline">/</kbd>
             </label>
             <button type="button" onClick={() => setAdding(true)} disabled={!data} aria-label="Add recordings" className={`shrink-0 ${BTN_SECONDARY}`}><Upload size={15} aria-hidden /> <span className="hidden sm:inline">Add recordings</span></button>
-            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="View" className="flex shrink-0 rounded-full border-[1.5px] border-black bg-white p-1">
+            <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="View" className={`${SEGMENTED_SM} !p-1`}>
               {(['list', 'grid'] as const).map((v) => (
-                <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={`grid h-8 w-8 place-items-center rounded-full ${view === v ? 'bg-black text-white' : 'text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
+                <button key={v} type="button" role="radio" aria-checked={view === v} aria-label={v === 'list' ? 'List view' : 'Grid view'} onClick={() => pickView(v)} className={SEGMENT_ICON}>
                   {v === 'list' ? <List size={16} /> : <LayoutGrid size={16} />}
                 </button>
               ))}

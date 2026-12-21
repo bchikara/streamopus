@@ -76,7 +76,7 @@ export function ToolsPage() {
           <section ref={flow} aria-label={chosen ? chosen.label : 'Drop a file'} data-testid="tool-flow" className="mt-10 scroll-mt-24 rounded-[24px] bg-[#F6F7F8] p-5 sm:p-8">
             <h2 className="font-tape-display text-[26px] font-medium leading-tight">{chosen ? chosen.label : 'Drop a file'}</h2>
             {chosen && (
-              <div role="radiogroup" aria-label="Use it on" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`mt-4 w-fit flex-wrap ${SEGMENTED}`}>
+              <div role="radiogroup" aria-label="Use it on" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`mt-4 w-fit ${SEGMENTED}`}>
                 <button type="button" role="radio" aria-checked={source === 'file'} onClick={() => setSource('file')} className={SEGMENT}>A new file</button>
                 <button type="button" role="radio" aria-checked={source === 'recording'} onClick={() => { setSource('recording'); setPicked(null); }} className={SEGMENT}>A recording</button>
               </div>

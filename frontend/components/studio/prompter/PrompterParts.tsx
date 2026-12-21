@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronUp, Pause, Play, Share2 } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, TAP } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, SEGMENTED_SM, SEGMENT_SM, TAP } from '@/components/tape/ui';
 import { modeOf, REPORT_EVERY_MS, targetPos, type PrompterView, type ShareMode } from '@/lib/studio/prompterSync';
 import type { PrompterCommand } from './usePrompterSync';
 
@@ -15,7 +15,7 @@ import type { PrompterCommand } from './usePrompterSync';
  */
 
 const ICON = `grid h-9 min-w-9 place-items-center rounded-full px-2 text-[#2B2E33] hover:bg-[#F6F7F8] hover:text-black disabled:opacity-35 ${TAP} ${FOCUS}`;
-const PILL = `rounded-full px-2.5 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+const PILL = `${SEGMENT_SM} !px-2.5 !text-[12px]`;
 const ROW = 'flex items-center justify-between gap-2 py-1.5';
 
 export function ShareButton({ open, onToggle, summary }: { open: boolean; onToggle: () => void; summary: string }) {
@@ -35,7 +35,7 @@ function ShareRow({ name, current, onPick }: { name: string; current: ShareMode 
   return (
     <li className={ROW}>
       <span className="min-w-0 truncate text-[13px] font-medium">{name}</span>
-      <span role="group" aria-label={`Script access for ${name}`} className="flex shrink-0 gap-0.5 rounded-full border-[1.5px] border-black bg-white p-0.5">
+      <span role="group" aria-label={`Script access for ${name}`} className={SEGMENTED_SM}>
         {CHOICES.map((c) => (
           <button key={c.mode} type="button" aria-pressed={(current ?? 'off') === c.mode} onClick={() => onPick(c.mode)} className={PILL}>{c.label}</button>
         ))}

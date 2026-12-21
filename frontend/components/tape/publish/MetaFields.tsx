@@ -32,7 +32,7 @@ function Count({ n, max, label }: { n: number; max: number; label?: string }) {
 
 function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: Array<{ v: T; text: string; disabled?: boolean }>; onChange: (v: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className={`inline-flex flex-wrap ${SEGMENTED}`}>
+    <div role="radiogroup" aria-label={label} className={`inline-flex ${SEGMENTED}`}>
       {options.map((o) => <button key={o.v} type="button" role="radio" aria-checked={value === o.v} disabled={o.disabled} onClick={() => onChange(o.v)} className={`${SEGMENT} disabled:opacity-40`}>{o.text}</button>)}
     </div>
   );

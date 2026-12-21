@@ -277,10 +277,10 @@ export default function VisualEffectsModal({
                         <button
                           key={b.id}
                           onClick={() => handleBlurSelect(b.id)}
-                          className={`rounded-full py-2 text-[13px] font-medium transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${
+                          className={`rounded-full border-[1.5px] py-2 text-[13px] font-medium transition-colors focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black ${
                             active
-                              ? 'border-[1.5px] border-black bg-[#C7F000] text-black'
-                              : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'
+                              ? 'border-black bg-[#C7F000] text-black'
+                              : 'border-transparent text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'
                           }`}
                         >
                           {b.label}

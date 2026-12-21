@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, LayoutGrid, UserSquare } from 'lucide-react';
 import { gridShape } from '@/lib/meeting/large/gallery';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS, SEGMENTED_SM, SEGMENT_SM } from '@/components/tape/ui';
 import { MeetingTile } from './MeetingTile';
 import type { MeetingMedia } from './useMeetingMedia';
 
@@ -43,12 +43,12 @@ function Tile({ id, p, size }: { id: string; p: Props; size: 'stage' | 'grid' | 
 function ViewSwitch({ media }: { media: MeetingMedia }) {
   const opt = (v: 'gallery' | 'speaker', label: string, Icon: typeof LayoutGrid) => (
     <button type="button" aria-pressed={media.chosenView === v} onClick={() => media.setView(v)} disabled={Boolean(media.screen)}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-medium ${media.chosenView === v ? 'bg-black text-white' : 'text-black hover:bg-black/5'} disabled:opacity-50 ${FOCUS}`}>
+      className={`inline-flex items-center gap-1.5 ${SEGMENT_SM}`}>
       <Icon size={14} aria-hidden /> {label}
     </button>
   );
   return (
-    <div role="group" aria-label="Layout" className="inline-flex rounded-full border-[1.5px] border-black bg-white p-0.5">
+    <div role="group" aria-label="Layout" className={`inline-flex ${SEGMENTED_SM}`}>
       {opt('gallery', 'Gallery', LayoutGrid)}
       {opt('speaker', 'Speaker', UserSquare)}
     </div>
@@ -86,7 +86,7 @@ function Speaker(p: Props) {
         {m.screen && p.screenStream ? (
           <div className="relative h-full w-full overflow-hidden rounded-[14px] border-2 border-black bg-[#16181C]" data-testid="meeting-screen">
             <ScreenVideo stream={p.screenStream} />
-            <span className="absolute bottom-2 left-2 rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-black">{p.screenName} is presenting</span>
+            <span className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-black">{p.screenName} is presenting</span>
           </div>
         ) : <Tile id={m.featured} p={p} size="stage" />}
       </div>

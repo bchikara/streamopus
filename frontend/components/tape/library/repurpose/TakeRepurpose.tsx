@@ -101,7 +101,7 @@ export function TakeRepurpose({ takeId, takeName, transcriptStatus }: { takeId: 
       ) : (
         <>
           <MakeAll takeId={takeId} takeName={takeName} s={s} onDraft={actions.put} />
-          <div role="radiogroup" aria-label="What to write" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`mt-3 w-fit max-w-full flex-wrap ${SEGMENTED}`}>
+          <div role="radiogroup" aria-label="What to write" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`mt-3 w-fit max-w-full ${SEGMENTED}`}>
             {KINDS.map((k) => (
               <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} tabIndex={kind === k.id ? 0 : -1} onClick={() => setKind(k.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px]`}>{k.label}</button>
             ))}

@@ -61,7 +61,7 @@ export function WhenPicker({ value, onChange, schedule, allowNow = true, label =
   ];
   return (
     <div className="space-y-2">
-      <div role="radiogroup" aria-label={label} className={`inline-flex flex-wrap ${SEGMENTED}`}>
+      <div role="radiogroup" aria-label={label} className={`inline-flex ${SEGMENTED}`}>
         {modes.map((m) => (
           <button key={m.v} type="button" role="radio" aria-checked={value.mode === m.v} onClick={() => onChange({ ...value, mode: m.v })} className={SEGMENT} data-testid={`when-${m.v}`}>{m.text}</button>
         ))}

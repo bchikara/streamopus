@@ -42,7 +42,7 @@ import { LIMITED_REASON } from '@/lib/stage/producerLimits';
  */
 
 const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere', refused: 'Not saved' } as const;
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, SEGMENTED_SM, SEGMENT_SM } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 const TOOL = `grid h-9 w-9 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
@@ -193,10 +193,10 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-black' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
           </>
         )}
-        <div role="radiogroup" aria-label="Canvas" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
+        <div role="radiogroup" aria-label="Canvas" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className={`ml-auto ${SEGMENTED_SM}`}>
           {CANVAS_MODES.map((m, i) => (
             <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} tabIndex={canvasMode === i ? 0 : -1} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
-              className={`rounded-full px-2.5 py-1 text-[13px] font-medium ${canvasMode === i ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{m.label}</button>
+              className={`${SEGMENT_SM} !px-2.5`}>{m.label}</button>
           ))}
         </div>
         {format !== 'landscape' && w.realDoc.scenes.find((s) => s.id === scene.id)?.[OVERRIDES[format]] && (

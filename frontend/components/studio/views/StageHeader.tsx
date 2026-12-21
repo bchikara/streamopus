@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui';
+import { BTN_SECONDARY, CHIP, SEGMENTED_SM, SEGMENT_SM } from '@/components/tape/ui';
 
 /**
  * The line above the stage, for the host and producers. StreamYard's studio
@@ -29,13 +29,13 @@ interface StageHeaderProps {
   self?: ReactNode;
 }
 
-const SEG = `rounded-full px-3 py-1 text-[13px] font-medium max-sm:min-h-11 max-sm:px-4 hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-checked:hover:bg-black ${FOCUS}`;
+const SEG = `${SEGMENT_SM} max-sm:min-h-11 max-sm:px-4`;
 
 export function StageHeader({ sceneName, onAir = false, onStageCount, view, onView, talk, self }: StageHeaderProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-1 pb-2.5">
       {sceneName ? (
-        <div role="radiogroup" aria-label="Stage shows" className="flex gap-0.5 rounded-full border-[1.5px] border-black bg-white p-0.5">
+        <div role="radiogroup" aria-label="Stage shows" className={SEGMENTED_SM}>
           {/* People first and by default: whoever joins sees the faces in the call; the stream's design view is one click away (owner, 2026-11-24). */}
           {([['people', 'People'], ['program', 'Stream view']] as const).map(([v, label]) => (
             <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => onView(v)}

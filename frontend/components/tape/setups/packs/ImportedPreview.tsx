@@ -38,7 +38,7 @@ export function ImportedPreview({ version, onBack, onUse, busy }: { version: Pac
           {overlay && <SampleGame />}
           <SceneRenderer tiles={TILES} scene={scene} scenes={scenes} mode="live" asset={assetUrl} brand={brand} transparent={overlay} />
         </div>
-        <div role="radiogroup" aria-label="Scenes in this pack" className={`mt-3 w-fit max-w-full flex-wrap ${SEGMENTED}`}>
+        <div role="radiogroup" aria-label="Scenes in this pack" className={`mt-3 w-fit max-w-full ${SEGMENTED}`}>
           {scenes.map((s, i) => <button key={s.id} type="button" role="radio" aria-checked={i === index} onClick={() => setIndex(i)} className={SEGMENT}>{s.name}</button>)}
         </div>
       </div>

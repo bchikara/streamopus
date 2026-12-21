@@ -3,7 +3,7 @@
 import { Loader2, Sparkles } from 'lucide-react';
 import { amountHint, cleanLine, cleanOn, editCleanAmount, modeOf, type CleanMode } from '@/lib/edit/cleanSound';
 import type { EditDoc } from '@/lib/edit/doc';
-import { FOCUS } from '@/components/tape/ui';
+import { SEGMENTED_SM, SEGMENT_SM } from '@/components/tape/ui';
 import { Switch } from '../../settings/parts';
 import type { Editor } from '../editor';
 import { CleanAmountSlider } from './CleanAmountSlider';
@@ -30,8 +30,8 @@ import { setHearOriginal, useCleanState, useHearOriginal } from './useCleanSound
  */
 
 const TONE: Record<string, string> = { working: 'text-[#4A4E55]', ready: 'text-black', failed: 'text-[#4A4E55]', none: '' };
-const PILL = `rounded-full px-3 py-1 text-[12px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
-const GROUP = 'inline-flex gap-0.5 rounded-full border-[1.5px] border-black bg-white p-0.5';
+const PILL = `${SEGMENT_SM} !text-[12px]`;
+const GROUP = `inline-flex ${SEGMENTED_SM}`;
 
 const MODES: Array<{ id: CleanMode; label: string }> = [{ id: 'studio', label: 'Studio sound' }, { id: 'clean', label: 'Noise only' }];
 
