@@ -17,6 +17,12 @@ const TAKE = '6af40471c845a38a4dc6ee31'; // e2e/support/seed-content-engine.cjs;
 const PAGES = ['/dashboard', '/dashboard/library', '/dashboard/publish', '/dashboard/publish?tab=comments', '/dashboard/tools', '/dashboard/setups', '/dashboard/settings', '/dashboard/schedule'];
 const PUBLIC = ['/', '/pricing', '/signin', '/signup'];
 
+/** A menu item clicked just before can still be navigating; a goto that lands on that is aborted, so try once more. */
+async function go(page: Page, path: string): Promise<void> {
+  await page.goto(path).catch(async () => { await page.waitForTimeout(1000); await page.goto(path); });
+  await settle(page);
+}
+
 async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
   await page.waitForTimeout(400);
@@ -35,7 +41,7 @@ async function openEach(page: Page, where: string, found: Array<OverflowIssue & 
     for (const i2 of await findOverflow(page)) found.push({ ...i2, at: `${where} > ${label || 'menu'}` });
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
-    if (!page.url().includes(where.split('?')[0])) { await page.goto(where); await settle(page); }
+    if (new URL(page.url()).pathname !== where.split('?')[0]) await go(page, where);
   }
 }
 
@@ -52,8 +58,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test('app pages and their menus', async ({ page }) => {
       test.setTimeout(600_000);
       const found: Array<OverflowIssue & { at: string }> = [];
-      await page.goto('/dashboard');
-      await settle(page);
+      await go(page, '/dashboard');
       // An edit can be made only when the seeded take exists: that also says the take page can open.
       const made = await api(page, 'POST', '/api/edits', { recordingId: TAKE, name: 'E2E ui overflow' }).catch(() => null);
       const edit = (made?.body as unknown as { edit?: { id: string } } | undefined)?.edit?.id;
@@ -61,14 +66,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       const pages = [...PAGES, ...(take ? [`/dashboard/library/${TAKE}`] : []), ...(edit ? [`/dashboard/edit/${edit}`] : [])];
       try {
         for (const path of pages) {
-          await page.goto(path);
-          await settle(page);
+          await go(page, path);
           for (const i of await findOverflow(page)) found.push({ ...i, at: path });
           await openEach(page, path, found);
         }
         // The app bar's own panels: Ask Cue (portalled), notifications, account.
-        await page.goto('/dashboard');
-        await settle(page);
+        await go(page, '/dashboard');
         for (const name of [/Ask Cue/, /Notifications/, /Account menu/]) {
           const b = page.locator('header').getByRole('button', { name }).first();
           if (!(await b.isVisible().catch(() => false))) continue;
@@ -113,8 +116,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         test.setTimeout(240_000);
         const found: Array<OverflowIssue & { at: string }> = [];
         for (const path of PUBLIC) {
-          await page.goto(path);
-          await settle(page);
+          await go(page, path);
           for (const i of await findOverflow(page)) found.push({ ...i, at: path });
         }
         expect(report(found), 'overflowing or clipped UI').toBe('');
