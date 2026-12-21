@@ -33,7 +33,7 @@ export function EntrySwitches({ sessionId }: { sessionId: string }) {
     if (r.body?.room) setRoom(r.body.room);
     else { setRoom(before); setError(r.body?.message ?? 'That did not save. Try again.'); }
   };
-  const ask = room.askToJoin !== false;
+  const ask = room.askToJoin === true;
 
   return (
     <section className="space-y-2" aria-label="Who gets in">

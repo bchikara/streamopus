@@ -6,7 +6,7 @@ export interface MeetingRoomState {
   sessionId: string;
   locked: boolean;
   waitingRoom: boolean;
-  /** People with no seat may ask to join from the studio address (unset on older backends = on). */
+  /** People with no seat may ask to join from the studio address (unset = off). */
   askToJoin?: boolean;
   recording: boolean;
   /** Tiles a page on a desktop (backend MEETING_PAGE_SIZE). */

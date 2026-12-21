@@ -13,4 +13,4 @@ const base = (ref: string) => `/api/sessions/${encodeURIComponent(ref)}/ask-to-j
 
 export const askToJoin = (ref: string) => call<AskAnswer>(base(ref), { method: 'POST' });
 export const askStatus = (ref: string) => call<AskAnswer>(base(ref));
-export const cancelAsk = (ref: string) => call<{ withdrawn?: boolean }>(base(ref), { method: 'DELETE' });
+export const cancelAsk = (ref: string) => call<AskAnswer>(base(ref), { method: 'DELETE' });

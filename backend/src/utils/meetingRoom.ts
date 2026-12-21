@@ -29,7 +29,9 @@
  *   seat who opens the studio address may knock (`source: 'ask'`). Their
  *   knock lapses after ASK_TTL_MS, a denial holds them off for
  *   ASK_COOLDOWN_MS (not for good, as a link knock's denial does), and the
- *   host can turn asking off per session (`askToJoin`, unset = on).
+ *   host can turn asking off per session (`askToJoin`). Unset reads as OFF
+ *   (security review 2026-12-20): only sessions made after the feature
+ *   start with it on (`startingRoom`, env ASK_TO_JOIN_DEFAULT).
  *   Turning the waiting room off lets in link knocks only: an ask-knock is a
  *   stranger and always needs a person's yes.
  *
@@ -38,7 +40,7 @@
 
 export interface MeetingRoomSettings { locked: boolean; waitingRoom: boolean; askToJoin: boolean }
 
-export const MEETING_ROOM_DEFAULTS: MeetingRoomSettings = { locked: false, waitingRoom: false, askToJoin: true };
+export const MEETING_ROOM_DEFAULTS: MeetingRoomSettings = { locked: false, waitingRoom: false, askToJoin: false };
 
 /** An ask-knock lapses after this long; they can ask again. */
 export const ASK_TTL_MS = 10 * 60 * 1000;
@@ -48,11 +50,12 @@ export const ASK_COOLDOWN_MS = 30 * 60 * 1000;
 /**
  * The room a new session starts with. A meeting has its waiting room only
  * when asked for; a studio has it unless asked not to, by `studioDefault`
- * (env STUDIO_WAITING_ROOM_DEFAULT, on).
+ * (env STUDIO_WAITING_ROOM_DEFAULT, on). Ask to join is written on every new
+ * session as `askDefault` (env ASK_TO_JOIN_DEFAULT, on), since unset means off.
  */
-export function startingRoom(kind: unknown, asked: unknown, studioDefault: boolean): { locked: false; waitingRoom: boolean } {
-  if (kind === 'meeting') return { locked: false, waitingRoom: asked === true };
-  return { locked: false, waitingRoom: typeof asked === 'boolean' ? asked : studioDefault };
+export function startingRoom(kind: unknown, asked: unknown, studioDefault: boolean, askDefault: boolean): { locked: false; waitingRoom: boolean; askToJoin: boolean } {
+  if (kind === 'meeting') return { locked: false, waitingRoom: asked === true, askToJoin: askDefault };
+  return { locked: false, waitingRoom: typeof asked === 'boolean' ? asked : studioDefault, askToJoin: askDefault };
 }
 
 /** The most people one meeting keeps waiting at once (denied people are not counted); later knocks are told the lobby is full. */
@@ -62,7 +65,7 @@ const ID = /^[0-9a-f]{24}$/i;
 
 export function meetingRoomOf(stored: unknown): MeetingRoomSettings {
   const s = (stored && typeof stored === 'object' ? stored : {}) as { locked?: unknown; waitingRoom?: unknown; askToJoin?: unknown };
-  return { locked: s.locked === true, waitingRoom: s.waitingRoom === true, askToJoin: s.askToJoin !== false };
+  return { locked: s.locked === true, waitingRoom: s.waitingRoom === true, askToJoin: s.askToJoin === true };
 }
 
 const SWITCHES = new Set(['locked', 'waitingRoom', 'askToJoin']);

@@ -12,13 +12,14 @@ ok('already on the crew: admitted', viewOfAnswer(a(200, { status: 'admitted' }),
 ok('let in while waiting: admitted', viewOfAnswer(a(200, { status: 'admitted' }), true) === 'admitted');
 ok('turned away: denied', viewOfAnswer(a(200, { status: 'denied' }), true) === 'denied');
 ok('asking again while held off: denied', viewOfAnswer(a(403, { status: 'denied' }), false) === 'denied');
-ok('refused: one calm line, no reason', viewOfAnswer(a(403, { status: 'unavailable' }), false) === 'unavailable');
+ok('any address answers waiting: the page waits (no "cannot ask here" state)', viewOfAnswer(a(202, { status: 'waiting' }), false) === 'waiting');
+ok('expired: ask again', viewOfAnswer(a(200, { status: 'expired' }), true) === 'lapsed');
+ok('expired on reload: ask again', viewOfAnswer(a(200, { status: 'expired' }), false) === 'lapsed');
 ok('a link guest identity: sign in', viewOfAnswer(a(403, { status: 'needs-account' }), false) === 'needs-account');
 ok('rate limited: try later', viewOfAnswer(a(429, { status: 'slow-down' }), false) === 'busy');
 ok('rate limited without a body: try later', viewOfAnswer(a(429, null), false) === 'busy');
-ok('waiting list full: try later', viewOfAnswer(a(503, { status: 'full' }), false) === 'busy');
 ok('never asked: the Ask button', viewOfAnswer(a(200, { status: 'none' }), false) === 'idle');
-ok('ask lapsed or ended while waiting: ask again', viewOfAnswer(a(200, { status: 'none' }), true) === 'lapsed');
+ok('withdrawn elsewhere while waiting: ask again', viewOfAnswer(a(200, { status: 'none' }), true) === 'lapsed');
 ok('lost connection while waiting: keep waiting', viewOfAnswer(a(0, null), true) === 'waiting');
 ok('lost connection before asking: the Ask button', viewOfAnswer(a(0, null), false) === 'idle');
 

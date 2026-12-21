@@ -20,7 +20,7 @@ const t = (name: string, ok: boolean): void => {
 };
 
 const A = 'a'.repeat(24), B = 'b'.repeat(24), C = 'c'.repeat(24), D = 'd'.repeat(24), E = 'e'.repeat(24);
-const open = { locked: false, waitingRoom: false, askToJoin: true };
+const open = { locked: false, waitingRoom: false, askToJoin: false };
 const lobby = { locked: false, waitingRoom: true, askToJoin: true };
 const locked = { locked: true, waitingRoom: true, askToJoin: true };
 
@@ -36,10 +36,12 @@ t('waiting room: someone new knocks', entryVerdict({ kind: 'meeting', room: lobb
 t('locked: someone new is refused', entryVerdict({ kind: 'meeting', room: locked, seated: false }) === 'locked');
 t('the seated come back in even when locked', entryVerdict({ kind: 'meeting', room: locked, seated: true }) === 'enter');
 
-t('stored settings read safely', JSON.stringify(meetingRoomOf({ locked: 'yes', waitingRoom: true, askToJoin: 'no' })) === JSON.stringify({ locked: false, waitingRoom: true, askToJoin: true }));
+t('stored settings read safely', JSON.stringify(meetingRoomOf({ locked: 'yes', waitingRoom: true, askToJoin: 'yes' })) === JSON.stringify({ locked: false, waitingRoom: true, askToJoin: false }));
 t('missing settings are open', JSON.stringify(meetingRoomOf(undefined)) === JSON.stringify(open));
 t('patch: askToJoin', JSON.stringify(readMeetingRoomPatch({ askToJoin: false })) === JSON.stringify({ askToJoin: false }));
 t('ask to join off is read', meetingRoomOf({ askToJoin: false }).askToJoin === false);
+t('ask to join unset (a session from before the feature) is off', meetingRoomOf({ locked: false, waitingRoom: true }).askToJoin === false && meetingRoomOf(undefined).askToJoin === false);
+t('ask to join on only when stored true', meetingRoomOf({ askToJoin: true }).askToJoin === true);
 t('patch: both switches', JSON.stringify(readMeetingRoomPatch({ locked: true, waitingRoom: false })) === JSON.stringify({ locked: true, waitingRoom: false }));
 t('patch: unknown key refused', typeof readMeetingRoomPatch({ locked: true, role: 'host' }) === 'string');
 t('patch: non-boolean refused', typeof readMeetingRoomPatch({ locked: 'true' }) === 'string');
@@ -101,10 +103,11 @@ t('ask: denied lately holds them off', askCoolingOff([{ userId: A, at: new Date(
 t('ask: the hold ends after the cooldown', !askCoolingOff([{ userId: A, at: new Date(NOW - ASK_COOLDOWN_MS) }], A, NOW));
 t('ask: someone else denied does not hold them', !askCoolingOff([{ userId: B, at: new Date(NOW) }], A, NOW));
 t('ask: nothing stored holds nobody', !askCoolingOff(undefined, A, NOW));
-t('new studio: waiting room on by default', startingRoom('show', undefined, true).waitingRoom === true);
-t('new studio: the default can be off', startingRoom('show', undefined, false).waitingRoom === false);
-t('new studio: asked off stays off', startingRoom('show', false, true).waitingRoom === false);
-t('new meeting: only when asked', startingRoom('meeting', undefined, true).waitingRoom === false && startingRoom('meeting', true, false).waitingRoom === true);
+t('new studio: waiting room on by default', startingRoom('show', undefined, true, true).waitingRoom === true);
+t('new studio: the default can be off', startingRoom('show', undefined, false, true).waitingRoom === false);
+t('new studio: asked off stays off', startingRoom('show', false, true, true).waitingRoom === false);
+t('new meeting: only when asked', startingRoom('meeting', undefined, true, true).waitingRoom === false && startingRoom('meeting', true, false, true).waitingRoom === true);
+t('new sessions store Ask to join from the env default', startingRoom('show', undefined, true, true).askToJoin === true && startingRoom('meeting', undefined, true, false).askToJoin === false);
 
 t('limits: defaults on junk', JSON.stringify(clientLimits({ pageSize: NaN, topSpeakers: NaN })) === JSON.stringify({ pageSize: 25, topSpeakers: 5 }));
 t('limits: clamped', JSON.stringify(clientLimits({ pageSize: 400, topSpeakers: 0 })) === JSON.stringify({ pageSize: 49, topSpeakers: 1 }));

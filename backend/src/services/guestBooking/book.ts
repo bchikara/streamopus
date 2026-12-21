@@ -57,7 +57,7 @@ async function createSession(page: IBookingPage, input: BookInput, showName: str
   const times = sessionTimes(input.start, page.durationMin, page.timezone);
   const session = await Session.create({
     userId: page.userId, projectId: page.projectId, name: `${input.guest.name} on ${showName}`.slice(0, 120), kind: 'show',
-    meetingRoom: startingRoom('show', undefined, env.STUDIO_WAITING_ROOM_DEFAULT),
+    meetingRoom: startingRoom('show', undefined, env.STUDIO_WAITING_ROOM_DEFAULT, env.ASK_TO_JOIN_DEFAULT),
     ...times, timezone: page.timezone, description: `Guest booking: ${input.guest.name}`,
     invitees: [{ email: input.guest.email, role: 'guest', invitedAt: now, remindersOffAt: now }], status: 'scheduled',
   });

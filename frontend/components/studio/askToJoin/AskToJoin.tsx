@@ -13,8 +13,9 @@ import { askStatus, askToJoin, cancelAsk, viewOfAnswer, type AskView } from '@/l
  * one button sends the request, then one calm line ("Asking to be let in")
  * with Cancel, and the page moves on by itself the moment the host says yes.
  * Zoom's waiting room: no countdown, no spinner racing toward failure. The
- * page shows nothing about the session (no title, no host, no people) until
- * they are let in. Asks every few seconds while waiting; the server says only
+ * page shows nothing about the session (no title, no host, no people, not
+ * even whether the address is a real, open session: every ask waits the same
+ * way, backend services/askToJoin.ts) until they are let in. Asks every few seconds while waiting; the server says only
  * this person's own status.
  */
 
@@ -35,25 +36,23 @@ function Shell({ title, line, children, testId, live, icon }: { title: string; l
 
 function useAsk(ref: string, onAdmitted: () => void) {
   const [view, setView] = useState<AskView>('idle');
-  const [recording, setRecording] = useState(false);
   const [note, setNote] = useState('');
   const waiting = useRef(false);
-  const apply = useCallback((v: AskView, rec?: boolean) => {
+  const apply = useCallback((v: AskView) => {
     waiting.current = v === 'waiting';
-    setRecording(rec === true);
     setView(v);
     if (v === 'admitted') onAdmitted();
   }, [onAdmitted]);
 
   // A reload while waiting picks the wait back up.
   useEffect(() => {
-    void askStatus(ref).then((r) => { if (r.body?.status && r.body.status !== 'none') apply(viewOfAnswer(r, false), r.body.recording); });
+    void askStatus(ref).then((r) => { if (r.body?.status && r.body.status !== 'none') apply(viewOfAnswer(r, false)); });
   }, [ref, apply]);
 
   useEffect(() => {
     if (view !== 'waiting') return;
     const t = window.setInterval(() => {
-      void askStatus(ref).then((r) => { if (waiting.current) apply(viewOfAnswer(r, true), r.body?.recording); });
+      void askStatus(ref).then((r) => { if (waiting.current) apply(viewOfAnswer(r, true)); });
     }, EVERY_MS);
     return () => window.clearInterval(t);
   }, [view, ref, apply]);
@@ -65,7 +64,7 @@ function useAsk(ref: string, onAdmitted: () => void) {
     if (r.status === 0) { setNote('Can’t reach Cue right now. Try again in a moment.'); setView('idle'); return; }
     const v = viewOfAnswer(r, false);
     if (v === 'busy') setNote(r.body?.message ?? 'Try again in a few minutes.');
-    apply(v, r.body?.recording);
+    apply(v);
   };
   const cancel = async () => {
     waiting.current = false;
@@ -73,28 +72,24 @@ function useAsk(ref: string, onAdmitted: () => void) {
     setNote('You stopped asking.');
     setView('idle');
   };
-  return { view, recording, note, ask, cancel };
+  return { view, note, ask, cancel };
 }
 
 export function AskToJoin({ studioRef, name, onAdmitted }: { studioRef: string; name: string; onAdmitted: () => void }) {
-  const { view, recording, note, ask, cancel } = useAsk(studioRef, onAdmitted);
+  const { view, note, ask, cancel } = useAsk(studioRef, onAdmitted);
   const signIn = `/signin?redirect=${encodeURIComponent(`/studio/${studioRef}`)}`;
 
   if (view === 'waiting' || view === 'admitted') {
     return (
       <Shell title="Waiting for the host to let you in" line={`They see your name, ${name}. Keep this page open.`} testId="ask-waiting" live
         icon={<span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full border-2 border-black bg-[#C7F000]"><Hourglass size={20} aria-hidden /></span>}>
-        {recording && (
-          <p className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold" data-testid="ask-recording">
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />This session is being recorded
-          </p>
-        )}
+        {/* Nothing about the session before they are let in (not even whether it records); the green room says it once they are in. */}
+        <p className="text-[13px] text-[#4A4E55]" data-testid="ask-may-record">The host may record this session. You’ll be told before you go in.</p>
         <button type="button" onClick={() => void cancel()} className={BTN_SECONDARY} data-testid="ask-cancel">Cancel</button>
       </Shell>
     );
   }
   if (view === 'denied') return <Shell title="The host didn’t let you in" line="You can ask again later, or ask the host for the join link." testId="ask-denied" live />;
-  if (view === 'unavailable') return <Shell title="You can’t ask to join this session" line="Open the join link the host sent you to get a seat." testId="ask-unavailable" />;
   if (view === 'needs-account') {
     return (
       <Shell title="Sign in to ask to join" line="Asking to join needs your Cue account, so the host knows who is asking." testId="ask-needs-account">
@@ -105,7 +100,7 @@ export function AskToJoin({ studioRef, name, onAdmitted }: { studioRef: string; 
   const lapsed = view === 'lapsed';
   return (
     <Shell title={lapsed ? 'Nobody answered yet' : 'You are not on this session yet'}
-      line={lapsed ? 'Your request ran out after 10 minutes. You can ask again.' : 'Ask the host to let you in, or open the join link they sent you.'} testId="ask-idle">
+      line={lapsed ? 'Your request ran out. You can ask again, or ask the host for the join link.' : 'Ask the host to let you in, or open the join link they sent you.'} testId="ask-idle">
       <button type="button" onClick={() => void ask()} disabled={view === 'asking'} className={BTN_PRIMARY} data-testid="ask-to-join">
         {view === 'asking' && <Loader2 size={16} className="animate-spin" aria-hidden />}{lapsed ? 'Ask again' : 'Ask to join'}
       </button>

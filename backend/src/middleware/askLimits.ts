@@ -13,7 +13,9 @@ import { RedisRateLimitStore } from './rateLimitStore';
  * - reading one's own status (the waiting page asks every few seconds):
  *   400 in 15 minutes per person.
  *
- * Rules exported so the check can read them (__checks__/ask-to-join-db.check.ts).
+ * On top of these, services/askToJoin.ts caps distinct studio addresses per
+ * account a day (ASK_REFS_PER_DAY). Rules exported so the check can read them
+ * (services/__checks__/ask-to-join-db.check.ts).
  */
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;

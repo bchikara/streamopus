@@ -69,7 +69,7 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       // A team meeting: live transcript, nothing recorded (services/meetingLive.ts).
       kind: kind === 'meeting' ? 'meeting' : 'show',
       // The waiting room: a meeting only when asked; a studio unless asked not to (utils/meetingRoom.ts startingRoom).
-      meetingRoom: startingRoom(kind, waitingRoom, env.STUDIO_WAITING_ROOM_DEFAULT),
+      meetingRoom: startingRoom(kind, waitingRoom, env.STUDIO_WAITING_ROOM_DEFAULT, env.ASK_TO_JOIN_DEFAULT),
       // How the meeting starts (mtg-plain-call): a plain call unless 'on' was chosen; always written so the
       // unset value keeps meaning "a session from before the choice" (notes on).
       ...(kind === 'meeting' ? { meetingNotes: readNotesChoice(meetingNotes) } : {}),
