@@ -51,8 +51,9 @@ async function main(): Promise<void> {
     const plain = await Export.create({ ...base, name: 'Cut', resolution: '1080p' });
     const token = await rp.shareReviewPreview(preview._id);
     check(typeof token === 'string' && token.length > 20, 'a finished preview gets a review link');
-    const link = await ShareLink.findOne({ exportId: preview._id }).lean<{ access: string; expiresAt?: Date }>();
+    const link = await ShareLink.findOne({ exportId: preview._id }).lean<{ access: string; expiresAt?: Date; stack?: boolean }>();
     check(link?.access === 'comment' && Boolean(link.expiresAt), 'with the asked access and expiry', link);
+    check(link?.stack !== true, 'a review-preview link never stacks', link?.stack);
     check(await rp.shareReviewPreview(preview._id) === null && await ShareLink.countDocuments({ exportId: preview._id }) === 1, 'only once');
     check(await Notification.countDocuments({ userId: me._id, dedupeKey: `review_preview:${preview._id}` }) === 1, 'whoever asked is told, with the link');
     check(await rp.shareReviewPreview(plain._id) === null && await ShareLink.countDocuments({ exportId: plain._id }) === 0, 'an ordinary export gets no link');

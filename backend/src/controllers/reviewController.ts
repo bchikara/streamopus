@@ -17,7 +17,7 @@ import { markReviewer } from '../services/review/reviewPresence';
 import { pushCommentChange } from '../services/review/commentPush';
 import { reviewPassOk, unlockLink } from '../services/review/linkPassword';
 import { recordShareActivity } from '../services/review/shareActivity';
-import { commentsOfVersion, pickVersion, type VersionView } from '../services/review/versionStack';
+import { commentsOfVersion, pickVersion, versionAllowed, type VersionView } from '../services/review/versionStack';
 
 /**
  * The public review page's API (/review/<token>): no account needed. The
@@ -43,6 +43,8 @@ export async function openedReview(req: Request, res: Response): Promise<Opened 
   const found = await shareByToken(req.params.token);
   if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return null; }
   const picked = await pickVersion(found.share, req.query.v);
+  // Not stacked: `?v=` may only name the link's own export; a newer one was never shared.
+  if (!picked && !versionAllowed(found.share, req.query.v)) { res.status(404).json({ success: false, message: 'That version is not shared on this link', state: 'missing' }); return null; }
   const target = picked?.target ?? await targetOfShare(found.share);
   if (!target) { res.status(410).json({ success: false, message: 'What was shared here is no longer available', state: 'closed' }); return null; }
   const userId = req.user?.userId ? String(req.user.userId) : null;

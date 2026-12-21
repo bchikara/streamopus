@@ -49,7 +49,7 @@ export async function listShares(s: StreamRef): Promise<ShareLinkView[] | Failur
 }
 
 export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string; allowDownload?: boolean; stack?: boolean } = {}): Promise<ShareLinkView | Failure> {
-  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true, ...(extra.stack === false ? { stack: false } : {}) })) as Body;
+  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true, stack: extra.stack === true })) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link was not made. Try again.');
 }
 

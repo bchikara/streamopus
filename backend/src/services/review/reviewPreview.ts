@@ -64,7 +64,7 @@ export async function shareReviewPreview(exportId: unknown): Promise<string | nu
     // Checked again when the link is made: the maker may have lost access (or become only a guest) while it rendered.
     if (!(await mayShareFromShow(String(row.userId), t.projectId))) { logger.warn('Review preview link not made: no longer allowed', { exportId: String(row._id) }); return null; }
     const days = row.reviewShare.expiresInDays;
-    const made = await createShare(t, 'export', { access: row.reviewShare.access, expiresAt: days ? new Date(Date.now() + days * 86_400_000) : null, password: null, allowDownload: false, stack: true });
+    const made = await createShare(t, 'export', { access: row.reviewShare.access, expiresAt: days ? new Date(Date.now() + days * 86_400_000) : null, password: null, allowDownload: false, stack: false });
     if ('error' in made) { logger.warn('Review preview link not made', { exportId: String(row._id), error: made.error }); return null; }
     await Export.updateOne({ _id: row._id }, { $set: { 'reviewShare.linkId': made.share._id } });
     await notify(String(row.userId), 'export_ready', {

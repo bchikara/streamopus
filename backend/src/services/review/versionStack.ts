@@ -11,7 +11,8 @@ import type { CommentLean } from './comments';
  * same edit and owner that are ready and not trashed are versions
  * (exportTarget checks each). Comments stay with the version they were
  * written on (`Comment.exportId`); the editor's own comments (no export) show
- * on the newest. A link made before stacking keeps showing its one export.
+ * on the newest. Stacking is opt-in when the link is made (off by default):
+ * an unstacked link shows its one export and nothing newer (versionAllowed).
  */
 
 export const MAX_VERSIONS = 10;
@@ -42,6 +43,15 @@ export async function pickVersion(s: Stackable, v: unknown): Promise<{ target: T
   if (!all.length) return null;
   const hit = (typeof v === 'string' && all.find((x) => x.view.id === v)) || all[0];
   return { target: hit.target, versions: all.map((x) => x.view), current: hit.view };
+}
+
+/**
+ * An unstacked link may be asked only for the export it was made for: any
+ * other `?v=` (a newer export of the same edit, or anything else) is refused.
+ */
+export function versionAllowed(s: Stackable, v: unknown): boolean {
+  if (v === undefined) return true;
+  return s.kind === 'export' && Boolean(s.exportId) && typeof v === 'string' && v === String(s.exportId);
 }
 
 /**
