@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { platformFields } from '../../publisher/rules';
 import { clipText } from '../fence';
-import { ask, isId, list, num, schema, str } from './http';
+import { ask, draftClip, isId, isoOf, list, num, schema, str } from './http';
 import type { CatalogTool, PreparedAction, ToolContext } from './types';
 
 /**
@@ -127,8 +127,8 @@ const approveDraft: CatalogTool = {
     const d = list(r.body.drafts).find((x) => x.id === input.draft_id);
     if (!d) return { error: 'No pending Publisher draft with that id.' };
     return {
-      summary: `Approve the Publisher's ${str(d.platform)} draft for clip ${str((d.clip as Record<string, unknown> | undefined)?.id)}`,
-      preview: { platform: str(d.platform), account_id: str(d.accountId), proposed_at: d.proposedAt ?? null, fields: d.fields ?? {} },
+      summary: `Approve the Publisher's ${str(d.platform)} draft for clip ${draftClip(d).id}`,
+      preview: { platform: str(d.platform), account_id: str(d.accountId), proposed_at: isoOf(d.proposedAt), fields: d.fields && typeof d.fields === 'object' ? d.fields : {} },
       call: { method: 'POST', path: `/api/social/publisher/drafts/${input.draft_id}/approve`, body: {} },
     };
   },

@@ -41,7 +41,7 @@ export interface IShareLink extends Document {
   passVer?: number;
   /** Reviewers may download the file (collab-link-download-toggle). Off for new links; absent on older links = off (they never had a download button). */
   allowDownload?: boolean;
-  /** Export link that follows its edit's newest export, older ones selectable (collab-link-version-stack, services/review/versionStack.ts). New export links of an edit: on; older links: absent = their one export. */
+  /** Export link that follows its edit's newest export, older ones selectable (collab-link-version-stack, services/review/versionStack.ts). Opt-in when the link is made (off by default; absent = off): an unstacked link shows only its one export, and `?v=` for any other export is a 404. Review-preview links never stack. */
   stack?: boolean;
   createdAt: Date;
   updatedAt: Date;

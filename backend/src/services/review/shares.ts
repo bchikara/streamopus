@@ -63,7 +63,7 @@ export function parseNewShare(b: unknown, now = Date.now()): NewShare | { error:
   if ('error' in pass) return pass;
   if (body.allowDownload !== undefined && typeof body.allowDownload !== 'boolean') return { error: 'allowDownload must be true or false' };
   if (body.stack !== undefined && typeof body.stack !== 'boolean') return { error: 'stack must be true or false' };
-  return { access, expiresAt, password: pass.password, allowDownload: body.allowDownload === true, stack: body.stack !== false };
+  return { access, expiresAt, password: pass.password, allowDownload: body.allowDownload === true, stack: body.stack === true };
 }
 
 export async function createShare(t: Target, kind: 'take' | 'export', input: NewShare): Promise<{ share: ShareLean; token: string } | { error: string; status: number }> {

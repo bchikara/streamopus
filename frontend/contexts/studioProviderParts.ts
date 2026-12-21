@@ -42,6 +42,7 @@ export interface ManagerDeps {
   setFlags: (camOn: boolean, micOn: boolean) => void;
   onScreenShareEnded: () => void;
   onDeviceLost: (source: 'camera' | 'microphone') => void;
+  onDeviceFailed: (source: 'camera' | 'microphone', error: Error) => void;
   stopStudio: (why: StudioRemoval) => void;
 }
 
@@ -131,6 +132,7 @@ export function managerCallbacks(d: ManagerDeps): LiveKitCallbacks {
       d.socket?.emit('screen-share-stopped', { sessionId: d.sessionIdRef.current });
     },
     onLocalTrackEnded: (source) => d.onDeviceLost(source),
+    onDeviceFailed: (source, error) => d.onDeviceFailed(source, error),
     onEffectFallback: (message) => d.showToast('info', message),
     onReplaced: () => d.stopStudio('replaced'),
     onIdentityChanged: () => d.stopStudio('identity-changed'),

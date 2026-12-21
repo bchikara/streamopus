@@ -18,6 +18,7 @@ import { withoutShare } from '@/lib/stage/noShare';
 import { DEFAULT_BRAND, brandColor, brandFont, brandLayer, type Brand } from '@/lib/stage/brand';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 import { isPlaceholderHandle } from '@/lib/stage/placeholderHandle';
+import { layerKeys } from '@/lib/stage/layerKeys';
 
 /**
  * Draws a scene's layers bottom to top, each with its own transform, crop,
@@ -329,9 +330,12 @@ export function LayerStage({ scene: designed, people, screen, screens, mode, acc
     people: placePeople(scene, people), screen, screens, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
     scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output, decorate,
   };
+  // Keyed by what each layer shows (lib/stage/layerKeys.ts): an edit or a cut to another scene keeps every camera, screen and page element.
+  const drawn = scene.layers.filter((l) => l.visible);
+  const keys = layerKeys(drawn, sourceKey);
   return (
     <>
-      {scene.layers.filter((l) => l.visible).map((layer) => <LayerFrame key={layer.id} layer={layer} ctx={ctx} />)}
+      {drawn.map((layer, i) => <LayerFrame key={keys[i]} layer={layer} ctx={ctx} />)}
     </>
   );
 }

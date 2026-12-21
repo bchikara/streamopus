@@ -1,14 +1,16 @@
 /**
  * collab-link-version-stack: one review link, every version of an edit
  * (services/review/versionStack.ts, ShareLink.stack).
- * - a new export link stacks: it shows the edit's newest finished export and
+ * - stacking is opt-in: a link made without `stack: true` does not stack
+ * - a stacked link shows the edit's newest finished export and
  *   lists the older ones, newest first, numbered
  * - `?v=` picks an older version (media, download and comments follow it);
  *   an unknown or foreign id falls back to the newest
  * - comments stay with their version; the editor's own comments show on the
  *   newest; replies follow their thread
  * - a new export becomes the newest at once
- * - a link made with stack off keeps its one export
+ * - a link made with stack off keeps its one export; `?v=` naming any other
+ *   export (a newer one of the same edit, or unknown) is 404 on every route
  *
  *   run (from backend/):  npx tsx src/services/review/__checks__/review-versions-db.check.ts
  *   needs: CHECK_MONGO_URI, redis-server on the PATH.
@@ -25,8 +27,10 @@ const bodies = (b: Record<string, unknown>) => ((b.comments ?? []) as Row[]).map
 async function main(): Promise<void> {
   const h = await startReview('review-versions');
   const { f, port } = h;
-  const link = await makeLink(h, { kind: 'export', id: f.oldExport });
-  check(link.share.stack === true, 'a new export link stacks');
+  const plain = await makeLink(h, { kind: 'export', id: f.oldExport });
+  check(plain.share.stack === false, 'a new export link does not stack unless asked');
+  const link = await makeLink(h, { kind: 'export', id: f.oldExport, stack: true });
+  check(link.share.stack === true, 'a link made with stack: true stacks');
   const base = `/api/review/${link.token}`;
   const page = await call(port, 'GET', base, { key: KEY });
   const versions = page.body.versions as V[];
@@ -60,6 +64,19 @@ async function main(): Promise<void> {
   const single = await makeLink(h, { kind: 'export', id: f.oldExport, stack: false });
   const s = await call(port, 'GET', `/api/review/${single.token}`, { key: KEY });
   check(single.share.stack === false && (s.body.versions as V[]).length === 0 && s.body.version === null && s.body.title === 'Cut v1', 'stack off keeps its one export', s.body.title);
+  const sb = `/api/review/${single.token}`;
+  const own = await call(port, 'GET', `${sb}?v=${f.oldExport}`, { key: KEY });
+  check(own.status === 200 && own.body.title === 'Cut v1', 'stack off: ?v= of its own export opens', own.status);
+  const paths = ['', '/comments', '/media/video', '/download', '/here'];
+  for (const p of paths) {
+    const method = p === '/here' ? 'POST' : 'GET';
+    const newer = await call(port, method, `${sb}${p}?v=${f.newExport}`, { key: KEY, as: p === '/download' ? f.ownerToken : undefined });
+    check(newer.status === 404, `stack off: ?v=<newer> on ${p || 'the page'} is 404`, newer.status);
+  }
+  const posted = await call(port, 'POST', `${sb}/comments?v=${f.newExport}`, { key: KEY, body: { name: 'Rita', body: 'sneaky', at: 1 } });
+  check(posted.status === 404, 'stack off: a comment on a newer version is 404', posted.status);
+  const junk = await call(port, 'GET', `${sb}?v=${String(new mongoose.Types.ObjectId())}`, { key: KEY });
+  check(junk.status === 404, 'stack off: an unknown ?v= is 404, not the link target', junk.status);
   const take = await makeLink(h, { kind: 'take', id: f.recording });
   check(take.share.stack === false, 'a take link never stacks');
 

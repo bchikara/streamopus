@@ -86,3 +86,33 @@ test('the host leaves a guest\'s camera out of the take, the guest is told, and 
   await expect.poll(() => volumes(guest), { timeout: 30_000 }).not.toContain(0.5);
   await ctx.close();
 });
+
+/** Every chip of a row sits inside the row's card (owner bug: the third chip ran past the border). */
+const chipsInside = (page: Page, rowId: string) => page.evaluate((id) => {
+  const row = document.querySelector(`[data-testid="${id}"]`);
+  if (!row) return false;
+  const box = row.getBoundingClientRect();
+  return [...row.querySelectorAll('button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left - 0.5 && r.right <= box.right + 0.5; });
+}, rowId);
+
+test('What\'s recorded lists only what each person is sending, and the chips fit the card on desktop and phone', async ({ page: host }) => {
+  test.setTimeout(180_000);
+  await host.setViewportSize({ width: 1440, height: 900 });
+  await hostEntersStudio(host);
+  const hostId = mongo(`print(String(db.users.findOne({email:"${E2E.email}"})._id))`);
+  await host.getByRole('button', { name: 'Recording options' }).click();
+  const row = host.getByRole('dialog', { name: 'Recording options' }).getByTestId(`record-row-${hostId}`);
+  const camera = row.getByRole('button', { name: /'s camera$/ });
+  await expect(camera).toBeVisible({ timeout: 30_000 });
+  await expect(camera).toContainText('Camera');
+  await expect(row.getByRole('button', { name: /'s microphone$/ })).toContainText('Microphone');
+  // Nothing is shared, so no screen chip.
+  await expect(row.getByRole('button', { name: /'s screen$/ })).toHaveCount(0);
+  await expect(row.getByText('Screen', { exact: true })).toHaveCount(0);
+  await expect(row.getByTestId('record-row-summary')).toHaveText('All recorded');
+  // The UI audit measured the chips 13 px past the card at 1440 px, and the owner saw it on a phone.
+  expect(await chipsInside(host, `record-row-${hostId}`)).toBe(true);
+  await host.setViewportSize({ width: 390, height: 844 });
+  await expect(row.getByRole('button', { name: /'s camera$/ })).toBeVisible();
+  expect(await chipsInside(host, `record-row-${hostId}`)).toBe(true);
+});

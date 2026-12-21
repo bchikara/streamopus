@@ -40,7 +40,7 @@ test('network drop mid-take: guest keeps recording, sees the offline line, full-
   const since = Date.now();
   await host.getByRole('button', { name: /^Record$/ }).click();
   await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
-  await expect(guest.getByText('You’re being recorded', { exact: true })).toBeVisible();
+  await expect(guest.getByTestId('recording-notice').getByText('You’re being recorded', { exact: true })).toBeVisible();
   const recordStartedAt = Date.now();
   await guest.waitForTimeout(10_000);
 
@@ -59,7 +59,7 @@ test('network drop mid-take: guest keeps recording, sees the offline line, full-
   const recordedSec = (Date.now() - recordStartedAt) / 1000;
   // The guest records until the room's stop reaches them; their line changes in the same handler that stops the recorder,
   // so the time until it changes bounds how much longer their track may run than the host's.
-  await expect(guest.getByText('You’re being recorded', { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  await expect(guest.getByTestId('recording-notice').getByText('You’re being recorded', { exact: true })).toHaveCount(0, { timeout: 30_000 });
   const guestStopLagSec = (Date.now() - stopClickedAt) / 1000;
 
   await expect(guest.getByText('Safe to close · your recording is saved').first()).toBeVisible({ timeout: 150_000 });

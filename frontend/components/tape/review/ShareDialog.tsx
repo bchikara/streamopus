@@ -16,6 +16,9 @@ import { LinkActivity } from './LinkActivity';
  * with Copy, its access, and Turn off (revoke, at once). Whoever opens it
  * needs no account: they type a name to comment. An optional password
  * (Frame.io's passphrase, Vimeo's private link) is set here or later per link.
+ * "Show newer versions on this link" follows Frame.io's per-link "show all
+ * versions" switch: off by default, so a reviewer sees only the export the
+ * owner chose; on, later exports of the edit appear on the same link.
  */
 
 export interface ShareChoice { kind: 'take' | 'export'; id: string; label: string }
@@ -67,6 +70,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
   const [days, setDays] = useState<number | null>(null);
   const [password, setPassword] = useState('');
   const [download, setDownload] = useState(false);
+  const [stack, setStack] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const choice = choices[pick];
@@ -74,7 +78,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
     if (!choice) return;
     if (password && password.length < PASS_MIN) { setProblem(`Use at least ${PASS_MIN} characters for the password, or leave it empty.`); return; }
     setBusy(true);
-    const r = await makeShare(choice.kind, choice.id, access, days, { password, allowDownload: download });
+    const r = await makeShare(choice.kind, choice.id, access, days, { password, allowDownload: download, stack: choice.kind === 'export' && stack });
     setBusy(false);
     if (isFailure(r)) setProblem(r.error); else { setProblem(''); setPassword(''); onMade(); }
   };
@@ -98,6 +102,7 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
         </select>
       </label>
       <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" className={CHECKBOX} checked={download} onChange={(e) => setDownload(e.target.checked)} data-testid="share-new-download" /> Allow download <span className="font-normal text-[#6B6F76]">(off: they can watch, not keep the file)</span></label>
+      {choice.kind === 'export' && <label className="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" className={CHECKBOX} checked={stack} onChange={(e) => setStack(e.target.checked)} data-testid="share-new-stack" /> Show newer versions on this link <span className="font-normal text-[#6B6F76]">(off: only this export)</span></label>}
       <label className="block text-[13px] font-medium">Password <span className="font-normal text-[#6B6F76]">(optional)</span>
         <div className="mt-1"><PasswordField value={password} onChange={setPassword} testId="share-new-password" /></div>
       </label>

@@ -14,7 +14,9 @@
  * - a series whose show is gone makes no more dates
  * - security review: resetting a date's link retires the series link (old tokens join nothing);
  *   a series whose booker was removed from the workspace stops and makes no more dates
- * - the recap: people, a live upload bar from the kept report, a saved person, clips found
+ * - the recap: people, a live upload bar from the kept report, a saved person, clips found; only this
+ *   run of the session (since startedAt): an earlier run's failed part or unfinished piece is left out
+ * - the run start (Session.startedAt) stays while the session is live and is new after it ended
  *
  *   run:   npx tsx src/services/series/__checks__/series-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI's server, default localhost:27017). Uses its own
@@ -237,17 +239,37 @@ async function recapPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Ty
   const rec = await Recording.collection.insertOne({ projectId, sessionId: s._id, tempRecordingId: 'take-1', name: 'Take 1', duration: 1200, status: 'ready', transcriptStatus: 'completed', participants: [], trackIds: [], tracks: [], takeParts: { [String(userId)]: { status: 'ready', at: new Date() } }, createdAt: new Date(), updatedAt: new Date() });
   await MultipartUpload.collection.insertMany([0, 1, 2, 3].map((i) => ({ userId: guest, projectId, sessionId: s._id, recordingClientId: 'take-1', uploadId: `u-${i}`, key: `k${i}`, bucket: 'b', fileName: 'f', fileSize: 1, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: i < 1 ? 'completed' : 'uploading', createdAt: new Date(), updatedAt: new Date() })));
   await Clip.collection.insertMany([1, 2, 3].map((i) => ({ recordingId: rec.insertedId, projectId, userId, startSec: i * 10, endSec: i * 10 + 30, score: 70 })));
+  // An earlier run of the same session: the server closed the host's part as unfinished, and a piece never finished.
+  const before = new Date(Date.now() - 7200_000);
+  await Recording.collection.insertOne({ projectId, sessionId: s._id, tempRecordingId: 'take-old', name: 'Old take', duration: 60, status: 'ready', participants: [], trackIds: [], tracks: [], takeParts: { [String(userId)]: { status: 'error', error: "Upload didn't finish", at: before } }, createdAt: before, updatedAt: before });
+  await MultipartUpload.collection.insertOne({ userId, projectId, sessionId: s._id, recordingClientId: 'take-old', uploadId: 'u-old', key: 'k-old', bucket: 'b', fileName: 'f', fileSize: 1, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: 'uploading', createdAt: before, updatedAt: before });
   let r = await sessionRecap(s);
   const sam = r.people.find((p) => p.name === 'Sam');
   check(r.session.lengthSec === 1800 && r.people.length === 2, 'length and who joined', r.session);
   check(sam?.upload?.state === 'uploading' && sam.upload.percent === 25, 'a guest still uploading, from their pieces', sam?.upload);
-  check(r.people.find((p) => p.role === 'host')?.upload?.state === 'saved', 'the host is saved');
+  check(r.people.find((p) => p.role === 'host')?.upload?.state === 'saved', 'the host is saved; an earlier run of the session (failed part, unfinished piece) is not this recap', r.people);
+  check(r.takes.length === 1, "only this run's takes are listed", r.takes);
   check(r.clips.state === 'ready' && r.clips.count === 3, 'clips found', r.clips);
   check(r.settled === false && r.stream === null, 'still moving; no stream');
   keepUploadReport(String(s._id), String(guest), { phase: 'uploading', percent: 81, secondsLeft: 12 }, Date.now());
   await pause(200);
   r = await sessionRecap(s);
   check(r.people.find((p) => p.name === 'Sam')?.upload?.percent === 81, 'the live report drives the bar', r.people);
+  await runStartPart(s._id as mongoose.Types.ObjectId);
+}
+
+/** The run's start stays while the session is live (a host refresh), and is new when an ended session goes live again. */
+async function runStartPart(sessionId: mongoose.Types.ObjectId): Promise<void> {
+  const { default: Session } = await import('../../../models/Session');
+  const { default: SessionStateService } = await import('../../SessionStateService');
+  const id = String(sessionId);
+  const first = new Date(Date.now() - 600_000);
+  await Session.updateOne({ _id: sessionId }, { $set: { status: 'active', startedAt: first } });
+  await SessionStateService.updateSessionStatus(id, 'active');
+  check((await Session.findById(sessionId))?.startedAt?.getTime() === first.getTime(), 'a host rejoining a live session keeps the run start');
+  await Session.updateOne({ _id: sessionId }, { $set: { status: 'ended' } });
+  await SessionStateService.updateSessionStatus(id, 'active');
+  check(((await Session.findById(sessionId))?.startedAt?.getTime() ?? 0) > first.getTime(), 'an ended session going live again starts a new run');
 }
 
 async function main(): Promise<void> {

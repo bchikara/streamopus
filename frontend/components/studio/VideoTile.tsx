@@ -11,6 +11,7 @@ import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { TilePhoto } from '@/components/studio/TilePhoto';
+import { SelfTileStatus } from '@/components/studio/VideoServerStatus';
 
 interface VideoTileParticipant {
   id: string;
@@ -123,10 +124,11 @@ export const VideoTile = memo(function VideoTile({
             <VoiceAvatar name={participant.name} photo={participant.photo} stream={participant.isMicOn ? displayStream : null} />
             <p className="truncate font-medium text-white">{participant.name}</p>
             {/* In an audio-only session a camera that is off is the normal case, not something to flag. */}
-            {(!audioOnly || (isLocal && participant.isCameraOn && !hasStream)) && (
+            {/* Your camera is on but no picture yet: the real stage (connecting, server unreachable, camera starting). */}
+            {isLocal && participant.isCameraOn && !hasStream ? <SelfTileStatus /> : !audioOnly && (
               <p className="mt-1 text-sm text-white/70">
                 {/* Their camera is on but its picture has not arrived yet (just joined, or reconnecting): not "Camera off". */}
-                {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : participant.isCameraOn && !hasStream ? 'Video is on its way' : 'Camera off'}
+                {participant.isCameraOn && !hasStream ? 'Video is on its way' : 'Camera off'}
               </p>
             )}
           </div>
@@ -165,18 +167,15 @@ export const VideoTile = memo(function VideoTile({
         <Pin className="w-5 h-5 text-black" />
       </button>
 
-      {/* Name, live level and an unmistakable mute badge (Jitsi #8325: tiny mute icons "almost invisible";
-          podcasters want to "watch levels for you and your guests"). docs/redesign/STUDIO_RESEARCH.md */}
-      <div className={`absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full sm:bottom-3 sm:left-3 bg-black/75 py-1 pr-3 backdrop-blur-sm transition-opacity ${
-        !isScreenShareTile && !participant.isMicOn ? 'pl-1' : 'pl-3'
-      } opacity-100`}>
+      {/* Name, then the mic in one fixed spot on the right: the live level while on, a plain mic-off line icon
+          while muted (Google Meet's name label; owner 2026-12-20: no red badge on the left). Podcasters want
+          to "watch levels for you and your guests". docs/redesign/STUDIO_RESEARCH.md */}
+      <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full bg-black/75 py-1 pl-3 pr-3 opacity-100 backdrop-blur-sm transition-opacity sm:bottom-3 sm:left-3">
         {/* A shared screen always names its sharer (StreamYard labels every share), so nobody wonders whose it is. */}
         {isScreenShareTile && <Monitor className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />}
-        {!isScreenShareTile && !participant.isMicOn && (
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-black" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
-        )}
         <span data-testid="tile-name" className="truncate text-[13px] font-medium text-white sm:text-[14px]">{participant.name}</span>
-        {!isScreenShareTile && participant.isMicOn && <TileLevel stream={participant.stream} />}
+        {!isScreenShareTile && (participant.isMicOn ? <TileLevel stream={participant.stream} />
+          : <MicOff className="h-4 w-4 shrink-0 text-white/80" role="img" aria-label="Muted"><title>Muted</title></MicOff>)}
         {!isScreenShareTile && <VoiceFxLabel userId={participant.userId} local={isLocal} />}
       </div>
 

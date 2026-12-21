@@ -108,6 +108,7 @@ const BASE = {
   workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
   collab_digest: { group: 'notifications', label: 'Batched comment and approval updates not yet read in Cue (every 15 minutes, hourly or daily, per person)', required: false, unsubscribe: 'batch', automated: true },
   review_reply: { group: 'notifications', label: 'A reply to a comment a review-link reviewer (no account) wrote, when they asked for it', required: false, unsubscribe: 'reviewer', automated: true },
+  review_reply_confirm: { group: 'notifications', label: 'Confirm an address a review-link reviewer gave for reply emails (double opt-in; carries nothing about the work)', required: true, unsubscribe: 'none', automated: true },
   show_guest_invite: { group: 'team', label: 'A show was shared with an address that has no Cue account yet', required: true, unsubscribe: 'none', automated: true },
   webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
   webinar_ticket_resume: { group: 'webinar', label: 'Finish paying (paid registration still open)', required: true, unsubscribe: 'registrant', automated: true },
