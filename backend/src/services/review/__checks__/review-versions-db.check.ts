@@ -14,9 +14,10 @@
  * - owner-attached versions ("Add to this link", POST /api/shares/:id/versions):
  *   on an unstacked link `?v=` may then name its own export or an attached one,
  *   anything else is still 404 on every route; the attached ones are listed,
- *   the newest plays. Only the link's owner or a workspace member who may
- *   share from the show (editor) attaches; a viewer, a show guest, an
- *   outsider: 404; a reviewer without an account: 401. Another edit's export:
+ *   the newest plays. Only the link's owner attaches (security review
+ *   2026-12-21: the answer is the full link view); a workspace editor, a
+ *   viewer, a show guest, an outsider: 404 and nothing changes; a reviewer
+ *   without an account: 401. Another edit's export:
  *   404; a stacked, take or turned-off link: 400
  * - Require approval: an unapproved version of a stacked link, or an
  *   unapproved attached one, is neither listed nor played nor downloaded
@@ -35,7 +36,7 @@ type Row = { id: string; body: string; parentId: string | null };
 const bodies = (b: Record<string, unknown>) => ((b.comments ?? []) as Row[]).map((c) => c.body).sort();
 const oid = () => new mongoose.Types.ObjectId();
 
-/** A team on the show: an editor (may share), a viewer, and a show guest with edit rights on this show only. */
+/** A team on the show: an editor, a viewer, and a show guest with edit rights on this show only. */
 async function team(h: Harness): Promise<{ editor: string; viewer: string; guest: string }> {
   const User = (await import('../../../models/User')).default;
   const { Workspace } = await import('../../../models/Workspace');
@@ -97,8 +98,11 @@ async function attached(h: Harness, third: string): Promise<void> {
   check((await call(port, 'GET', `${base}?v=${String(oid())}`, { key: KEY })).status === 404, 'attached link: an unknown ?v= is 404');
 
   const byEditor = await add(m.editor, third);
-  check(byEditor.status === 200, 'a workspace editor who may share from the show attaches too', byEditor.status);
-  check((await call(port, 'GET', `${base}?v=${third}`, { key: KEY })).body.version === third, 'and then that version opens');
+  check(byEditor.status === 404 && byEditor.body.share === undefined && !JSON.stringify(byEditor.body).includes(link.token), 'a workspace editor who is not the link owner: 404, no link view', byEditor.status);
+  check((await call(port, 'GET', `${base}?v=${third}`, { key: KEY })).status === 404, 'and nothing changed: ?v=<v3> still 404');
+  const after = await call(port, 'GET', `/api/shares?edit=${f.edit}`, { as: f.ownerToken });
+  const row = ((after.body.shares ?? []) as Array<{ id: string; versionIds: string[] }>).find((x) => x.id === link.id);
+  check(Boolean(row) && !row?.versionIds.includes(third), 'the link still lists only v1 and v2', row?.versionIds);
   await call(port, 'DELETE', `/api/shares/${link.id}`, { as: f.ownerToken });
   check((await add(f.ownerToken, f.newExport)).status === 400, 'a turned-off link takes no versions (400)');
 }

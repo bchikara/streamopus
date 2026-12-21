@@ -4,7 +4,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { commentLimiter } from '../middleware/rateLimit';
 import { deleteShare, getShareActivity, getShares, patchShare, postShare, postShareVersion } from '../controllers/shareController';
 
-/** Review links, owner only (controllers/shareController.ts); "Add to this link" also for members who may share from the show. */
+/** Review links, owner only (controllers/shareController.ts). */
 const router = Router();
 
 router.use(protect);
