@@ -50,7 +50,9 @@ const PLACES: ReadonlyArray<{ place: Place; href: string; label: string; Icon: L
 export function AppBar({ current, onSearch, commands }: { current?: Place; onSearch?: () => void; commands?: Command[] }) {
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
+      {/* Phones: solid white, no blur. A blurred bar is the containing block for position:fixed children, and below 640 px the
+          notifications, What's new and Getting started panels are fixed sheets (they were sized and stacked by the 65 px bar). */}
+      <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white sm:bg-white/90 sm:backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             {/* Phones: the red dot alone (as YouTube Studio and Linear mobile show a mark, not the name, beside a crowded bar). The full
