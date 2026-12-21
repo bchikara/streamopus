@@ -22,13 +22,18 @@ export function Wordmark({ className = '' }: { className?: string }) {
   );
 }
 
+/**
+ * Reference: Linear's and Vercel's marketing navs at tablet widths drop the section links before
+ * anything wraps, keeping the logo, "Log in" and the main button on one line. The five links only
+ * show from lg (1024px), where they fit with room; below that the bar matches the phone layout.
+ */
 export function SiteNav() {
   return (
-    <header className="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
-      <Link href="/" aria-label="Cue home" className={`rounded ${FOCUS}`}>
+    <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-6 px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
+      <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}>
         <Wordmark className="!text-[24px] sm:!text-[28px]" />
       </Link>
-      <nav aria-label="Main" className="hidden items-center gap-12 text-[16px] text-[#4A4E55] md:flex">
+      <nav aria-label="Main" className="hidden items-center gap-9 whitespace-nowrap text-[16px] text-[#4A4E55] lg:flex xl:gap-12">
         {NAV.map((n) => (
           <a key={n.label} href={n.href} className={`rounded transition-colors hover:text-black ${FOCUS}`}>{n.label}</a>
         ))}
