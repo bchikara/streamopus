@@ -105,5 +105,12 @@ export const MENU_ITEM = `flex w-full items-center gap-2.5 rounded-[10px] px-3 p
 export const STUDIO_SHEET_WIDTH = 'sm:w-[380px] sm:max-w-[380px]';
 export const DIALOG = 'rounded-[24px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]';
 
+/** A row of chips or pills that wraps instead of running past its card, at any width (390 px phones included). */
+export const CHIP_ROW = 'flex min-w-0 flex-wrap gap-1.5';
+/**
+ * A small on/off chip (aria-pressed): black fill when on, struck grey outline when off. Used where each chip
+ * switches one thing in or out (What's recorded). Never shrinks below its label; the row wraps instead.
+ */
+export const TOGGLE_CHIP = `inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2.5 py-1 text-[12px] font-medium disabled:opacity-60 aria-pressed:border-black aria-pressed:bg-black aria-pressed:text-white [&[aria-pressed=false]]:border-black/20 [&[aria-pressed=false]]:bg-white [&[aria-pressed=false]]:text-[#4A4E55] [&[aria-pressed=false]]:line-through ${TAP} ${FOCUS}`;
 /** A neutral status chip (not a warning). */
 export const CHIP = 'rounded-full bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]';
