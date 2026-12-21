@@ -5,7 +5,7 @@ import { Export } from '../models/Project';
 import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
 import { addedSources, sanitizeForTake, sourceIdsOf } from '../services/editSources';
-import { previewBody, type ReviewShareAsk } from '../services/review/reviewPreview';
+import { mayShareFromShow, previewRequest, type ReviewShareAsk } from '../services/review/reviewPreview';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
 import { planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
 import { fourKGate } from '../services/export/fourK';
@@ -113,7 +113,8 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     if (want.kind === 'video' || (want.kind === 'tracks' && options.codec)) want.format = containerOf(options.codec);
     const extra = optionsKey(options);
     // A review preview (services/review/reviewPreview.ts) never joins an ordinary export of the same settings.
-    const forReview = req.body?.forReview && typeof req.body.forReview === 'object' ? req.body.forReview as ReviewShareAsk : null;
+    // Only createReviewPreview sets this (a checked, server-made value); a client's `forReview` in the body is ignored.
+    const forReview = (res.locals.reviewShare as ReviewShareAsk | undefined) ?? null;
     const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : []), ...(forReview ? ['review'] : [])].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
     if (running) { res.status(200).json({ success: true, export: viewOf(running), alreadyRunning: true }); return; }
@@ -326,6 +327,18 @@ export const deleteExport = async (req: Request, res: Response): Promise<void> =
 
 /** POST /api/edits/:id/review-preview {rev?, access?, expiresInDays?}: the preview preset through createExport, its review link made when ready. */
 export const createReviewPreview = async (req: Request, res: Response): Promise<void> => {
-  req.body = previewBody(req);
+  const asked = previewRequest(req);
+  if (!asked.ok) { res.status(400).json({ success: false, message: asked.message }); return; }
+  try {
+    const edit = await ownedEdit(req.params.id, userIdOf(req), 'edit');
+    if (!edit) { notFound(res); return; }
+    if (!(await mayShareFromShow(userIdOf(req), edit.projectId))) { res.status(403).json({ success: false, message: 'Only members of the workspace can send work out for review.' }); return; }
+  } catch (error) {
+    logger.error('createReviewPreview check failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not start the preview' });
+    return;
+  }
+  req.body = asked.body;
+  res.locals.reviewShare = asked.share;
   return createExport(req, res);
 };

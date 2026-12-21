@@ -2,7 +2,8 @@ import { requireActive } from '../middleware/planGate';
 import { PAYER } from '../services/billing/payers';
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { editorLimiter } from '../middleware/rateLimit';
+import { commentLimiter, editorLimiter } from '../middleware/rateLimit';
+import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { createExport, createReviewPreview, getExportSharpness, listExports } from '../controllers/editExportController';
 import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, getEditDoc, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
@@ -46,7 +47,7 @@ router.post('/:id/duplicate', duplicateEdit);
 router.delete('/:id', deleteEdit);
 router.post('/:id/exports', requireActive('export', PAYER.editParam), createExport);
 // Send for review before exporting: a quick 720p preview render, shared by a review link once ready (services/review/reviewPreview.ts).
-router.post('/:id/review-preview', requireActive('export', PAYER.editParam), createReviewPreview);
+router.post('/:id/review-preview', fullAccountOnly, commentLimiter, requireActive('export', PAYER.editParam), createReviewPreview);
 router.get('/:id/exports', listExports);
 router.get('/:id/exports/sharpness', getExportSharpness);
 router.get('/:id/versions', listVersions);
