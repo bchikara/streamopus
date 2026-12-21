@@ -7,6 +7,9 @@ import { logger } from '../utils/logger';
 import { recordActivity } from '../services/activity';
 import { closeLinkSockets } from '../services/review/commentPush';
 import { activityOf } from '../services/review/shareActivity';
+import { addVersion } from '../services/review/versionStack';
+import { ShareLink } from '../models/ShareLink';
+import { mayShareFromShow } from '../services/review/reviewPreview';
 
 /**
  * Review links, owner only: make one for a take or a finished export
@@ -101,5 +104,35 @@ export const getShareActivity = async (req: Request, res: Response): Promise<voi
   } catch (error) {
     logger.error('Review link activity failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the activity' });
+  }
+};
+
+/**
+ * The link for "Add to this link": its owner, or anyone else who may make
+ * review links from its show (a workspace member with edit rights,
+ * `mayShareFromShow`; show guests never). Anyone else, and reviewers: 404.
+ */
+async function sharedByMe(id: unknown, userId: string): Promise<ShareLean | null> {
+  if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id)) return null;
+  const s = await ShareLink.findById(id).lean<ShareLean>();
+  if (!s) return null;
+  return String(s.ownerId) === userId || (await mayShareFromShow(userId, s.projectId)) ? s : null;
+}
+
+/** POST /api/shares/:id/versions {exportId}: "Add to this link", a later export of the edit joins an unstacked link. */
+export const postShareVersion = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const s = await sharedByMe(req.params.id, me(req));
+    if (!s) { notFound(res); return; }
+    if (s.revokedAt) { res.status(400).json({ success: false, message: 'This link was turned off. Make a new one.' }); return; }
+    const exportId = (req.body as { exportId?: unknown } | undefined)?.exportId;
+    const problem = await addVersion(s, exportId);
+    if (problem) { res.status(problem.status).json({ success: false, message: problem.error }); return; }
+    logger.info('Review link version added', { id: String(s._id), by: me(req) });
+    const fresh = await ShareLink.findById(s._id).lean<ShareLean>();
+    res.json({ success: true, share: fresh ? (await viewAll([fresh], 'Recording'))[0] : null });
+  } catch (error) {
+    logger.error('Add review link version failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not add the version' });
   }
 };
