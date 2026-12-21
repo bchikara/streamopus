@@ -1,3 +1,4 @@
+import { canonicalPath } from '../../utils/routePath';
 import mongoose from 'mongoose';
 import { AgentConfirmation } from '../../models/AgentConfirmation';
 import { agentMayCall, confirmOnlyRoute, isLoopback } from '../../utils/agentRoutes';
@@ -15,7 +16,7 @@ import { argsHashOf, bodyOf, canonical } from './confirm';
  * 'signed-out' answers 401 like any bad sign-in; 'forbidden' answers 403.
  */
 
-const pathOf = (url: string): string => url.split('?')[0].replace(/\/+$/, '') || '/';
+const pathOf = canonicalPath;
 
 export type AgentGate = 'ok' | 'signed-out' | 'forbidden';
 
@@ -30,7 +31,7 @@ export async function agentGate(decoded: { userId: string; agt?: string; agc?: s
   const c = await AgentConfirmation.findOne({ _id: decoded.agc, userId: decoded.userId, runId: decoded.agt, status: 'running' });
   if (!c) return 'forbidden';
   if (argsHashOf({ userId: decoded.userId, runId: decoded.agt, tool: c.tool, input: c.input, call: c.call }) !== c.argsHash) return 'forbidden';
-  if (c.call.method !== req.method.toUpperCase() || c.call.path !== pathOf(req.originalUrl)) return 'forbidden';
+  if (c.call.method !== req.method.toUpperCase() || canonicalPath(c.call.path) !== pathOf(req.originalUrl)) return 'forbidden';
   if (canonical(req.body ?? null) !== canonical(bodyOf(c))) return 'forbidden';
   return 'ok';
 }
