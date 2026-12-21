@@ -53,6 +53,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   contentexports: 'short-lived: "Download all my content" requests whose archives are deleted after 7 days; a restored row would point at parts already gone',
   apiidempotencies: 'short-lived: 24-hour replay answers for retried API requests, worthless after a restore',
   askattempts: 'short-lived: who asked to join which studio address in the last day (services/askToJoin.ts), worthless after a restore',
+  askquotas: 'short-lived: per-account count of studio addresses asked at today (services/askToJoin.ts), worthless after a restore',
   bookinglocks: 'short-lived: 20-second per-host leases while a guest booking is written, worthless after a restore',
   webhookdeliveries: 'short-lived: 30-day webhook delivery log; its bodies are copies of data kept in other collections',
 };

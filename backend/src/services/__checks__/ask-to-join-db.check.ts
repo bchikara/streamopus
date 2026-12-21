@@ -94,6 +94,7 @@ interface Kit {
   ask: typeof import('../../controllers/askToJoinController');
   sessions: typeof import('../../controllers/sessionController');
   AskAttempt: typeof import('../../models/AskAttempt').AskAttempt;
+  AskQuota: typeof import('../../models/AskQuota').AskQuota;
   hostId: string;
   person: (name: string, provider?: string) => Promise<string>;
   mk: (name: string, kind: 'meeting' | 'show', waitingRoom?: boolean, askToJoin?: boolean) => Promise<{ id: string; slug: string; shareToken: string }>;
@@ -287,6 +288,8 @@ async function distinctCap(k: Kit): Promise<void> {
   check(over.status === 429 && over.body.status === 'slow-down', 'cap: a new address past the day\'s distinct cap is refused', over.body);
   check((await call(k.ask.postAsk, { userId: sweeper, params: { id: 'guess-3' } })).body.status === 'waiting', 'cap: an address already asked today is still fine');
   check((await call(k.ask.postAsk, { userId: await k.person('Other'), params: { id: 'guess-next' } })).body.status === 'waiting', 'cap: another account is not held by it');
+  // The next day: yesterday's count and noted asks are behind them.
+  await k.AskQuota.updateMany({ userId: new mongoose.Types.ObjectId(sweeper) }, { $set: { day: '2000-01-01' } });
   await k.AskAttempt.updateMany({ userId: new mongoose.Types.ObjectId(sweeper) }, { $set: { firstAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   check((await call(k.ask.postAsk, { userId: sweeper, params: { id: 'guess-next' } })).body.status === 'waiting', 'cap: a day later they may ask again');
 
@@ -297,6 +300,17 @@ async function distinctCap(k: Kit): Promise<void> {
   const allowed = answers.filter((a) => a.status === 202).length;
   check(kept <= ASK_REFS_PER_DAY, `cap: 40 asks at once keep at most ${ASK_REFS_PER_DAY} rows`, { kept });
   check(allowed === kept && answers.every((a) => a.status === 202 || a.status === 429), 'cap: every racing ask is either noted or refused', { allowed, kept });
+  const counted = (await k.AskQuota.findOne({ userId: new mongoose.Types.ObjectId(racer) }).lean())?.n;
+  check(counted === kept, 'cap: the day\'s counter matches the addresses kept', { counted, kept });
+
+  // Racing asks to the SAME new address: one counter step, one row, every one waiting.
+  const twin = await k.person('Twin Asker');
+  const same = await Promise.all(Array.from({ length: 40 }, () => call(k.ask.postAsk, { userId: twin, params: { id: 'one-address' } })));
+  const twinId = new mongoose.Types.ObjectId(twin);
+  const rows = await k.AskAttempt.countDocuments({ userId: twinId });
+  const n = (await k.AskQuota.findOne({ userId: twinId }).lean())?.n;
+  check(rows === 1 && n === 1, 'cap: 40 asks at once to one new address take one counter step and one row', { rows, n });
+  check(same.every((a) => a.status === 202 && a.body.status === 'waiting'), 'cap: every one of them is told it is waiting', same.map((a) => a.status));
 }
 
 /** Ask limits through a real express app and the throwaway Redis. */
@@ -339,7 +353,7 @@ async function main(): Promise<void> {
       return { id: String(s._id), slug: String(fresh?.slug), shareToken: String(fresh?.shareToken) };
     };
     const kit: Kit = {
-      Session, User, AskAttempt: (await import('../../models/AskAttempt')).AskAttempt, hostId: String(host._id), person, mk,
+      Session, User, AskAttempt: (await import('../../models/AskAttempt')).AskAttempt, AskQuota: (await import('../../models/AskQuota')).AskQuota, hostId: String(host._id), person, mk,
       entry: await import('../../controllers/sessionEntryController'),
       room: await import('../../controllers/meetingRoomController'),
       ask: await import('../../controllers/askToJoinController'),

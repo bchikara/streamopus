@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import User from '../models/User';
 import type { ISession } from '../models/Session';
 import { AskAttempt } from '../models/AskAttempt';
+import { AskQuota } from '../models/AskQuota';
 import { logger } from '../utils/logger';
 import { ASK_TTL_MS, meetingRoomOf } from '../utils/meetingRoom';
 import { roleInSession } from './sessionAccess';
@@ -24,7 +25,7 @@ import { knock, statusOf, withdraw } from './meetingLobby';
  * status says 'waiting' until ASK_TTL_MS, then 'expired'. Only a real host
  * decision gives 'admitted' or 'denied'. That works because every ask, real or
  * not, is kept as an AskAttempt (person + address), which also carries the
- * per-account cap on distinct addresses a day. Answers never carry the
+ * per-account cap on distinct addresses a day (with models/AskQuota.ts). Answers never carry the
  * session's id, name, recording state or anything else; the controller pads
  * them to the same time.
  *
@@ -32,9 +33,8 @@ import { knock, statusOf, withdraw } from './meetingLobby';
  * something about the asker, not the session.
  */
 
-/** Distinct studio addresses one account may ask at in a day. */
+/** Distinct studio addresses one account may ask at in a UTC day (models/AskQuota.ts). */
 export const ASK_REFS_PER_DAY = 20;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type AskStatus = 'waiting' | 'admitted' | 'denied' | 'expired' | 'none';
 export type AskOutcome =
@@ -62,35 +62,55 @@ async function askOpen(s: ISession, userId: string): Promise<boolean> {
   return !(await ownerSuspended(s.userId));
 }
 
+const dup = (e: unknown): boolean => (e as { code?: number }).code === 11000;
+const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
+
 /**
- * Note the ask (real or not). False when this is a new address past the
- * day's cap. Atomic under concurrent asks (security review 2026-12-20):
- * insert-or-touch first; a new row then counts the person's rows of the last
- * day up to and including itself (ObjectId order = insert order) and, past
- * the cap, takes itself out again, so racing asks can never keep more than
- * ASK_REFS_PER_DAY. Asking again while an ask is current keeps its start
+ * Takes one of today's ASK_REFS_PER_DAY new-address asks; false when none is
+ * left. The day's row is made first on its own (a duplicate key there is just
+ * another ask making it at the same time), so the conditional $inc never
+ * upserts: no match means the row is at the cap, never a lost insert race.
+ */
+async function takeQuota(uid: mongoose.Types.ObjectId, now: number): Promise<boolean> {
+  const day = utcDay(now);
+  await AskQuota.updateOne({ userId: uid, day }, { $setOnInsert: { n: 0, at: new Date(now) } }, { upsert: true })
+    .catch((e: unknown) => { if (!dup(e)) throw e; });
+  const took = await AskQuota.findOneAndUpdate({ userId: uid, day, n: { $lt: ASK_REFS_PER_DAY } }, { $inc: { n: 1 } }, { new: true });
+  return Boolean(took);
+}
+
+const giveBack = (uid: mongoose.Types.ObjectId, now: number) =>
+  AskQuota.updateOne({ userId: uid, day: utcDay(now), n: { $gt: 0 } }, { $inc: { n: -1 } });
+
+/**
+ * Note the ask (real or not). False when it is a new address past the day's
+ * cap. Race-safe (security review 2026-12-20): an address already noted
+ * never touches the counter; a new one first takes a place on today's
+ * counter (AskQuota, conditional $inc), and only then is its AskAttempt row
+ * made. If another ask made that row meanwhile, or the insert fails, the
+ * place is given back. Asking again while an ask is current keeps its start
  * time; an expired or cancelled one starts again.
  */
 async function noteAsk(userId: string, ref: string, now: number): Promise<boolean> {
   const uid = new mongoose.Types.ObjectId(userId);
   const at = new Date(now);
-  let res;
+  const touch = () => AskAttempt.updateOne({ userId: uid, ref, at: { $lt: new Date(now - ASK_TTL_MS) } }, { $set: { at } });
+  // Racing asks to one new address briefly hold places they then give back: at the cap, look again a few times.
+  for (let tries = 0; ; tries++) {
+    if (await AskAttempt.exists({ userId: uid, ref })) { await touch(); return true; }
+    if (await takeQuota(uid, now)) break;
+    if (tries >= 3) return false;
+    await new Promise((r) => setTimeout(r, 40 * (tries + 1)));
+  }
   try {
-    res = await AskAttempt.updateOne({ userId: uid, ref }, { $setOnInsert: { at, firstAt: at } }, { upsert: true });
+    const res = await AskAttempt.updateOne({ userId: uid, ref }, { $setOnInsert: { at, firstAt: at } }, { upsert: true });
+    if (!res.upsertedId) { await giveBack(uid, now); await touch(); }
+    return true;
   } catch (e) {
-    // Two first asks at the same address at once: the other one inserted it.
-    if ((e as { code?: number }).code !== 11000) throw e;
-    return true;
+    await giveBack(uid, now);
+    if (dup(e)) return true;
+    throw e;
   }
-  const newId = res.upsertedId;
-  if (!newId) {
-    await AskAttempt.updateOne({ userId: uid, ref, at: { $lt: new Date(now - ASK_TTL_MS) } }, { $set: { at } });
-    return true;
-  }
-  const upTo = await AskAttempt.countDocuments({ userId: uid, firstAt: { $gt: new Date(now - DAY_MS) }, _id: { $lte: newId } });
-  if (upTo <= ASK_REFS_PER_DAY) return true;
-  await AskAttempt.deleteOne({ _id: newId });
-  return false;
 }
 
 /** Knock from the studio address. */
