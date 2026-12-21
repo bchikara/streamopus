@@ -70,6 +70,8 @@ const answerer = (ack: unknown): Answer => (r) => { if (typeof ack === 'function
 type Quality = { videoQuality: string; audioQuality: string };
 interface StartData { sessionId: string; recommendedQuality: Quality }
 const COULD_NOT_START = 'The take could not start. Try again.';
+/** How far the take's real start may sit after the one first shown before the show clock is sent again. */
+const CLOCK_RESEND_MS = 250;
 
 /** Says no to a start: the acknowledgement and, with a message, the calm line on the caller's screen. */
 function refuse(socket: Socket, answer: Answer, sessionId: string, message?: string, waitingFor: string[] = []): void {
@@ -142,13 +144,12 @@ async function openTake(session: ISession, sessionId: string, takeId: string, qu
 /** The start-recording event: the server makes the take; every recorder (the host's too) starts from its broadcast. */
 async function startTake(io: Server, socket: Socket, data: StartData, answer: Answer): Promise<void> {
   const { sessionId, recommendedQuality } = data;
-  // Read before any await: the take's start must not move with how long the checks below take.
-  const startedAt = Date.now();
   const ready = await sessionThatMayRecord(io, socket, sessionId, answer);
   if (!ready) return;
   const { session } = ready;
   const recordingId = newTakeId();
-  if (!(await openTake(session, sessionId, recordingId, recommendedQuality, startedAt))) return refuse(socket, answer, sessionId, COULD_NOT_START);
+  const opened = Date.now();
+  if (!(await openTake(session, sessionId, recordingId, recommendedQuality, opened))) return refuse(socket, answer, sessionId, COULD_NOT_START);
   // The mode comes from the session, never from the caller: every client records what the server says.
   const audioOnly = Boolean(session.audioOnly);
   if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
@@ -160,7 +161,11 @@ async function startTake(io: Server, socket: Socket, data: StartData, answer: An
   // pins the on-air scene now (off-air editing), before any edit can slip into the take.
   await endTalksOf(sessionId, String(session.userId));
   await broadcastStage(io, sessionId);
-  const recordingStartTime = startedAt;
+  // Every recorder, the host's too, starts on this answer: the take starts now, not when the request arrived.
+  // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway). Read before the take is
+  // dated, so the broadcast's serverNow is its sending time (a guest's clock correction reads it).
+  const { guestLocal } = await policyForSession(sessionId);
+  const recordingStartTime = await dateTakeStart(session, recordingId);
   // The caller hears first (the same connection keeps order), so its own recorder starts under this id.
   answer({ ok: true, recordingId, recordingStartTime, serverNow: Date.now() });
   io.to(`studio:${sessionId}`).emit('recording-started', {
@@ -168,8 +173,7 @@ async function startTake(io: Server, socket: Socket, data: StartData, answer: An
     sessionStartTime: session.startedAt?.getTime() || recordingStartTime,
     // The server's clock now, so every device places the take's start on its own clock.
     serverNow: Date.now(),
-    // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway).
-    guestLocal: (await policyForSession(sessionId)).guestLocal,
+    guestLocal,
   });
   // Everyone is told in writing too: the chat's "Sam started recording" line and the watch pages (services/recordingAnnounce.ts).
   void announceRecording(sessionId, { on: true, byUserId: socketUserId(socket) }, io);
@@ -178,7 +182,23 @@ async function startTake(io: Server, socket: Socket, data: StartData, answer: An
   void unsignedOnStage(sessionId, String(session.userId), ready.stage)
     .then((w) => { if (w) socket.emit('release:unsigned', { sessionId, names: w.names, message: w.message }); })
     .catch((e: Error) => logger.warn('Release check at take start failed', { error: e.message }));
+  // The show clock went out above with the start the take opened at: again when the real one is noticeably later.
+  if (recordingStartTime - opened > CLOCK_RESEND_MS) await broadcastStage(io, sessionId);
   await startServerCopies(io, sessionId, recordingId);
+}
+
+/**
+ * The take's start, dated when the server answers (rec-black-start, 2026-12-20). No browser records before the
+ * start-recording answer or the recording-started broadcast (security review round 8: the server makes the take
+ * id), and each recorder's first segment is placed at its offset from this time. Dating the take when the request
+ * arrived counted the consent, stage and session writes as recorded time: under load that was seconds, and the
+ * stitcher filled them with black and silence at the start of every track (an 11 s black start on a 23 s take).
+ * Saved only while this take is still the session's running one.
+ */
+export async function dateTakeStart(session: ISession, takeId: string, now = Date.now()): Promise<number> {
+  session.recordingStartTime = new Date(now);
+  await Session.updateOne({ _id: session._id, activeRecordingId: takeId, recordingActive: true }, { $set: { recordingStartTime: session.recordingStartTime } });
+  return now;
 }
 
 /** The finished show and each person's backup copy; neither ever stops the take. */
