@@ -58,6 +58,12 @@ export async function changeShare(id: string, change: { access?: ShareAccess; ex
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link did not change. Try again.');
 }
 
+/** "Add to this link": a later export of the edit joins an unstacked link (the link owner only). */
+export async function addShareVersion(id: string, exportId: string): Promise<ShareLinkView | Failure> {
+  const b = (await api.post(`/api/shares/${id}/versions`, { exportId })) as Body;
+  return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The version was not added. Try again.');
+}
+
 export async function revokeShare(id: string): Promise<true | Failure> {
   const b = (await api.delete(`/api/shares/${id}`)) as Body;
   return b.success !== false ? true : fail(b, 'The link was not turned off. Try again.');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
@@ -28,12 +28,20 @@ const FINAL = new Set(['Review link not available', 'Password needed', 'Too many
  * `onChange` runs once per burst of nudges; `onClosed` when the owner turned
  * the link off or changed its password. Off while `enabled` is false (the
  * page is not open yet, or waits for a password).
+ *
+ * Returns true while the socket is connected. The server joins the link's
+ * rooms in the same step that answers the handshake (socket/reviewSocket.ts
+ * joinReviewSocket runs on 'connection'), so connected means joined: every
+ * nudge from then on arrives. A comment written between the page's first
+ * read and the join would have no nudge for this page, so every connect
+ * (the first one too, not only reconnects) reads the comments once.
  */
-export function useReviewSocket(token: string, enabled: boolean, onChange: () => void, onClosed: (why: ReviewClosed) => void): void {
+export function useReviewSocket(token: string, enabled: boolean, onChange: () => void, onClosed: (why: ReviewClosed) => void): boolean {
   const latest = useRef({ onChange, onClosed });
   latest.current = { onChange, onClosed };
+  const [live, setLive] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) { setLive(false); return; }
     let timer: number | null = null;
     const socket: Socket = io(API_BASE_URL, { auth: { review: token }, withCredentials: true, transports: ['websocket', 'polling'], reconnectionDelayMax: 15_000 });
     const soon = () => {
@@ -41,8 +49,8 @@ export function useReviewSocket(token: string, enabled: boolean, onChange: () =>
       timer = window.setTimeout(() => { timer = null; latest.current.onChange(); }, LIVE_DEBOUNCE_MS + Math.random() * SPREAD_MS);
     };
     socket.on('comments:changed', soon);
-    // After a reconnect: whatever changed meanwhile.
-    socket.io.on('reconnect', soon);
+    // Joined (first connect or after a reconnect): read once for whatever was written before the join.
+    socket.on('connect', () => { setLive(true); soon(); });
     let again: number | null = null;
     socket.on('review:closed', (p: { reason?: unknown } | null) => {
       const why = p?.reason;
@@ -50,12 +58,14 @@ export function useReviewSocket(token: string, enabled: boolean, onChange: () =>
     });
     // The server closed it (link changed, or ended): try once more after a moment; a refused handshake stops it.
     socket.on('disconnect', (reason: string) => {
+      setLive(false);
       if (reason === 'io server disconnect') again = window.setTimeout(() => { again = null; socket.connect(); }, 1500 + Math.random() * 1500);
     });
     socket.on('connect_error', (e: Error) => {
       logger.debug('[review] live comments unavailable', { message: e.message });
       if (FINAL.has(e.message)) socket.close();
     });
-    return () => { if (timer !== null) window.clearTimeout(timer); if (again !== null) window.clearTimeout(again); socket.close(); };
+    return () => { if (timer !== null) window.clearTimeout(timer); if (again !== null) window.clearTimeout(again); socket.close(); setLive(false); };
   }, [token, enabled]);
+  return live;
 }

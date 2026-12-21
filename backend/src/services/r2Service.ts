@@ -161,6 +161,12 @@ export async function getPresignedDownloadUrl(key: string, expiresIn = 3600, dow
   return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key, ...disposition }), { expiresIn });
 }
 
+/** A link that plays in the page (`Content-Disposition: inline`, no file name), for players. */
+export async function getPresignedInlineUrl(key: string, expiresIn: number): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @smithy/types version conflict between root and backend node_modules forces a cast
+  return (getSignedUrl as any)(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key, ResponseContentDisposition: 'inline' }), { expiresIn });
+}
+
 export async function deleteObject(key: string): Promise<boolean> {
   try {
     await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));

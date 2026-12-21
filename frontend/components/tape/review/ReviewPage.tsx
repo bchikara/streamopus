@@ -70,7 +70,7 @@ function useReview(token: string) {
     return () => window.clearInterval(id);
   }, [refresh]);
   const open = info !== null && failure === null;
-  useReviewSocket(token, open, () => void refresh(), (why) => void (why === 'changed' ? refresh() : load()));
+  const live = useReviewSocket(token, open, () => void refresh(), (why) => void (why === 'changed' ? refresh() : load()));
   const apply = useCallback(async (p: Promise<CommentSet | Failure>): Promise<boolean> => {
     const r = await p;
     if (isFailure(r)) { setProblem(r.error); if (r.status === 410 || r.status === 401) setFailure(r); return false; }
@@ -79,7 +79,7 @@ function useReview(token: string) {
     return true;
   }, []);
   const setApproval = useCallback((approval: LinkApproval) => setInfo((cur) => (cur ? { ...cur, approval } : cur)), []);
-  return { key, info, failure, problem, apply, setApproval, load, setV };
+  return { key, info, failure, problem, apply, setApproval, load, setV, live };
 }
 
 const HERE_MS = 20_000;
@@ -107,7 +107,7 @@ function useHere(token: string, key: string | null, name: string, open: boolean)
 }
 
 export function ReviewPage({ token }: { token: string }) {
-  const { key, info, failure, problem, apply, setApproval, load, setV } = useReview(token);
+  const { key, info, failure, problem, apply, setApproval, load, setV, live } = useReview(token);
   const player = useRef<ReviewPlayerHandle>(null);
   const [name, setName] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -143,7 +143,7 @@ export function ReviewPage({ token }: { token: string }) {
   if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error}><div className="text-left"><ClosedLinkAccess token={token} /></div></Closed>;
   if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
   return (
-    <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
+    <div data-testid="review-page" data-live={live ? 'on' : 'off'} className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#E3E5E8] py-3 pl-[max(env(safe-area-inset-left),20px)] pr-[max(env(safe-area-inset-right),20px)] max-sm:pl-[max(env(safe-area-inset-left),16px)] max-sm:pr-[max(env(safe-area-inset-right),16px)]">
         <span className="rounded-full border-2 border-black bg-[#C7F000] px-3 py-1 text-[13px] font-bold">Cue</span>
         <h1 className="min-w-0 truncate text-[16px] font-semibold" data-testid="review-title">{info?.title ?? 'Review'}</h1>
