@@ -136,10 +136,13 @@ export interface StepRow { step: RunStep; line: string; times: number }
  */
 export function stepRows(run: Pick<AgentRun, 'steps' | 'status' | 'finalText'>): StepRow[] {
   const steps = run.steps.filter((s) => stepLine(s));
-  if (run.status !== 'running' && run.finalText.trim()) {
+  const answer = run.finalText.trim();
+  if (run.status !== 'running' && answer) {
     let last = -1;
     steps.forEach((s, i) => { if (s.kind === 'text') last = i; });
-    if (last >= 0) steps.splice(last, 1);
+    // Only when that last text is the answer (a step keeps the first 1000 characters of it); earlier words always stay.
+    const said = last >= 0 ? (steps[last].text ?? '').trim() : '';
+    if (said && (said === answer || answer.startsWith(said))) steps.splice(last, 1);
   }
   const rows: StepRow[] = [];
   for (const s of steps) {
