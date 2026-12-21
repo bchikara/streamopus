@@ -40,9 +40,9 @@ import { startPackOrigin } from './services/packs/origin';
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
-import path from 'path';
 
 import { connectDatabase } from './config/database';
+import { devTlsFiles } from './config/devTls';
 import { logger } from './utils/logger';
 import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
@@ -156,21 +156,13 @@ if (env.TRUST_PROXY > 0) app.set('trust proxy', env.TRUST_PROXY);
 
 let httpServer: http.Server | https.Server;
 
-if (USE_HTTPS) {
-  const certPath = path.join(__dirname, '../../certs/cert.pem');
-  const keyPath = path.join(__dirname, '../../certs/key.pem');
-
-  if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    httpServer = https.createServer(
-      { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) },
-      app
-    );
-    logger.info('HTTPS mode enabled');
-  } else {
-    logger.warn('HTTPS requested but certificates not found — falling back to HTTP');
-    httpServer = http.createServer(app);
-  }
+// The agent's loopback client reads the same choice (config/devTls.ts), so its calls use the server's scheme.
+const tls = devTlsFiles();
+if (tls) {
+  httpServer = https.createServer({ key: fs.readFileSync(tls.keyPath), cert: fs.readFileSync(tls.certPath) }, app);
+  logger.info('HTTPS mode enabled');
 } else {
+  if (USE_HTTPS) logger.warn('HTTPS requested but certificates not found — falling back to HTTP');
   httpServer = http.createServer(app);
 }
 

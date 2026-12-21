@@ -1,4 +1,7 @@
+import http from 'node:http';
+import https from 'node:https';
 import { env } from '../../config/env';
+import { devTlsFiles } from '../../config/devTls';
 import User from '../../models/User';
 import { generateAgentToken } from '../../utils/jwt';
 
@@ -18,7 +21,35 @@ export interface InternalApi {
   call(method: 'GET' | 'POST', path: string, opts?: { query?: Record<string, string>; body?: unknown; idempotencyKey?: string; signal?: AbortSignal }): Promise<ApiAnswer>;
 }
 
-export const internalBaseUrl = (): string => (env.AGENT_INTERNAL_API_URL || `http://127.0.0.1:${env.PORT}`).replace(/\/+$/, '');
+/** The server's own address, with the scheme it really serves (a dev run with USE_HTTPS and certificates is https). */
+export const internalBaseUrl = (): string => (env.AGENT_INTERNAL_API_URL || `${devTlsFiles() ? 'https' : 'http'}://127.0.0.1:${env.PORT}`).replace(/\/+$/, '');
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+
+/**
+ * One request with node's http/https. Not fetch: the dev server's certificate
+ * is local and not in node's trust store, so on the loopback address only the
+ * certificate is not checked (nothing else can listen on that socket).
+ * Elsewhere it is checked as usual.
+ */
+function send(url: URL, method: string, headers: Record<string, string>, body: string | undefined, signal: AbortSignal): Promise<ApiAnswer> {
+  const secure = url.protocol === 'https:';
+  const lib = secure ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = lib.request(url, { method, headers: { ...headers, ...(body !== undefined ? { 'content-length': String(Buffer.byteLength(body)) } : {}) }, signal, ...(secure && LOOPBACK.has(url.hostname) ? { rejectUnauthorized: false } : {}) }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('error', reject);
+      res.on('end', () => {
+        let parsed: unknown = {};
+        try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { parsed = {}; }
+        resolve({ status: res.statusCode ?? 0, body: parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {} });
+      });
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
 
 export interface LoopbackOptions {
   userId: string;
@@ -47,21 +78,14 @@ export function loopbackApi(opts: LoopbackOptions): InternalApi {
       const url = new URL(`${base}${path}`);
       for (const [k, v] of Object.entries(o.query ?? {})) url.searchParams.set(k, v);
       const timeout = AbortSignal.timeout(opts.timeoutMs ?? 30_000);
-      const res = await fetch(url, {
-        method,
-        headers: {
-          authorization: `Bearer ${await token()}`,
-          'user-agent': 'Cue agent',
-          ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}),
-          ...(o.idempotencyKey ? { 'idempotency-key': o.idempotencyKey } : {}),
-          ...(opts.forwardedFor ? { 'x-forwarded-for': opts.forwardedFor } : {}),
-        },
-        body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
-        redirect: 'manual',
-        signal: o.signal ? AbortSignal.any([o.signal, timeout]) : timeout,
-      });
-      const body: unknown = await res.json().catch(() => ({}));
-      return { status: res.status, body: body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {} };
+      const headers: Record<string, string> = {
+        authorization: `Bearer ${await token()}`,
+        'user-agent': 'Cue agent',
+        ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}),
+        ...(o.idempotencyKey ? { 'idempotency-key': o.idempotencyKey } : {}),
+        ...(opts.forwardedFor ? { 'x-forwarded-for': opts.forwardedFor } : {}),
+      };
+      return send(url, method, headers, o.body !== undefined ? JSON.stringify(o.body) : undefined, o.signal ? AbortSignal.any([o.signal, timeout]) : timeout);
     },
   };
 }

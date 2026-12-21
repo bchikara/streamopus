@@ -54,6 +54,24 @@ function addUsage(a: ModelUsage, b: ModelUsage): ModelUsage {
 const isToolUse = (b: AnswerBlock): b is { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } =>
   b.type === 'tool_use' && typeof (b as { id?: unknown }).id === 'string' && typeof (b as { name?: unknown }).name === 'string';
 
+/**
+ * What a thrown error says, for the log: class, message, the cause's code and
+ * message (a failed request says why there) and the first stack lines. Messages
+ * are Cue's own wording or node's; cut short. Never the tool's input or answer.
+ */
+export function errorFields(e: unknown): Record<string, unknown> {
+  if (!(e instanceof Error)) return { error: typeof e };
+  const cut = (v: unknown, n: number): string | undefined => (typeof v === 'string' && v ? v.slice(0, n) : undefined);
+  const cause = (e as { cause?: unknown }).cause as { code?: unknown; message?: unknown } | undefined;
+  return {
+    error: e.name,
+    message: cut(e.message, 300),
+    code: cut((e as { code?: unknown }).code, 60),
+    cause: cause && typeof cause === 'object' ? { code: cut(cause.code, 60), message: cut(cause.message, 200) } : undefined,
+    stack: e.stack?.split('\n').slice(1, 7).map((l) => l.trim()).join(' | '),
+  };
+}
+
 const textOf = (content: AnswerBlock[]): string =>
   content.filter((b): b is { type: 'text'; text: string } => b.type === 'text' && typeof (b as { text?: unknown }).text === 'string').map((b) => b.text).join('\n').trim();
 
@@ -73,7 +91,7 @@ async function runOne(tools: Map<string, LoopTool>, call: { id: string; name: st
         out = await tool.run(input, { signal, toolUseId: call.id });
       } catch (e) {
         if (signal.aborted) throw e;
-        logger.warn('Agent tool threw', { tool: call.name, error: (e as Error).name });
+        logger.warn('Agent tool threw', { tool: call.name, ...errorFields(e) });
         out = { ok: false, content: 'The tool failed on Cue\'s side. Try once more or tell the person.' };
       }
     }
@@ -139,7 +157,7 @@ export async function runAgentLoop(opts: LoopOptions): Promise<LoopResult> {
     return finish('limit', 'turns');
   } catch (e) {
     if (signal.aborted) return finish(abortStatus(opts.signal), 'aborted');
-    logger.warn('Agent run failed', { error: (e as Error).name, code: (e as { code?: unknown }).code });
+    logger.warn('Agent run failed', errorFields(e));
     return finish('failed', typeof (e as { code?: unknown }).code === 'string' ? String((e as { code: string }).code) : 'error');
   }
 }
