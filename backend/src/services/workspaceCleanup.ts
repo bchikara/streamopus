@@ -1,4 +1,5 @@
 import { dropDomainsOf } from './customDomains/admin';
+import { WITH_TRASHED } from '../models/trash';
 import mongoose from 'mongoose';
 import { purgeSsoOf } from './sso/admin';
 import { purgeScimOf } from './scim/tokens';
@@ -56,11 +57,11 @@ async function handOver(ws: WsRow, uid: Id): Promise<boolean> {
 
 /** Documents this account made in a team move to the team's owner, so deleting the account leaves the team's work. */
 async function keepTeamWork(uid: Id): Promise<void> {
-  const teams = await Workspace.find({ personalOf: { $exists: false }, ownerId: { $ne: uid }, $or: [{ 'members.userId': uid }, { _id: { $in: await Project.distinct('workspaceId', { userId: uid, workspaceId: { $ne: null } }) } }] })
+  const teams = await Workspace.find({ personalOf: { $exists: false }, ownerId: { $ne: uid }, $or: [{ 'members.userId': uid }, { _id: { $in: await Project.distinct('workspaceId', { userId: uid, workspaceId: { $ne: null } }).setOptions(WITH_TRASHED) } }] })
     .select('ownerId').lean<Array<{ _id: Id; ownerId: Id }>>();
   for (const t of teams) {
     const mine = { userId: uid, workspaceId: t._id };
-    const shows = await Project.find(mine).distinct('_id');
+    const shows = await Project.find(mine).setOptions(WITH_TRASHED).distinct('_id');
     await Promise.all([
       Project.updateMany(mine, { $set: { userId: t.ownerId } }),
       Setup.updateMany(mine, { $set: { userId: t.ownerId } }),

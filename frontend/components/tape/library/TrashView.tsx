@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Clapperboard, Loader2, Mic, RotateCcw, Scissors, Trash2 } from 'lucide-react';
+import { Brain, CalendarDays, Clapperboard, FolderOpen, Loader2, Mic, MessagesSquare, RotateCcw, Scissors, Send, Trash2 } from 'lucide-react';
 import { BTN_DANGER_SM, BTN_SECONDARY, LIST_CARD } from '../ui';
 import { EmptyState } from '../states/EmptyState';
 import { RowsSkeleton } from '../states/Skeleton';
@@ -21,7 +21,10 @@ import { useFocusScope, useFocusWhen } from '@/lib/a11y/useFocusScope';
  * "Restored" line, not a toast that hides.
  */
 
-const ICON: Record<string, typeof Clapperboard> = { take: Clapperboard, edit: Scissors, episode: Mic };
+const ICON: Record<string, typeof Clapperboard> = { take: Clapperboard, edit: Scissors, episode: Mic, show: FolderOpen, session: CalendarDays, post: Send, meeting: MessagesSquare, memory: Brain };
+
+/** Where a restored item went back to, in the screen's words. */
+const BACK_TO: Record<string, string> = { take: 'the Library', edit: 'the Library', episode: 'its podcast', show: 'the Library', session: 'the Schedule', post: 'Publish, on its way again', meeting: 'Meetings', memory: 'your memory' };
 
 function PurgeConfirm({ item, busy, onYes, onNo }: { item: TrashItem; busy: boolean; onYes: () => void; onNo: () => void }) {
   const box = useFocusScope(true, onNo, { trap: false, restore: false });
@@ -44,7 +47,7 @@ function Row({ item, onDone }: { item: TrashItem; onDone: (note: string) => void
     setBusy('restore'); setError('');
     const r = await trashApi.restore(item.kind, item.id);
     setBusy('');
-    if (r.ok) onDone(`Restored “${item.name}”. It is back in the Library.`); else setError(r.message);
+    if (r.ok) onDone(`Restored “${item.name}”. It is back in ${BACK_TO[item.kind] ?? 'its place'}.`); else setError(r.message);
   };
   const purge = async () => {
     setBusy('purge'); setError('');
@@ -115,7 +118,7 @@ export function TrashView() {
   return (
     <section aria-label="Trash" className="mt-10 space-y-4" data-testid="trash-view">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[640px] text-[15px] text-[#4A4E55]">Deleted takes, edits and podcast episodes stay here for {list.days} days, then they are deleted forever. They still count toward your storage{list.sizeBytes ? ` (${sizeOf(list.sizeBytes)} now)` : ''} until then.</p>
+        <p className="max-w-[640px] text-[15px] text-[#4A4E55]">Deleted shows, takes, edits, sessions, posts not yet out, meetings, memory and podcast episodes stay here for {list.days} days, then they are deleted forever. While here, their scheduled posts and reminders wait. They still count toward your storage{list.sizeBytes ? ` (${sizeOf(list.sizeBytes)} now)` : ''} until then.</p>
         <EmptyTrash list={list} onDone={done} />
       </div>
       {note && <p role="status" className="text-[14px] text-[#4A4E55]">{note}</p>}

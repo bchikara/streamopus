@@ -13,6 +13,7 @@ import type { EpisodeRow } from '../podcast/access';
 import { IN_TRASH, purgeCutoff } from '../../utils/trashRules';
 import { logger } from '../../utils/logger';
 import { cancelPostsOfEdit, cancelPostsOfTake } from '../social/trashHold';
+import { dueIds, purgeMeeting, purgeMemory, purgePost, purgeSession, purgeShow, type SoftKind } from './softPurge';
 
 /**
  * Deleting forever: the purges that ran on delete before the Trash existed,
@@ -69,7 +70,7 @@ export async function purgeEpisode(episodeId: unknown): Promise<boolean> {
   return true;
 }
 
-export interface SweepResult { takes: number; edits: number; episodes: number; failed: number }
+export interface SweepResult { takes: number; edits: number; episodes: number; shows: number; sessions: number; posts: number; meetings: number; memory: number; failed: number }
 
 const SWEEP_BATCH = 100;
 const ids = (rows: Array<{ _id: Id }>): Id[] => rows.map((r) => r._id);
@@ -94,14 +95,25 @@ async function each(ids: Id[], purge: (id: Id) => Promise<boolean>, what: string
  * time hook the checks and the dev route use to stand in for 30 days.
  */
 export async function purgeExpired(now = Date.now()): Promise<SweepResult> {
-  const due = { deletedAt: { $type: 'date', $lt: purgeCutoff(now) } };
+  const cutoff = purgeCutoff(now);
+  const due = { deletedAt: { $type: 'date', $lt: cutoff } };
   const takeIds = ids(await Recording.find(due).sort({ deletedAt: 1 }).limit(SWEEP_BATCH).select('_id').lean<Array<{ _id: Id }>>());
   const takes = await each(takeIds, purgeTake, 'take');
   const editIds = ids(await Edit.find(due).sort({ deletedAt: 1 }).limit(SWEEP_BATCH).select('_id').lean<Array<{ _id: Id }>>());
   const edits = await each(editIds, purgeEdit, 'edit');
   const episodeIds = ids(await PodcastEpisode.find(due).sort({ deletedAt: 1 }).limit(SWEEP_BATCH).select('_id').lean<Array<{ _id: Id }>>());
   const episodes = await each(episodeIds, purgeEpisode, 'podcast episode');
-  const result = { takes: takes.done, edits: edits.done, episodes: episodes.done, failed: takes.failed + edits.failed + episodes.failed };
-  if (result.takes || result.edits || result.episodes || result.failed) logger.info('Trash: expired items deleted forever', { ...result });
+  // Soft-deleted kinds (agent-soft-delete): meetings before memory, so memory that went with a meeting goes with it.
+  const soft = async (kind: SoftKind, purge: (id: Id) => Promise<boolean>) => each(await dueIds(kind, cutoff, SWEEP_BATCH), purge, kind);
+  const shows = await soft('show', purgeShow);
+  const sessions = await soft('session', purgeSession);
+  const posts = await soft('post', purgePost);
+  const meetings = await soft('meeting', purgeMeeting);
+  const memory = await soft('memory', purgeMemory);
+  const result: SweepResult = {
+    takes: takes.done, edits: edits.done, episodes: episodes.done, shows: shows.done, sessions: sessions.done, posts: posts.done, meetings: meetings.done, memory: memory.done,
+    failed: [takes, edits, episodes, shows, sessions, posts, meetings, memory].reduce((n, v) => n + v.failed, 0),
+  };
+  if (Object.values(result).some((n) => n > 0)) logger.info('Trash: expired items deleted forever', { ...result });
   return result;
 }

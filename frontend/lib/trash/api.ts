@@ -7,7 +7,8 @@ import { API_BASE_URL } from '@/lib/api-config';
  * status 0 means no answer at all (offline, server restarting).
  */
 
-export type TrashKind = 'take' | 'edit' | 'episode';
+/** Takes, edits, episodes; and (agent-soft-delete) shows, sessions, posts not yet out, meetings, memory items. */
+export type TrashKind = 'take' | 'edit' | 'episode' | 'show' | 'session' | 'post' | 'meeting' | 'memory';
 
 export interface TrashItem {
   kind: TrashKind; id: string; name: string; where: string;

@@ -24,8 +24,15 @@ export const NOT_TRASHED = { deletedAt: null } as const;
 /** Filter for rows in the Trash. */
 export const IN_TRASH = { deletedAt: { $type: 'date' } } as const;
 
-export type TrashKind = 'take' | 'edit' | 'episode';
-export const TRASH_KINDS: readonly TrashKind[] = ['take', 'edit', 'episode'];
+/**
+ * What can be in the Trash. Takes, edits and episodes first; then
+ * (agent-soft-delete) shows, sessions, posts that never went out, meetings
+ * and single meeting memory items. Who may restore follows who could delete:
+ * shows and posts by workspace role (canTrash/canPurge), sessions and
+ * meetings by their host, a memory item only by the person it belongs to.
+ */
+export type TrashKind = 'take' | 'edit' | 'episode' | 'show' | 'session' | 'post' | 'meeting' | 'memory';
+export const TRASH_KINDS: readonly TrashKind[] = ['take', 'edit', 'episode', 'show', 'session', 'post', 'meeting', 'memory'];
 export const isTrashKind = (v: unknown): v is TrashKind => typeof v === 'string' && (TRASH_KINDS as readonly string[]).includes(v);
 
 /** When an item put in the Trash at `deletedAt` is purged. */
@@ -62,4 +69,11 @@ export const RESTORE_REFUSED = {
   gone: 'This item is no longer in the Trash.',
   showGone: 'Its show was deleted, so it cannot come back.',
   podcastGone: 'Its podcast was deleted, so it cannot come back.',
+  showTrashed: 'Its show is in the Trash. Restore the show first.',
+  meetingTrashed: 'Its meeting is in the Trash. Restore the meeting first.',
+  live: 'This meeting is still going. End it before deleting it.',
 } as const;
+
+/** Post statuses that may go to the Trash: never sent. A post that went out keeps the platform delete. */
+export const TRASHABLE_POST_STATUSES = ['scheduled', 'waiting', 'failed', 'cancelled'] as const;
+export const isTrashablePost = (status: string): boolean => (TRASHABLE_POST_STATUSES as readonly string[]).includes(status);

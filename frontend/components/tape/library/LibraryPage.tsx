@@ -157,7 +157,7 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 // tab=assets, AI avatar videos with tab=avatar (creator-stack), meeting notes with tab=meetings (shown only once the account has a meeting), and hosted podcasts
 // (tab=podcasts) past a divider. Posts, Comments and Results moved to their own place, Publish
 // (components/tape/publish/PublishPage.tsx); their old tab addresses redirect there (lib/nav/oldRoutes.ts).
-// Trash (tab=trash) is last, like Drive's: deleted takes, edits and episodes wait there 30 days (TrashView.tsx).
+// Trash (tab=trash) is last, like Drive's: deleted shows, takes, edits, sessions, posts, meetings, memory and episodes wait there 30 days (TrashView.tsx).
 type LibraryTab = 'sessions' | 'edits' | 'assets' | 'avatar' | 'podcasts' | 'meetings' | 'trash';
 const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', avatar: 'Avatar', podcasts: 'Podcasts', meetings: 'Meeting notes', trash: 'Trash' };
 

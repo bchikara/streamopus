@@ -3,7 +3,7 @@ import type { ResolvedBookends } from '../utils/bookendRules';
 import type { IMultitrack } from './Multitrack';
 import type { RecordingBackupCopy } from '../types/backupCopy';
 import type { ImportTags } from '../services/media/importTags';
-import { withTrash, type ITrashed } from './trash';
+import { withSoftDelete, withTrash, type ISoftDeleted, type ITrashed } from './trash';
 
 export interface ITrack {
   id: string;
@@ -224,7 +224,7 @@ export interface IExport extends Document {
   updatedAt: Date;
 }
 
-export interface IProject extends Document {
+export interface IProject extends Document, ISoftDeleted {
   userId: mongoose.Types.ObjectId;
   /** The team workspace it is in; absent on shows made before workspaces, which are in their maker's personal workspace (utils/workspaceRoles.ts docHome). */
   workspaceId?: mongoose.Types.ObjectId;
@@ -590,6 +590,8 @@ ExportSchema.index({ activeKey: 1 }, { unique: true, partialFilterExpression: { 
 
 // Models (takes and edits can be put in the Trash: models/trash.ts)
 withTrash(RecordingSchema); withTrash(EditSchema);
+// Shows too (agent-soft-delete): hidden from every read while in the Trash.
+withSoftDelete(ProjectSchema);
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);
 export const Recording = mongoose.model<IRecording>('Recording', RecordingSchema);
 export const Edit = mongoose.model<IEdit>('Edit', EditSchema);

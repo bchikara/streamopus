@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { IN_TRASH } from '../../utils/trashRules';
 import { cancelListingsOf } from '../social/scheduledStreams';
 import Session, { ISession } from '../../models/Session';
 import Webinar from '../../models/Webinar';
@@ -106,6 +107,8 @@ export async function fillSeries(seriesId: mongoose.Types.ObjectId | string, now
     if (!series || series.status !== 'active') break;
     // The show was deleted (Library), or whoever booked it may no longer edit that show (removed from the
     // workspace, made a viewer): the series makes no more dates and its dates to come are called off.
+    // A show in the Trash pauses its series: nothing made, nothing called off, until it is restored or purged.
+    if (await Project.exists({ _id: series.projectId, ...IN_TRASH })) break;
     if (!(await stillAllowed(series))) {
       await stopSeries(series, now);
       break;

@@ -9,6 +9,7 @@ import { cancelPost, retryPost, startReconnect, type Post } from '@/lib/social/s
 import { postFixes, statusWords, type Tone } from '@/lib/social/postStatus';
 import { PlatformMark } from './PlatformMark';
 import { aiChip } from '@/lib/social/aiLabel';
+import { useUndoDelete } from '@/lib/trash/useUndoDelete';
 
 /**
  * One post with its status in place (Vercel's deployment rows): label and a
@@ -43,7 +44,15 @@ function PostActions({ post, busy, run, onChange }: { post: Post; busy: boolean;
   const [editing, setEditing] = useState(false);
   const [crossing, setCrossing] = useState(false);
   const fixes = postFixes(post);
-  const canCancel = post.status === 'scheduled' || post.status === 'waiting' || post.status === 'uploading';
+  // Uploading: Cancel stops it. Never sent (scheduled, waiting, failed, cancelled): Delete moves it to the Trash with Undo (Buffer, Gmail).
+  const canCancel = post.status === 'uploading';
+  const canDelete = post.status === 'scheduled' || post.status === 'waiting' || post.status === 'failed' || post.status === 'cancelled';
+  const undoToast = useUndoDelete();
+  const remove = () => run(async () => {
+    const r = await cancelPost(post.id);
+    if (r.ok && r.value === 'trashed') undoToast('the post', [{ kind: 'post', id: post.id }], onChange);
+    return r;
+  });
   const canEdit = Boolean(post.fields) && (post.status === 'scheduled' || post.status === 'waiting' || post.status === 'failed');
   const failed = post.status === 'failed';
   return (
@@ -56,6 +65,7 @@ function PostActions({ post, busy, run, onChange }: { post: Post; busy: boolean;
       {editing && <EditPostDialog post={post} open={editing} onClose={() => setEditing(false)} onSaved={onChange} />}
       {fixes.includes('retry') && <button type="button" disabled={busy} onClick={() => { void run(() => retryPost(post.id)); }} className={BTN_SECONDARY} data-testid={`post-retry-${post.id}`}>{busy && <Loader2 size={14} className="animate-spin" aria-hidden />}Try again</button>}
       {canCancel && <button type="button" disabled={busy} onClick={() => { void run(() => cancelPost(post.id)); }} className={BTN_SECONDARY}>Cancel</button>}
+      {canDelete && <button type="button" disabled={busy} onClick={() => { void remove(); }} className={BTN_SECONDARY} data-testid={`post-delete-${post.id}`}>Delete</button>}
       {post.status !== 'cancelled' && <button type="button" onClick={() => setCrossing(true)} className={BTN_SECONDARY} data-testid="post-crosspost">Cross-post</button>}
       {crossing && <PublishComposer source={{ kind: post.source.kind, id: post.source.id }} open={crossing} onClose={() => setCrossing(false)} seed={postWords(post)} />}
     </span>

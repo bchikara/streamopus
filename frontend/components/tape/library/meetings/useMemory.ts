@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import type { MemoryItem } from '@/lib/meeting/memory';
+import { useUndoDelete } from '@/lib/trash/useUndoDelete';
 import { addMemoryNote, editMemory, forgetAllMemory, forgetMemory, saveMemoryOn, type MemoryReply } from '@/lib/meeting/memoryApi';
 
 /**
@@ -21,6 +22,7 @@ export function useMemory() {
   const q = useApiData<MemoryReply>('meeting-memory', () => getData('/api/meetings/memory', pick), { refreshOnReconnect: false });
   const [problem, setProblem] = useState<string | null>(null);
   const { setData, retry } = q;
+  const undoToast = useUndoDelete();
   const patchItems = useCallback((fn: (items: MemoryItem[]) => MemoryItem[]) => {
     setData((prev) => (prev ? { ...prev, items: fn(prev.items) } : (prev as unknown as MemoryReply)));
   }, [setData]);
@@ -55,8 +57,10 @@ export function useMemory() {
     setProblem(null);
     patchItems((items) => items.filter((i) => i.id !== id));
     const r = await forgetMemory(id);
-    if (!r.ok) { setProblem(r.body?.message ?? 'Could not forget that. Try again.'); retry(); }
-  }, [patchItems, retry]);
+    if (!r.ok) { setProblem(r.body?.message ?? 'Could not forget that. Try again.'); retry(); return; }
+    // Forgotten at once (hidden from the assistant and briefs), with Undo for 10 s and the Trash for 30 days.
+    undoToast('that memory', [{ kind: 'memory', id }], retry);
+  }, [patchItems, retry, undoToast]);
 
   const forgetAll = useCallback(async (): Promise<boolean> => {
     setProblem(null);

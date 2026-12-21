@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { withSoftDelete, type ISoftDeleted } from './trash';
 
 /**
  * One meeting held in a session of kind 'meeting': the live transcript and
@@ -67,7 +68,7 @@ export interface IMeetingReminder {
   sentAt?: Date;
 }
 
-export interface IMeeting extends Document {
+export interface IMeeting extends Document, ISoftDeleted {
   sessionId: mongoose.Types.ObjectId;
   /** The workspace whose meeting policy governs it (utils/meetingPolicy.ts), fixed when it starts; unset on meetings from before policies until the retention sweep fills it. */
   workspaceId?: mongoose.Types.ObjectId;
@@ -189,4 +190,6 @@ export const ONE_LIVE_INDEX = 'one_live_meeting_per_session';
 MeetingSchema.index({ sessionId: 1 }, { name: ONE_LIVE_INDEX, unique: true, partialFilterExpression: { status: 'live' } });
 
 export { MeetingSchema };
+// The Trash (agent-soft-delete, models/trash.ts): hidden from every read while deleted.
+withSoftDelete(MeetingSchema);
 export default mongoose.model<IMeeting>('Meeting', MeetingSchema);

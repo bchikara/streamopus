@@ -6,7 +6,8 @@ import type { ISession } from '../models/Session';
 import { findSessionRole } from '../services/sessionAccess';
 import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting, setUnremembered, turnOnNotes } from '../services/meetingLive';
 import { hostIsAdmin, insideWorkspace, isGuestAccount, policyFor, speakerVerdict } from '../services/meetingPolicy';
-import { deleteMeetingData } from '../services/meetingPolicyAdmin';
+import { trashMeeting } from '../services/trash/softMoves';
+import { recordActivity } from '../services/activity';
 import { settingsOf } from '../services/meetingAssistant';
 import { clampAssistant, noticeLines, POLICY_MESSAGES } from '../utils/meetingPolicy';
 import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe';
@@ -224,9 +225,13 @@ export const deleteMeeting = async (req: Request, res: Response): Promise<void> 
     const found = await readable(req, res);
     if (!found) return;
     if (!found.owner) { res.status(403).json({ success: false, message: 'Only the host can delete this transcript' }); return; }
-    // Everyone's memory of it, the questions, agent actions and their log lines go too; what was made in Linear or Slack stays there.
-    await deleteMeetingData([found.m._id as mongoose.Types.ObjectId]);
-    res.json({ success: true });
+    // To the Trash for 30 days with the memory made from it (agent-soft-delete); delete forever removes everything (services/trash/softPurge.ts).
+    const id = String(found.m._id);
+    const me = caller(req) ?? '';
+    const moved = await trashMeeting(id, me);
+    if (moved !== true) { res.status(moved.status).json({ success: false, message: moved.message }); return; }
+    if (found.m.workspaceId) void recordActivity({ actorId: me, action: 'meeting.deleted', target: { kind: 'meeting', id, name: found.m.name }, where: { workspaceId: found.m.workspaceId } });
+    res.json({ success: true, trashed: { kind: 'meeting', id } });
   } catch (error) {
     logger.error('Delete meeting failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not delete the meeting' });

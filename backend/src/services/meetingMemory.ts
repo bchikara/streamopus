@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import Meeting, { type IMeeting } from '../models/Meeting';
 import MeetingMemory from '../models/MeetingMemory';
 import Session from '../models/Session';
@@ -80,8 +81,9 @@ function fieldsOf(item: MemoryItem): { set: Record<string, unknown>; unset: Reco
 /** Lands one rebuild of a meeting on one person's memory (utils/meetingMemory.ts mergePlan). */
 async function applyItems(ownerId: string, m: MemoryMeeting, series: string, items: MemoryItem[], families: Family[]): Promise<void> {
   const userId = new mongoose.Types.ObjectId(ownerId);
-  const stored = await MeetingMemory.find({ userId, meetingId: m._id }).select('key source forgotten').lean<Array<{ _id: unknown; key?: string; source: string; forgotten: boolean }>>();
-  const plan = mergePlan(stored.map((r) => ({ id: String(r._id), key: r.key, source: r.source, forgotten: r.forgotten })), items, families);
+  // Items in the Trash count as forgotten, so a rebuild neither re-adds nor rewrites them (agent-soft-delete).
+  const stored = await MeetingMemory.find({ userId, meetingId: m._id }).setOptions(WITH_TRASHED).select('key source forgotten deletedAt').lean<Array<{ _id: unknown; key?: string; source: string; forgotten: boolean; deletedAt?: Date | null }>>();
+  const plan = mergePlan(stored.map((r) => ({ id: String(r._id), key: r.key, source: r.source, forgotten: r.forgotten || Boolean(r.deletedAt) })), items, families);
   const base = { meetingName: m.name, meetingAt: m.startedAt, sessionId: m.sessionId, series };
   const ops: Parameters<typeof MeetingMemory.bulkWrite>[0] = [];
   for (const item of plan.write) {

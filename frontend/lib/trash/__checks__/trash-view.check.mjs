@@ -31,6 +31,15 @@ t('a trashed take says where, its edits, who, size and when it goes', () => {
   assert.equal(trashLine({ kind: 'edit', where: 'Weekly', deletedBy: null, daysLeft: 1, withEdits: 0, sizeBytes: 0 }), 'Edit in Weekly · Deletes tomorrow');
 });
 
+t('the soft-deleted kinds read naturally', () => {
+  assert.equal(trashLine({ kind: 'show', where: 'Library', deletedBy: 'Ana', daysLeft: 30, withEdits: 0, sizeBytes: 0 }), 'Show · deleted by Ana · Deletes in 30 days');
+  assert.equal(trashLine({ kind: 'post', where: 'YouTube, Acme', deletedBy: null, daysLeft: 2, withEdits: 0, sizeBytes: 0 }), 'Post to YouTube, Acme · Deletes in 2 days');
+  assert.equal(trashLine({ kind: 'memory', where: 'Weekly sync', deletedBy: null, daysLeft: 0, withEdits: 0, sizeBytes: 0 }), 'Memory item from Weekly sync · Deletes today');
+  assert.equal(trashLine({ kind: 'memory', where: '', deletedBy: null, daysLeft: 1, withEdits: 0, sizeBytes: 0 }), 'Memory item · Deletes tomorrow');
+  assert.equal(trashLine({ kind: 'meeting', where: 'Meetings', deletedBy: null, daysLeft: 3, withEdits: 0, sizeBytes: 0 }), 'Meeting · Deletes in 3 days');
+  assert.equal(kindLabel('session'), 'Session');
+});
+
 t('the download in each state', () => {
   const base = { progress: null, totals: null, expiresAt: null, error: null };
   assert.match(exportLine({ ...base, status: 'queued' }), /email you/);

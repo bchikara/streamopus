@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
@@ -49,7 +50,7 @@ export async function purgeExpiredMeetings(workspaceId: string, now = Date.now()
   if (!cut) return 0;
   let total = 0;
   for (;;) {
-    const ids = (await Meeting.find({ workspaceId: wid, status: 'ended', endedAt: { $lt: cut } }).select('_id').limit(PURGE_BATCH).lean<Array<{ _id: Id }>>()).map((r) => r._id);
+    const ids = (await Meeting.find({ workspaceId: wid, status: 'ended', endedAt: { $lt: cut } }).setOptions(WITH_TRASHED).select('_id').limit(PURGE_BATCH).lean<Array<{ _id: Id }>>()).map((r) => r._id);
     if (!ids.length) break;
     await deleteMeetingData(ids);
     total += ids.length;

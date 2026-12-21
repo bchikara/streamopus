@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { auditInCurrent, auditInWorkspace } from '../services/audit/auditLog';
+import { disconnectImpact } from '../services/social/disconnectImpact';
 import { bestTimesFor } from '../services/social/bestTimes';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
@@ -8,7 +9,7 @@ import { isSetUp, platformStatus, socialConfig } from '../services/social/config
 import {
   accountForPublish, connectPurposes, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
 } from '../services/social/accounts';
-import { createPosts, editPost, listPosts, postFor, postView, PostError, removePost, retryPost } from '../services/social/posts';
+import { createPosts, editPost, listPosts, postFor, postView, PostError, deletePostToTrash, retryPost } from '../services/social/posts';
 import { SocialPost } from '../models/SocialPost';
 import { versionAfterChange } from '../services/docVersions';
 import { postRef, postSnapshot } from '../services/docSnapshots';
@@ -152,6 +153,15 @@ export const deleteAccount = async (req: Request, res: Response): Promise<void> 
   } catch (error) { fail(res, error, 'disconnect the account'); }
 };
 
+/** GET /api/social/accounts/:id/disconnect-impact: what stops working if it is disconnected, for the confirm. */
+export const getDisconnectImpact = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const impact = await disconnectImpact(userIdOf(req), req.params.id);
+    if (!impact) { res.status(404).json({ success: false, message: 'That account is not connected.' }); return; }
+    res.json({ success: true, impact });
+  } catch (error) { fail(res, error, 'check what disconnecting stops'); }
+};
+
 /** GET /api/social/accounts/:id/creator-info: what this TikTok creator may post (privacy choices, switches, longest video). */
 export const getCreatorInfo = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -243,7 +253,9 @@ export const getSources = async (req: Request, res: Response): Promise<void> => 
 
 export const deletePost = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, result: await removePost(userIdOf(req), req.params.id) });
+    const result = await deletePostToTrash(userIdOf(req), req.params.id);
+    if (result === 'trashed') auditInCurrent(userIdOf(req), 'post.deleted', { kind: 'post', id: req.params.id, name: 'a post' });
+    res.json({ success: true, result, ...(result === 'trashed' ? { trashed: { kind: 'post', id: req.params.id } } : {}) });
   } catch (error) { fail(res, error, 'cancel the post'); }
 };
 

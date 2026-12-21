@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { trashMemory } from './trash/softMoves';
 import Meeting from '../models/Meeting';
 import MeetingMemory, { type IMeetingMemory } from '../models/MeetingMemory';
 import Participant from '../models/Participant';
@@ -98,19 +99,15 @@ export async function editItem(userId: string, id: string, edit: MemoryEdit): Pr
   return fresh ? viewOf(fresh) : null;
 }
 
-/** Forgets one thing. A row from a meeting keeps only its key (no words), so rebuilding the meeting does not bring it back. */
+/**
+ * Forgets one thing: it goes to the Trash for 30 days (agent-soft-delete), hidden from memory, briefs and
+ * the assistant at once; delete forever (services/trash/softPurge.ts purgeMemory) then empties a row from a
+ * meeting to its key, so rebuilding the meeting does not bring it back. "Forget everything" stays immediate.
+ */
 export async function forgetItem(userId: string, id: string): Promise<boolean> {
   const row = await ownRow(userId, id);
   if (!row) return false;
-  if (row.meetingId && row.key) {
-    await MeetingMemory.updateOne({ _id: row._id }, {
-      $set: { forgotten: true, text: '', about: [] },
-      $unset: { owner: 1, ownerUserId: 1, due: 1, done: 1, lineId: 1, startMs: 1, meetingName: 1, series: 1 },
-    });
-  } else {
-    await MeetingMemory.deleteOne({ _id: row._id });
-  }
-  return true;
+  return trashMemory(userId, row._id);
 }
 
 /** Forgets everything: every row goes, and each meeting it came from is marked "don't remember" for this person. */

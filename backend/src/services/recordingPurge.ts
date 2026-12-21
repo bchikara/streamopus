@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import { ShowBookends } from '../models/ShowBookends';
 import { Track } from '../models/Track';
 import { Clip } from '../models/Clip';
@@ -187,7 +188,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
  */
 export async function deleteProjectWithContents(projectId: string, userId: string): Promise<boolean> {
   if (!mongoose.Types.ObjectId.isValid(projectId)) return false;
-  const project = await Project.findOne({ _id: projectId, userId });
+  // A show in the Trash is purged through here too (services/trash/softPurge.ts).
+  const project = await Project.findOne({ _id: projectId, userId }).setOptions(WITH_TRASHED);
   if (!project) return false;
 
   const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId projectId sessionId');

@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { DisconnectImpact } from './disconnectWords';
 import type { PlatformRules } from './limits';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook Pages, LinkedIn and X, going live on YouTube and Twitch by signing in (backend services/social/, REST /api/social). */
@@ -142,6 +143,12 @@ export interface TwitchCategory { id: string; name: string }
 export async function twitchCategories(accountId: string, q: string): Promise<Result<TwitchCategory[]>> {
   const r = (await api.get(`/api/social/accounts/${encodeURIComponent(accountId)}/twitch-categories?q=${encodeURIComponent(q)}`)) as Reply<{ categories: TwitchCategory[] }>;
   return result(r, (x) => x.categories, 'Could not search Twitch categories.');
+}
+
+/** What stops working if this account is disconnected (backend services/social/disconnectImpact.ts). */
+export async function disconnectImpact(id: string): Promise<Result<DisconnectImpact>> {
+  const r = (await api.get(`/api/social/accounts/${encodeURIComponent(id)}/disconnect-impact`)) as Reply<{ impact: DisconnectImpact }>;
+  return result(r, (x) => x.impact, 'Could not check what disconnecting stops.');
 }
 
 export async function disconnect(id: string): Promise<Result<true>> {

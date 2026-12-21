@@ -22,6 +22,8 @@ import { nextQueueTime } from './postingSchedule';
 import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
 import { markSponsored } from './paidPartnership';
 import { applySponsor } from '../../utils/payments/sponsorRules';
+import { isTrashablePost } from '../../utils/trashRules';
+import { trashPost } from '../trash/softMoves';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -224,6 +226,22 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
   await deleteMetricsOf({ postIds: [post._id] });
   await DocVersion.deleteMany({ kind: 'post', docId: post._id });
   return 'removed';
+}
+
+/**
+ * DELETE /api/social/posts/:id (a person's delete, agent-soft-delete): a post
+ * that never went out (scheduled, waiting, failed, cancelled) goes to the
+ * Trash for 30 days with its queue turn dropped, and comes back on its way on
+ * restore; one uploading is cancelled and one on the platform is only removed
+ * from the list, as before. Drips and the AI undo keep calling removePost.
+ */
+export async function deletePostToTrash(userId: string, id: string): Promise<'trashed' | 'cancelled' | 'removed'> {
+  const post = await postFor(userId, id, true);
+  if (isTrashablePost(post.status)) {
+    if (await trashPost(post._id, userId)) return 'trashed';
+    throw new PostError(409, 'It started sending meanwhile, so it was not deleted.');
+  }
+  return removePost(userId, id);
 }
 
 /**

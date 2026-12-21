@@ -19,13 +19,17 @@ export function sizeOf(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }
 
-const KIND: Record<string, string> = { take: 'Take', edit: 'Edit', episode: 'Podcast episode' };
+const KIND: Record<string, string> = { take: 'Take', edit: 'Edit', episode: 'Podcast episode', show: 'Show', session: 'Session', post: 'Post', meeting: 'Meeting', memory: 'Memory item' };
 export const kindLabel = (kind: string): string => KIND[kind] ?? 'Item';
+
+/** How the place reads after the kind: "Take in Weekly", "Post to YouTube, Acme", "Memory item from Weekly sync"; a show, session or meeting needs none. */
+const PLACE: Record<string, string> = { take: 'in', edit: 'in', episode: 'in', post: 'to', memory: 'from' };
+const placed = (kind: string, where: string): string => (PLACE[kind] && where ? `${kindLabel(kind)} ${PLACE[kind]} ${where}` : kindLabel(kind));
 
 /** The line under a trashed item: what it is, where it was, who deleted it and when it goes. */
 export function trashLine(i: { kind: string; where: string; deletedBy: string | null; daysLeft: number; withEdits: number; sizeBytes: number }): string {
   const parts = [
-    `${kindLabel(i.kind)} in ${i.where}`,
+    placed(i.kind, i.where),
     i.withEdits ? `with ${i.withEdits} edit${i.withEdits === 1 ? '' : 's'}` : '',
     i.deletedBy ? `deleted by ${i.deletedBy}` : '',
     sizeOf(i.sizeBytes),

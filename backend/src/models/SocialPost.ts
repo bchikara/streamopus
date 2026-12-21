@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { withSoftDelete, type ISoftDeleted } from './trash';
 import type { TiktokFields, YoutubeFields } from '../services/social/postRules';
 import type { FacebookFields, InstagramFields } from '../services/social/metaRules';
 import type { LinkedinFields, XFields } from '../services/social/lxRules';
@@ -27,7 +28,7 @@ export interface PostMetricsState {
 
 export type SocialPostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
 
-export interface ISocialPost extends Document {
+export interface ISocialPost extends Document, ISoftDeleted {
   workspaceId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   accountId: mongoose.Types.ObjectId;
@@ -168,6 +169,8 @@ SocialPostSchema.index({ accountId: 1, processingAt: -1 });
 // Posts held until their account is reconnected.
 SocialPostSchema.index({ accountId: 1, hold: 1 }, { partialFilterExpression: { hold: { $exists: true } } });
 
+// The Trash (agent-soft-delete, models/trash.ts): hidden from every read while deleted.
+withSoftDelete(SocialPostSchema);
 export const SocialPost = mongoose.model<ISocialPost>('SocialPost', SocialPostSchema);
 
 /** Units of YouTube quota spent per Pacific day (services/social/quota.ts). `_id` = "youtube:YYYY-MM-DD". */

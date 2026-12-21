@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { BTN_DANGER_SM, BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_SECONDARY, FOCUS } from '../ui';
 import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
+import { DisconnectConfirm } from './DisconnectConfirm';
 import { disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, startConnect, type Account, type ConnectPurpose, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
 import { useHealth } from '@/lib/social/health';
@@ -114,14 +115,9 @@ function AccountRow({ a, health, onGone }: { a: Account; health?: AccountHealth;
       </span>
       <span className="flex flex-wrap items-center gap-2">
       {noLive && !asking && <AllowLive onProblem={setProblem} />}
-      {a.canDisconnect && (asking
-        ? <span className="flex items-center gap-2">
-            <span className="text-[14px]">Disconnect {a.name}?</span>
-            <button type="button" onClick={() => { void remove(); }} disabled={busy} className={BTN_DANGER_SM}>{busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : null}Disconnect</button>
-            <button type="button" autoFocus onClick={() => setAsking(false)} className={BTN_SECONDARY}>Keep</button>
-          </span>
-        : <button type="button" onClick={() => setAsking(true)} className={BTN_SECONDARY}>Disconnect</button>)}
+      {a.canDisconnect && !asking && <button type="button" onClick={() => setAsking(true)} className={BTN_SECONDARY}>Disconnect</button>}
       </span>
+      {a.canDisconnect && asking && <DisconnectConfirm a={a} busy={busy} onYes={() => { void remove(); }} onNo={() => setAsking(false)} />}
     </li>
   );
 }

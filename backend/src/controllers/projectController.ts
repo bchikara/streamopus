@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import Session from '../models/Session';
-import { deleteProjectWithContents } from '../services/recordingPurge';
+import { trashShow } from '../services/trash/softMoves';
 import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
 import { recordActivity, workspaceIdOfDoc } from '../services/activity';
@@ -19,13 +19,14 @@ export const deleteProject = async (req: Request, res: Response): Promise<void> 
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
 
     const where = await workspaceIdOfDoc(access.project);
-    if (!(await deleteProjectWithContents(id, String(access.project.userId)))) {
+    // To the Trash for 30 days with everything in it (agent-soft-delete); purged from there (services/trash/softPurge.ts).
+    if (!(await trashShow(id, req.user!.userId))) {
       res.status(404).json({ success: false, message: 'Project not found' });
       return;
     }
 
     if (where) void recordActivity({ actorId: req.user!.userId, action: 'show.deleted', target: { kind: 'show', id, name: access.project.name }, where: { workspaceId: where } });
-    res.status(200).json({ success: true, message: 'Project deleted successfully' });
+    res.status(200).json({ success: true, trashed: { kind: 'show', id }, message: 'Moved to the Trash' });
   } catch (error) {
     logger.error('Delete project error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete project' });

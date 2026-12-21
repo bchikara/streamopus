@@ -25,6 +25,13 @@ const asId = (v: unknown): Id => new mongoose.Types.ObjectId(String(v));
 
 export type RestoreResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
+/** Why an item of this show cannot come back: the show is in the Trash, or gone. Null when it is there. */
+export async function showRefusal(projectId: unknown): Promise<RestoreResult | null> {
+  if (await Project.exists({ _id: asId(projectId) })) return null;
+  if (await Project.exists({ _id: asId(projectId), ...IN_TRASH })) return { ok: false, status: 409, message: RESTORE_REFUSED.showTrashed };
+  return { ok: false, status: 409, message: RESTORE_REFUSED.showGone };
+}
+
 /** Puts a take in the Trash with the edits made from it. False when it already was. */
 export async function trashTake(recordingId: unknown, actorId: string, now = new Date()): Promise<boolean> {
   const rid = asId(recordingId);
@@ -47,7 +54,8 @@ export async function restoreTake(recordingId: unknown): Promise<RestoreResult> 
   const rid = asId(recordingId);
   const rec = await Recording.findOne({ _id: rid, ...IN_TRASH }).select('projectId').lean<{ projectId: Id } | null>();
   if (!rec) return { ok: false, status: 404, message: RESTORE_REFUSED.gone };
-  if (!(await Project.exists({ _id: rec.projectId }))) return { ok: false, status: 409, message: RESTORE_REFUSED.showGone };
+  const noShow = await showRefusal(rec.projectId);
+  if (noShow) return noShow;
   const done = await Recording.updateOne({ _id: rid, ...IN_TRASH }, { $set: { deletedAt: null }, $unset: { deletedBy: '', trashedWith: '' } });
   if (!done.modifiedCount) return { ok: false, status: 404, message: RESTORE_REFUSED.gone };
   const edits = await Edit.find({ recordingId: rid, trashedWith: rid, ...IN_TRASH }).distinct('_id') as Id[];
@@ -75,7 +83,8 @@ export async function restoreEdit(editId: unknown): Promise<RestoreResult> {
   const eid = asId(editId);
   const row = await Edit.findOne({ _id: eid, ...IN_TRASH }).select('projectId recordingId').lean<{ projectId: Id; recordingId: Id } | null>();
   if (!row) return { ok: false, status: 404, message: RESTORE_REFUSED.gone };
-  if (!(await Project.exists({ _id: row.projectId }))) return { ok: false, status: 409, message: RESTORE_REFUSED.showGone };
+  const noShow = await showRefusal(row.projectId);
+  if (noShow) return noShow;
   const take = await Recording.findById(row.recordingId).select('deletedAt').lean<{ deletedAt?: Date | null } | null>();
   if (!take) return { ok: false, status: 409, message: 'Its take was deleted forever, so it cannot come back.' };
   if (take.deletedAt) {

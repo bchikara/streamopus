@@ -43,5 +43,5 @@ export function videoLinkLabel(state: VideoState): string | null {
 /** The delete confirmation's body: what goes and what stays. */
 export function deleteBody(i: { notes: boolean; state: VideoState }): string {
   if (!i.notes) return i.state === 'none' ? 'This call is removed from Meetings. Nothing else was saved.' : 'This call is removed from Meetings. The recording stays in the Library.';
-  return i.state === 'none' ? 'The transcript is deleted for good. Nothing else was saved.' : 'The transcript is deleted for good. The recording stays in the Library.';
+  return i.state === 'none' ? 'The transcript waits in the Trash for 30 days, then is deleted for good. Nothing else was saved.' : 'The transcript waits in the Trash for 30 days, then is deleted for good. The recording stays in the Library.';
 }
