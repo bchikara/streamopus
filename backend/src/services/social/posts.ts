@@ -1,3 +1,4 @@
+import { track } from '../analytics/track';
 import mongoose from 'mongoose';
 import { SocialPost, type ISocialPost, type SocialPostStatus } from '../../models/SocialPost';
 import { DocVersion } from '../../models/DocVersion';
@@ -177,6 +178,7 @@ export async function createPosts(userId: string, body: unknown, extra: Record<s
     throw e;
   }
   for (const p of made) await enqueueStart(p);
+  track(userId, 'post_scheduled', { posts: made.length });
   return made.map((p) => postView(p, userId));
 }
 

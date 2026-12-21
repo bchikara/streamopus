@@ -46,8 +46,22 @@ Tracker item `prod-product-analytics`. Built 2026-11-30. The goal is to know at 
 | `invite_sent` | server | `inviteController.sendInvites` | `people` (count); `role`: guest or producer |
 | `guest_joined` | server | `sessionEntryController`, a guest's first join to a session (host credited) | none |
 | `plan_changed` | server | `services/billing/webhookStore saveAccount` (Stripe webhook and grace sweep) | `from`, `to`: free, creator, pro or business; `upgrade` (yes/no) |
+| `email_verified` | server | `authController.verifyEmail`, `passwordController` reset (first time only; Google and GitHub sign-ups count as verified at sign-up) | none |
+| `media_added` | server | `services/uploadRecordingService createRecordingFromFile` (uploads, phone, link and cloud imports; not AI avatar renders; once per take) | `video` (yes/no) |
+| `post_scheduled` | server | `services/social/posts createPosts` (composer, Publisher, public API) | `posts` (count) |
+| `agent_task_run` | server | `services/agent/runs finish`, when the run counted as a task (once per run) | none |
+| `went_read_only` | server | `services/billing/trialPass` (hourly), within two days of the account turning read-only | `reason`: trial_ended or plan_ended |
 | `app_opened` | browser | `app/dashboard/layout.tsx`, signed-in hosts (once a day per account, deduplicated by the server) | none |
 | `invite_link_copied` | browser | `components/tape/invite/InviteSheet.tsx` "Copy invite message" or "Copy link" | `role`: guest or producer |
+
+### Trial funnel (owner dashboard)
+
+Tracker item `grow-funnel-analytics`. Admin > Trial funnel (`/admin?tab=funnel`, staff only through the admin console gate; every read audited as `funnel.view`).
+
+- **Steps:** signed up -> email verified -> first recording or upload -> first clip -> first post scheduled or published -> invited a guest -> ran an Ask Cue task -> active on trial day 7 or later (any tracked activity on days 7-13) -> paid (first paid plan kept). Read-only (trial ended without paying, or a paid plan ended) is shown apart as the churn outcome.
+- **Store:** `models/FunnelProgress.ts`, one row per account: the first time of each step, the sign-up method and source (`via`), the first paid plan. Dates and fixed words only. `track()` writes it for funnel events (`utils/analytics/funnelRules.ts FUNNEL_EVENTS`) after the same consent check as PostHog, and works without `ANALYTICS_KEY`. Each step is a conditional write on a missing field, so repeats and retried jobs change nothing. Accounts made before the funnel shipped have no row and are not counted. Guests and accounts that opted out are never written; opting out and deleting the account remove the row; the data download has it as `trialFunnel`.
+- **Dashboard:** `GET /api/admin/funnel?weeks=4..52&via=direct|referral|badge|guest_end` (`services/analytics/funnel.ts loadFunnel`, numbers only): share of sign-ups per step, conversion from the step before, median time between them, the biggest drop, weekly cohorts (Monday, UTC), trial to paid by plan (out of trials that ended or paid), read-only count, counts per source. Export CSV is built in the browser (`frontend/lib/admin/funnelView.ts`).
+- **Checks:** `utils/analytics/__checks__/funnel-rules.check.ts` (pure), `services/analytics/__checks__/funnel-db.check.ts` ('db'), frontend `lib/admin/__checks__/funnel-view.check.mjs`; e2e `e2e/admin-funnel.spec.ts`.
 
 ### To add once other branches land
 
