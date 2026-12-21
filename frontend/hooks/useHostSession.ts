@@ -31,6 +31,7 @@ import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { requestTake, type StartTakeAck } from '@/lib/recording/requestTake';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
 import type { ParticipantTimeoutPayload } from '@/types/studio-events';
+import { isOwnRemoval } from '@/lib/studio/timeoutRemoval';
 
 /**
  * A join that fails goes back to the green room at the same address, where a
@@ -172,7 +173,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
 
     const handleTimeoutRemoval = (data: ParticipantTimeoutPayload) => {
       if (!data.userId) return;
-      if (data.userId === resolveUserId(user)) {
+      // A removal names the socket that timed out. Another socket of this person (this tab after a reconnect, an
+      // earlier tab or the previous visit) timing out never sends this tab home (lib/studio/timeoutRemoval.ts).
+      if (isOwnRemoval(data, resolveUserId(user), socket.id)) {
         showToast('error', 'Connection lost - You were removed from the session', 5000);
         setTimeout(async () => {
           try {

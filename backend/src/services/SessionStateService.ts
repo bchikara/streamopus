@@ -223,13 +223,22 @@ export class SessionStateService {
     return this.getParticipant(sessionId, userId);
   }
 
-  async removeParticipantAfterTimeout(participantId: string): Promise<void> {
-    const participant = await Participant.findById(participantId);
-    if (!participant) return;
-
-    logger.debug(`[SessionState] Removing participant ${participant.name} after timeout`);
-    await this.updateParticipantStatus(participantId, 'left');
+  /**
+   * Marks someone who never came back as left, in one write that only applies while they are still
+   * 'disconnected'. A rejoin during the grace sets them 'connected' (or 'waiting_room') with a new socket, so a
+   * timer that was already running when the rejoin landed changes nothing (it used to read the old status, then
+   * mark the rejoined person left and tell their new tab it was removed). Returns whether they were removed.
+   */
+  async removeParticipantAfterTimeout(participantId: string): Promise<boolean> {
+    const participant = await Participant.findOneAndUpdate(
+      { _id: participantId, status: 'disconnected' },
+      { $set: { status: 'left', leftAt: new Date() }, $unset: { socketId: 1, streamKey: 1 } },
+      { new: true },
+    );
+    if (!participant) return false;
+    logger.debug(`[SessionState] Removed participant ${participant.name} after timeout`);
     await this.removeStream(participantId);
+    return true;
   }
 
   async approveParticipant(participantId: string): Promise<IParticipant> {
