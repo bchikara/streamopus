@@ -111,7 +111,8 @@ async function main(): Promise<void> {
     for (const [t, k] of pairs) answers.push(await re.setReplyEmail(t, k, victim, undefined, '198.51.100.7'));
     check(mails(victim).length === 1, 'rotating reviewer keys and links: one confirmation per address per 10 minutes', mails(victim).length);
     check(answers.every((a) => a.confirmed === false && a.email === answers[0].email), 'a held-back address gets the same answer as a sent one');
-    check((await re.setReplyEmail(token2, fresh(), 'Victim.RE+again@example.test', undefined, '198.51.100.7')).confirmed === false && mails(victim).length === 1 && mails('victim.re+again@example.test').length === 0, 'a +tag spelling of the address counts as the same address');
+    await re.setReplyEmail(token2, fresh(), 'Victim.RE+again@example.test', undefined, '198.51.100.7');
+    check(mails('victim.re+again@example.test').length === 1, 'a +tag at a provider that does not document plus addressing is a different address');
     for (let i = 0; i < 5; i++) {
       await clearKeys('rl:review-email:to10m:*');
       await ReviewerEmail.updateMany({ toHash: { $exists: true }, confirmedAt: { $exists: false } }, { $set: { confirmExpiresAt: new Date(Date.now() - 1000) } });
@@ -147,6 +148,23 @@ async function main(): Promise<void> {
     await clearKeys('rl:review-email:*');
     await re.setReplyEmail(token, fresh(), 'Quiet.RE@Example.test', undefined, '198.18.0.8');
     check(mails(quiet).length === 1 && !(await ReviewerEmail.exists({ email: quiet })), 'the stopped address in other letter case is still suppressed');
+    // One canonical address everywhere (owner decision 2026-12-21): fold only where the provider documents aliasing.
+    const guard = await import('../replyEmailGuard');
+    check(guard.canonicalAddress(' J.Ane.Doe+news@GoogleMail.com ') === 'janedoe@gmail.com', 'Gmail: dots and +tag dropped, googlemail is gmail');
+    check(guard.canonicalAddress('jane.doe+x@outlook.com') === 'jane.doe@outlook.com', 'Outlook: +tag dropped, dots kept');
+    check(guard.canonicalAddress('Jane.Doe+x@example.test') === 'jane.doe+x@example.test', 'other providers: only lower case and trim');
+    await clearKeys('rl:review-email:*');
+    await re.setReplyEmail(token, fresh(), 'jane.doe@gmail.com', undefined, '100.64.0.1');
+    const gStop = /\/review-email\/stop\/([0-9a-f]{64}\.[A-Za-z0-9_-]+)/.exec(mails('jane.doe@gmail.com')[0]?.text ?? '')?.[1] ?? '';
+    check(await re.stopConfirmations(gStop), 'a Gmail address stops');
+    await clearKeys('rl:review-email:*');
+    await re.setReplyEmail(token2, fresh(), 'janedoe+news@googlemail.com', undefined, '100.64.0.1');
+    await re.setReplyEmail(token, fresh(), 'J.A.N.E.D.O.E@gmail.com', undefined, '100.64.0.1');
+    check(mails('janedoe+news@googlemail.com').length === 0 && mails('j.a.n.e.d.o.e@gmail.com').length === 0, 'Gmail dot and +tag spellings are suppressed together');
+    await re.setReplyEmail(token, fresh(), 'jane.doe@example.test', undefined, '100.64.0.1');
+    await clearKeys('rl:review-email:*');
+    await re.setReplyEmail(token, fresh(), 'janedoe@example.test', undefined, '100.64.0.1');
+    check(mails('jane.doe@example.test').length === 1 && mails('janedoe@example.test').length === 1, 'a dotted address at another provider is not folded: both get their own confirmation');
     await ReviewerEmail.deleteMany({ email: { $ne: 'rita.re@example.test' } });
     await clearKeys('rl:review-email:*');
     check(mails('rita.re@example.test').some((m) => /Sam replied to your comment/.test(m.subject)), 'the email names who replied');
