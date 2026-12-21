@@ -114,7 +114,8 @@ test('plan & usage shows what was counted this month', async ({ page }) => {
     await expect(used).toBeVisible();
     const hours = Number(/of ([\d.]+) h/.exec((await used.textContent()) ?? '')?.[1]);
     await expect(page.getByText(`${hours - 0.5} h left`).first()).toBeVisible();
-    await expect(page.getByText('Yours')).toBeVisible();
+    // The usage block names whose hours these are ("Used in your trial", or the plan's).
+    await expect(page.getByRole('heading', { name: /^Used in your / })).toBeVisible();
   } finally {
     mongo(`db.usages.updateOne({userId:${user()},period:"${period}"},{$set:{aiSeconds:${Number(before) || 0}}})`);
   }
