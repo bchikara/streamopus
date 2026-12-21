@@ -87,7 +87,7 @@ export function SentimentPanel({ onOpenComment }: { onOpenComment: (id: string) 
             Questions to answer ({view.questions.length})
           </button>
           {showQuestions && (
-            <ul className="mt-2 divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]" data-testid="mood-questions">
+            <ul className="mt-2 tape-list divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]" data-testid="mood-questions">
               {view.questions.map((q) => (
                 <li key={q.id}>
                   <button type="button" onClick={() => onOpenComment(q.id)} className={`block w-full px-3 py-2 text-left hover:bg-[#FAFAFB] ${FOCUS_INSET}`}>

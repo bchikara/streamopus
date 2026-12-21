@@ -34,7 +34,7 @@ export function AssetGrid({ assets, view, selectedId, onSelect, label }: {
 }) {
   if (view === 'list') {
     return (
-      <ul aria-label={label} className="divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white" data-testid="asset-list">
+      <ul aria-label={label} className="tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white" data-testid="asset-list">
         {assets.map((a) => (
           <li key={a.id}>
             <button type="button" aria-pressed={selectedId === a.id} onClick={() => onSelect(a)} data-testid="asset-item" data-asset-name={a.name}

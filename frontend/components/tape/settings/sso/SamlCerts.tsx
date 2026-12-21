@@ -31,7 +31,7 @@ export function SamlCerts({ certs, s, a }: { certs: SamlCert[]; s: SsoState; a: 
   return (
     <div className="space-y-2" data-testid="saml-certs">
       <p className="text-[13px] font-medium">Trusted signing certificates</p>
-      <ul className="divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8] bg-white">
+      <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8] bg-white">
         {certs.map((cert) => {
           const st = status(cert, now);
           return (

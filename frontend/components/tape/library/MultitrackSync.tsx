@@ -103,7 +103,7 @@ export function MultitrackSync({ recordingId, onReady }: { recordingId: string; 
       {s.state === 'ready' && s.error && <p className="text-[13px] text-[#4A4E55]">The last move did not apply: {s.error}</p>}
       {s.state === 'ready' && (
         <>
-          <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files in this take">
+          <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files in this take">
             {s.files.map((f) => <Row key={f.slot} f={f} nudge={nudges[f.slot] ?? 0} busy={sending} onNudge={(ms) => setNudges((cur) => ({ ...cur, [f.slot]: ms }))} />)}
           </ul>
           {changed.length > 0 && (

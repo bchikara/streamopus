@@ -66,7 +66,7 @@ export function WhatsNewPane() {
           : !q.data ? <RowsSkeleton label="Loading entries" />
             : !q.data.length ? <p className="text-[14px] text-[#6B6F76]">No entries yet.</p>
               : (
-                <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
+                <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
                   {q.data.map((e) => (
                     <li key={e.id} data-testid="staff-whats-new-row" className="flex items-start justify-between gap-3 p-3">
                       <div className="min-w-0">

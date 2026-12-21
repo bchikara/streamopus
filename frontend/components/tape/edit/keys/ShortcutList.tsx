@@ -106,7 +106,7 @@ export function ShortcutList({ keymap, presets = false, onRecording }: { keymap:
           return (
             <section key={g} aria-label={g} className="mb-4">
               <h3 className="mb-1.5 text-[13px] font-semibold text-[#6B6F76]">{g}</h3>
-              <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+              <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
                 {rows.map((a) => <Row key={a.id} action={a} keymap={keymap} recording={recording} onRecord={setRecording} />)}
               </ul>
             </section>

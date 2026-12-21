@@ -25,7 +25,7 @@ export function Versions({ draft, onRestore }: { draft: Draft; onRestore: (index
         <History size={13} aria-hidden /> Earlier versions ({draft.versions.length})
       </button>
       {open && (
-        <ul aria-label="Earlier versions" className="mt-2 divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8] bg-white">
+        <ul aria-label="Earlier versions" className="mt-2 tape-list divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8] bg-white">
           {draft.versions.map((v) => (
             <li key={`${v.index}-${v.savedAt}`} className="flex items-center gap-3 px-3 py-2">
               <span className="min-w-0 flex-1">

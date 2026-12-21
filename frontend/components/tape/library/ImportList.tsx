@@ -77,7 +77,7 @@ function ImportRow({ item, onChange }: { item: ImportItem; onChange: (i: ImportI
 export function ImportList({ items, onChange }: { items: ImportItem[]; onChange: (i: ImportItem) => void }) {
   if (items.length === 0) return null;
   return (
-    <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Imports">
+    <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Imports">
       {items.map((i) => <ImportRow key={i.id} item={i} onChange={onChange} />)}
     </ul>
   );

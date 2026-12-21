@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { BTN_SECONDARY, FOCUS, INPUT } from '../ui';
+import { BTN_SECONDARY, CHIP_X, INPUT, REMOVABLE_CHIP } from '../ui';
 
 /**
  * When registrants are reminded (Livestorm's reminder plan): a week, a day
@@ -33,9 +33,9 @@ export function RemindersEditor({ offsets, onChange }: { offsets: number[]; onCh
       <ul className="flex flex-wrap gap-2" aria-label="Reminders">
         {offsets.length === 0 && <li className="text-[14px] text-[#4A4E55]">No reminders.</li>}
         {offsets.map((m) => (
-          <li key={m} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">
-            {offsetLabel(m)}
-            <button type="button" aria-label={`Remove the reminder ${offsetLabel(m)}`} onClick={() => onChange(offsets.filter((x) => x !== m))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} /></button>
+          <li key={m} className={REMOVABLE_CHIP}>
+            <span className="min-w-0 truncate">{offsetLabel(m)}</span>
+            <button type="button" aria-label={`Remove the reminder ${offsetLabel(m)}`} onClick={() => onChange(offsets.filter((x) => x !== m))} className={CHIP_X}><X size={13} /></button>
           </li>
         ))}
       </ul>

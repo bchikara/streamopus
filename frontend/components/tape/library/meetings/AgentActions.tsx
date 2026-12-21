@@ -119,7 +119,7 @@ export function AgentActions({ meetingId }: { meetingId: string }) {
       </div>
       <p className="mt-1 text-[13px] text-[#4A4E55]">Cue proposes, you approve each one. Nothing is sent or created until you do.</p>
       {(open.length > 0 || needs.length > 0) && (
-        <ul className="mt-3 divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]">
+        <ul className="mt-3 tape-list divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]">
           {rows(open)}
           {needs.map((n) => <NeedLine key={n.tool} meetingId={meetingId} need={n} />)}
         </ul>
@@ -127,7 +127,7 @@ export function AgentActions({ meetingId }: { meetingId: string }) {
       {finished.length > 0 && (
         <>
           <p className="mt-4 text-[13px] font-semibold text-[#4A4E55]">Done</p>
-          <ul className="mt-1 divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]">{rows(finished)}</ul>
+          <ul className="mt-1 tape-list divide-y divide-[#E3E5E8] rounded-[14px] border border-[#E3E5E8]">{rows(finished)}</ul>
         </>
       )}
     </section>

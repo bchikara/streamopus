@@ -94,7 +94,7 @@ export function LookControls({ e }: { e: LookEdit }) {
   const animId = useId();
   const weightId = useId();
   return (
-    <div className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+    <div className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
       <Row label="Font" id={fontId}>
         <select id={fontId} value={look.font} className={SELECT} onChange={(ev) => e.set({ font: ev.target.value }, 'Captions: font')}>
           <option value="@heading">Brand heading</option>

@@ -156,7 +156,7 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
   ];
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="Keyboard shortcuts" description="They work whenever you are not typing." maxWidth="max-w-md">
-      <dl data-testid="studio-shortcuts" className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+      <dl data-testid="studio-shortcuts" className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
         {rows.map(([key, what]) => (
           <div key={what} className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dd className="text-[14px] text-black">{what}</dd>

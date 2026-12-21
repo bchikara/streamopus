@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { AlertTriangle, Check, Star, Upload, X } from 'lucide-react';
-import { BTN_SECONDARY, CHIP, FOCUS, INPUT } from '../ui';
+import { BTN_SECONDARY, CHIP, CHIP_X, FOCUS, INPUT, REMOVABLE_CHIP } from '../ui';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Brand } from '@/lib/stage/brand';
 import { contrast } from '@/lib/webinar/brandTheme';
@@ -90,9 +90,9 @@ export function FontUploads({ draft, patch, onUploaded }: { draft: Brand; patch:
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {files.map((f) => (
-            <li key={f.url} className="flex items-center gap-1.5 rounded-full border-[1.5px] border-[#E3E5E8] py-1 pl-3 pr-1.5 text-[14px]" style={{ fontFamily: `'${f.family}', Inter, sans-serif` }}>
-              {f.family}
-              <button type="button" aria-label={`Remove ${f.family}`} onClick={() => patch({ fontFiles: files.filter((x) => x.url !== f.url) })} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} aria-hidden /></button>
+            <li key={f.url} className={REMOVABLE_CHIP} style={{ fontFamily: `'${f.family}', Inter, sans-serif` }}>
+              <span className="min-w-0 truncate">{f.family}</span>
+              <button type="button" aria-label={`Remove ${f.family}`} onClick={() => patch({ fontFiles: files.filter((x) => x.url !== f.url) })} className={CHIP_X}><X size={13} aria-hidden /></button>
             </li>
           ))}
         </ul>

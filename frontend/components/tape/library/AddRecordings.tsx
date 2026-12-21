@@ -180,7 +180,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           {together && done && takeId && <MultitrackSync recordingId={takeId} />}
 
           {items.length > 0 && !elsewhere && (
-            <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files">
+            <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files">
               {items.map((it, n) => (
                 <li key={`${it.file.name}-${it.file.size}`} className="px-4 py-3">
                   <div className="flex items-center gap-3">

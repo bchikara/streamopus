@@ -22,7 +22,7 @@ function Hidden({ captions, words, onShow }: { captions: EditCaptions; words: Re
   return (
     <section aria-labelledby="cap-hidden" className="space-y-1.5 px-3 pb-3">
       <h3 id="cap-hidden" className="text-[13px] font-semibold">Hidden from captions</h3>
-      <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+      <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
         {ranges.map((r, k) => {
           const text = words.filter((w) => w.start >= r.start - 0.0005 && w.start < r.end - 0.0005).map((w) => w.text.trim()).join(' ');
           return (

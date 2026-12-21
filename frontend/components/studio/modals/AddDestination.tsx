@@ -5,6 +5,7 @@ import { HowToConnect } from '@/components/tape/help/HowToConnect';
 import { streamGuideId } from '@/lib/help/connectGuideTypes';
 import type { RegisteredDestination } from '@/lib/studio/liveTargets';
 import { PLATFORMS, type Platform } from './liveStreamPlatforms';
+import { BTN_PRIMARY_SM, BTN_SECONDARY } from '@/components/tape/ui';
 
 /**
  * A destination typed into the Go live dialog for this show only. The key is
@@ -46,8 +47,8 @@ export function AddDestination({ value, onChange, onAdd, onCancel, busy, error }
       <p className="text-[12px] text-[#4A4E55]">{preset.keyHelp} Added here, it is used for this show only; add it to a setup to keep it. <HowToConnect guide={streamGuideId(value.platform)} className="!text-[12px]" /></p>
       {error && <p role="alert" className="text-[12px] text-[#C42A14]">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8]">Cancel</button>
-        <button type="button" onClick={onAdd} disabled={busy || (!value.key.trim() && value.platform !== 'custom')} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-4 py-1.5 text-[13px] font-semibold disabled:opacity-40">{busy ? 'Adding…' : 'Add'}</button>
+        <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>
+        <button type="button" onClick={onAdd} disabled={busy || (!value.key.trim() && value.platform !== 'custom')} className={BTN_PRIMARY_SM}>{busy ? 'Adding…' : 'Add'}</button>
       </div>
     </div>
   );

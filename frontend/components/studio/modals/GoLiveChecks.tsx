@@ -105,7 +105,7 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
   return (
     <section aria-label="Before you go live" className="space-y-2">
       <p className="text-[14px] font-semibold">Before you go live{notes > 0 && <span className="ml-2 font-normal text-[#6B6F76]">{notes} to look at</span>}</p>
-      <ul className="divide-y divide-black/10 rounded-[16px] border-[1.5px] border-black">
+      <ul className="tape-list divide-y divide-black/10 rounded-[16px] border-[1.5px] border-black">
         {!micOn ? (
           <Row ok={false} title="Your mic is off">Viewers will not hear you. Turn it on in the bar below, or go live muted on purpose.</Row>
         ) : (

@@ -51,7 +51,7 @@ function Body({ s }: { s: Status }) {
         <span aria-hidden className={`h-3.5 w-3.5 rounded-full ${DOT[s.overall]}`} />{HEADLINE[s.overall]}
       </p>
       {s.notice && <div className="mt-6"><NoticeCard n={s.notice} /></div>}
-      <ul className="mt-8 divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
+      <ul className="mt-8 tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
         {s.components.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-4 px-5 py-4 text-[16px]">
             <span>{c.label}</span>

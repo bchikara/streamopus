@@ -70,7 +70,7 @@ export function PadSettings({ name, pad, board, sceneKeys, onChange }: {
   return (
     <section aria-label={`Settings for ${name}`} data-testid="pad-settings">
       <h4 className="mb-2 text-[13px] font-semibold text-black">{name}</h4>
-      <div className="divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
+      <div className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
         <div className={ROW}>
           <span className={LABEL}>Type</span>
           <div role="radiogroup" aria-label="Sound type" className={SEGMENTED}>
@@ -106,7 +106,7 @@ export function BoardKeys({ board, sceneKeys, onChange }: { board: BoardPrefs; s
   return (
     <section aria-label="Sound keys" data-testid="board-keys">
       <h4 className="mb-2 text-[13px] font-semibold text-black">Keys</h4>
-      <div className="divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
+      <div className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border border-[#E3E5E8] bg-white">
         <div className={ROW}>
           <span className={LABEL}>Hold with every key</span>
           <div role="radiogroup" aria-label="Key modifier" className={SEGMENTED}>

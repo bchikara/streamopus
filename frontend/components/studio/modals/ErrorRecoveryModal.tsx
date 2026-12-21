@@ -62,7 +62,7 @@ export const ErrorRecoveryModal: React.FC<ErrorRecoveryModalProps> = ({ isOpen, 
       {error.recoverySuggestions.length > 0 && (
         <section aria-label="How to fix this">
           <h3 className="mb-2 text-[15px] font-semibold text-black">How to fix this</h3>
-          <ol className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+          <ol className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
             {error.recoverySuggestions.map((s, i) => (
               <li key={i} className="flex items-start gap-3 px-4 py-3 text-[14px] leading-relaxed text-[#4A4E55]">
                 <span className="mt-0.5 grid h-6 w-6 flex-shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000] text-[12px] font-bold text-black">{i + 1}</span>

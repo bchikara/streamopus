@@ -101,7 +101,7 @@ export function ViewerRecap({ sessionKey }: { sessionKey: string }) {
   return (
     <section aria-label="Viewers" data-testid="viewer-recap">
       <h2 className="mb-2 text-[15px] font-semibold">Viewers</h2>
-      <ul className="divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
+      <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
         {q.data.map((r) => <OneRecap key={r.startedAt} r={r} />)}
       </ul>
       <p className="mt-1.5 text-[12px] text-[#6B6F76]">Watch time is estimated from the counts taken every 30 seconds. People who watched on more than one destination are counted on each.</p>

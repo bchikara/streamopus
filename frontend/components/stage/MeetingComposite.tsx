@@ -108,7 +108,7 @@ export function MeetingComposite({ url, token }: { url: string | null; token: st
           <Media stream={feed.speaker} kind="video" className="h-full w-full object-cover" />
         </div>
       )}
-      {feed.speakerName && <span className="absolute bottom-6 left-6 rounded-full bg-white px-3 py-1 text-[18px] font-medium text-black">{feed.speakerName}</span>}
+      {feed.speakerName && <span className="absolute bottom-6 left-6 max-w-[calc(100%-3rem)] truncate rounded-full bg-white px-3 py-1 text-[18px] font-medium text-black">{feed.speakerName}</span>}
       {feed.voices.map((v) => <Media key={v.id} stream={v} kind="audio" />)}
     </main>
   );

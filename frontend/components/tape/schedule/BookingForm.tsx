@@ -9,7 +9,7 @@ import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clock, slotOf, zoneName } from './time';
-import { CHECKBOX, SEGMENT, SEGMENTED } from '../ui';
+import { CHECKBOX, CHIP_X, REMOVABLE_CHIP, SEGMENT, SEGMENTED } from '../ui';
 import { RepeatFields, ScopeChoice, type RepeatState } from './RepeatFields';
 import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat';
 import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
@@ -286,9 +286,9 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
             {guests.length > 0 && (
               <ul className="mb-2 flex flex-wrap gap-2" aria-label="Guests">
                 {guests.map((g) => (
-                  <li key={g} className="flex items-center gap-1 rounded-full bg-[#F6F7F8] py-1 pl-3 pr-1 text-[14px]">
-                    {g}
-                    <button type="button" onClick={() => setGuests((all) => all.filter((x) => x !== g))} aria-label={`Remove ${g}`} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#E3E5E8] ${FOCUS}`}><X size={13} /></button>
+                  <li key={g} className={REMOVABLE_CHIP}>
+                    <span className="min-w-0 truncate">{g}</span>
+                    <button type="button" onClick={() => setGuests((all) => all.filter((x) => x !== g))} aria-label={`Remove ${g}`} className={CHIP_X}><X size={13} /></button>
                   </li>
                 ))}
               </ul>

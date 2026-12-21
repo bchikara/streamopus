@@ -19,7 +19,7 @@ export function TimelineFiles({ e, busy, onSave }: { e: ExportView; busy: number
       <p data-testid="export-timeline-note" className="text-[12px] leading-snug text-[#4A4E55]">
         {e.withMedia ? 'Save the timeline and every file below into one folder, then import the timeline.' : 'The media list has a download link for each original file, good for 7 days. Save them next to the timeline, then import it.'}
       </p>
-      <ul aria-label="Files with the timeline" className="divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]">
+      <ul aria-label="Files with the timeline" className="tape-list divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]">
         {rest.map((f) => (
           <li key={f.index} data-testid="export-timeline-file" className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]">
             <span className="min-w-0 flex-1">

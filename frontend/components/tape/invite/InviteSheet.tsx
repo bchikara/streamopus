@@ -9,7 +9,7 @@ import { failureOfResponse } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { tapeFontVars } from '../fonts';
-import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHIP_X, DIALOG, FOCUS, INPUT, LIST_CARD, REMOVABLE_CHIP, SEGMENT, SEGMENTED } from '../ui';
 import { HowToConnect } from '../help/HowToConnect';
 import { clock, dayLabel, slotOf } from '../schedule/time';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
@@ -160,7 +160,7 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
           <label htmlFor="inv-emails" className="text-[15px] font-semibold">Email them</label>
           {emails.length > 0 && (
             <ul className="flex flex-wrap gap-2" aria-label="To">
-              {emails.map((e) => <li key={e} className="flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-1 pl-3 pr-1 text-[14px]">{e}<button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={13} aria-hidden /></button></li>)}
+              {emails.map((e) => <li key={e} className={REMOVABLE_CHIP}><span className="min-w-0 truncate">{e}</span><button type="button" aria-label={`Remove ${e}`} onClick={() => setEmails((c) => c.filter((x) => x !== e))} className={CHIP_X}><X size={13} aria-hidden /></button></li>)}
             </ul>
           )}
           <div className="flex flex-wrap gap-2">

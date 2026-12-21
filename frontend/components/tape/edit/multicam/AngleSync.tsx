@@ -100,7 +100,7 @@ export function AngleSync({ editor, source }: { editor: Editor; source: EditSour
         <p role="status" aria-live="polite" data-testid="angle-sync-status" className={`min-w-0 flex-1 text-[12px] ${phase.step === 'failed' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{summary}</p>
       </div>
       {cams.length > 0 && (
-        <ul className="mt-2 divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8] bg-white" aria-label="Cameras">
+        <ul className="mt-2 tape-list divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8] bg-white" aria-label="Cameras">
           {cams.map((f) => <CamRow key={f.id} f={f} offset={camOffsetOf(doc, f.id)} result={results.find((r) => r.id === f.id)} duration={editor.source.duration} busy={busy}
             onNudge={(sec) => commit(nudgeCam(editor.store.current(), f.id, sec), `Nudged ${f.label}`)} onReset={() => commit(withCamOffsets(editor.store.current(), { [f.id]: 0 }), `Reset ${f.label}`)} />)}
         </ul>

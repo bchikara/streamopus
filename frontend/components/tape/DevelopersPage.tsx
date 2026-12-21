@@ -58,7 +58,7 @@ function Endpoints() {
   if (problem) return <p className="text-[15px] text-[#4A4E55]">The endpoint list could not be loaded. The spec is at <code className="font-mono">/api/v1/openapi.json</code>.</p>;
   if (!ops) return <p className="text-[15px] text-[#6B6F76]">Loading endpoints…</p>;
   return (
-    <ul className="divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
+    <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
       {ops.map((o) => (
         <li key={`${o.method} ${o.path}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
           <span className="w-16 shrink-0 font-mono text-[13px] font-semibold">{o.method}</span>

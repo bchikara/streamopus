@@ -88,7 +88,7 @@ function Bar({ e }: { e: ExportView }) {
 
 function Files({ e, people, busy, onSave }: { e: ExportView; people: Array<{ id: string; name: string }>; busy: number; onSave: (index: number) => void }) {
   return (
-    <ul aria-label="Files, one per person" className="mt-2 divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]">
+    <ul aria-label="Files, one per person" className="mt-2 tape-list divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]">
       {filesByPerson(e.files ?? [], people).flatMap((g) => g.files.map((f) => (
         <li key={f.index} data-testid="export-file" className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]">
           <span className="min-w-0 flex-1">

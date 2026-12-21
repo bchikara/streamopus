@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { loadChatWords, saveChatWords, type ChatWords as Words } from '@/lib/workspaces/api';
-import { BTN_SECONDARY, FOCUS, INPUT, TAP } from '../ui';
+import { BTN_SECONDARY, CHIP_X, INPUT, REMOVABLE_CHIP } from '../ui';
 import { Group, Row, Switch } from './parts';
 
 /**
@@ -50,11 +50,11 @@ export function ChatWords({ workspaceId }: { workspaceId: string }) {
           <ul className="flex flex-wrap gap-1.5" aria-label="Your blocked words">
             {words.words.length === 0 && <li className="text-[14px] text-[#4A4E55]">None yet.</li>}
             {words.words.map((w) => (
-              <li key={w} className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-black bg-white py-0.5 pl-3 pr-1 text-[14px]">
-                {w}
+              <li key={w} className={`${REMOVABLE_CHIP} ${edit ? '' : '!py-1 !pr-3'}`}>
+                <span className="min-w-0 truncate">{w}</span>
                 {edit && (
                   <button type="button" disabled={busy} aria-label={`Remove ${w}`} onClick={() => void save({ words: words.words.filter((x) => x !== w) })}
-                    className={`grid h-6 w-6 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}>
+                    className={CHIP_X}>
                     <X size={13} aria-hidden />
                   </button>
                 )}

@@ -29,7 +29,7 @@ function minutesLeft(expiresAt: string, now: number): number {
 function FileRows({ files }: { files: PhoneFile[] }) {
   if (!files.length) return <p className="text-[13px] text-[#6B6F76]">Nothing sent yet. Files appear here as they arrive.</p>;
   return (
-    <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files from your phone" data-testid="phone-files">
+    <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files from your phone" data-testid="phone-files">
       {files.map((f) => (
         <li key={f.id} className="px-4 py-3" data-state={f.state}>
           <div className="flex items-center gap-3">

@@ -75,7 +75,7 @@ export function StreamReports({ sessionKey }: { sessionKey: string }) {
   return (
     <section aria-label="Live streams">
       <h2 className="mb-2 text-[15px] font-semibold">Live stream</h2>
-      <ul className="divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
+      <ul className="tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
         {q.data.map((r) => <OneReport key={r.startedAt} r={r} />)}
       </ul>
     </section>

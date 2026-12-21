@@ -17,6 +17,7 @@ import { AddDestination, emptyDraft, registerDestination, type NewDest } from '.
 import type { TargetRef } from '@/lib/studio/liveTargets';
 import { guidePath, streamGuideId } from '@/lib/help/connectGuideTypes';
 import { CHOOSE_PLAN_HREF } from '@/lib/billing/accessView';
+import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FOCUS, TAP } from '@/components/tape/ui';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -470,11 +471,11 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       <div className="mt-5 space-y-3">
         {!isStreaming && <TestStream roomName={effectiveRoom} disabled={false} />}
         {isStreaming ? (
-          <button type="button" onClick={handleStopLive} className="w-full rounded-full border-2 border-black bg-[#FF3B1F] py-3 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000]">
+          <button type="button" onClick={handleStopLive} className={`w-full !py-3 ${BTN_DANGER}`}>
             End stream
           </button>
         ) : (
-          <button type="button" onClick={handleGoLive} disabled={enabledCount === 0} className="w-full rounded-full border-2 border-black bg-[#C7F000] py-3 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:opacity-40 disabled:shadow-none">
+          <button type="button" onClick={handleGoLive} disabled={enabledCount === 0} className={`w-full !py-3 disabled:shadow-none ${BTN_PRIMARY}`}>
             {enabledCount === 0 ? 'Go live' : `Go live · ${enabledCount} ${enabledCount === 1 ? 'destination' : 'destinations'}`}
           </button>
         )}
@@ -532,9 +533,9 @@ function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAdd
         <p className={`${dest.status === 'error' || dest.note || dest.signedIn?.notSetUp ? '' : 'truncate'} text-[12px] text-[#4A4E55]`}>{status}</p>
       </div>
       {needsKey
-        ? <button type="button" onClick={onAddKey} disabled={isStreaming} className="rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40">Add key</button>
+        ? <button type="button" onClick={onAddKey} disabled={isStreaming} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px]`}>Add key</button>
         : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer || Boolean(dest.signedIn?.notSetUp)} label={`Stream to ${dest.label}`} />}
-      {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className="grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black"><Trash2 className="h-4 w-4" /></button>}
+      {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className={`grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${TAP} ${FOCUS}`}><Trash2 className="h-4 w-4" /></button>}
     </li>
   );
 }

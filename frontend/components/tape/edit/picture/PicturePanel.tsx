@@ -53,7 +53,7 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
   const touched = Object.keys(target.picture).length > 0;
   const inAdded = target.here !== null && editor.sources.added.get(target.here)?.people.some((p) => p.id === personId);
   return (
-    <div data-testid="picture-panel" className="m-3 divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
+    <div data-testid="picture-panel" className="m-3 tape-list divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <button type="button" onClick={onBack} aria-label="Back to People" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F1F2F4] ${FOCUS}`}><ArrowLeft size={16} aria-hidden /></button>
         <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold">{target.name}’s picture</h2>

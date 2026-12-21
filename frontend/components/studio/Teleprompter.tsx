@@ -8,6 +8,7 @@ import { normalise, useVoiceFollow, voiceFollowSupported } from '@/hooks/useVoic
 import { cleanRich } from '@/lib/text/cleanRich';
 import { usePrompterLink, type PrompterLink } from '@/components/studio/prompter/usePrompterLink';
 import { useViewportFit } from '@/components/studio/prompter/useViewportFit';
+import { BTN_PRIMARY_SM } from '@/components/tape/ui';
 
 /**
  * The teleprompter, built from what people ask of one (owner, 2026-11-14):
@@ -226,7 +227,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
                   <div>
                     <p className="text-[18px] font-medium">No script yet</p>
                     <p className="mt-1 text-[14px] text-[#4A4E55]">{link?.kind === 'lead' || !link ? 'Write your intro, questions or talking points in Notes.' : 'The host has not written a script yet.'}</p>
-                    {onEdit && <button type="button" onClick={onEdit} className="mt-4 inline-flex items-center gap-2 rounded-full border-2 border-black bg-[#C7F000] px-4 py-2 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000]"><Pencil className="h-4 w-4" /> Write your script</button>}
+                    {onEdit && <button type="button" onClick={onEdit} className={`mt-4 ${BTN_PRIMARY_SM}`}><Pencil className="h-4 w-4" /> Write your script</button>}
                   </div>
                 </div>
               ) : (
