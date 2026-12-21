@@ -7,6 +7,7 @@ import path from 'path';
 import { Export } from '../../models/Project';
 import { buildEditSource, ownedRecording } from '../editSource';
 import { addedSources } from '../editSources';
+import { ANY_VIEWER } from '../workspaceAccess';
 import type { EditDoc } from '../../utils/editSchema';
 import { logger } from '../../utils/logger';
 import { audioJob, gifJob, stillJob, tracksJob, videoJob, type JobEnv, type JobResult, type LocalFile } from './exportJobs';
@@ -81,7 +82,8 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
   const source = await buildEditSource(recording);
   const doc = row.doc as EditDoc;
   // Added sources are checked again against the take's show (one may have been deleted or moved since).
-  const added = await addedSources(doc, recording);
+  // The document was checked against the requester's access when the export was asked for (editExportController).
+  const added = await addedSources(doc, recording, { userId: ANY_VIEWER });
   if (added.length < (doc.sources?.length ?? 0)) throw new ExportError(ADDED_GONE);
   const sources = planSources(source, added);
   // 4K is checked against every picture's size; takes recorded in Cue get theirs read from the file once (trackSizes.ts).

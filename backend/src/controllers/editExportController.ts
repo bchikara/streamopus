@@ -4,7 +4,8 @@ import mongoose from 'mongoose';
 import { Export } from '../models/Project';
 import { enqueueExport } from '../queues/editExportQueue';
 import { buildEditSource, ownedRecording } from '../services/editSource';
-import { addedSources, sanitizeForTake } from '../services/editSources';
+import { addedSources, sanitizeForTake, sourceIdsOf } from '../services/editSources';
+import { previewBody, type ReviewShareAsk } from '../services/review/reviewPreview';
 import { ACTIVE_STATUSES, cancelExport, MAX_ACTIVE_PER_USER, purgeExports, statusOf, viewOf, type ExportRow } from '../services/export/exportStore';
 import { planSources, seatsOf, type PlanSource } from '../services/export/planTimeline';
 import { fourKGate } from '../services/export/fourK';
@@ -93,9 +94,10 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
       res.status(409).json({ success: false, code: 'rev', message: 'This edit was changed somewhere else while the export was starting. Reload the editor, then export.' });
       return;
     }
-    const clean = await sanitizeForTake(edit.timeline, recording);
+    const viewer = { userId, keep: sourceIdsOf(edit.timeline) };
+    const clean = await sanitizeForTake(edit.timeline, recording, viewer);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
-    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording, viewer));
     if (want.kind === 'video' || want.kind === 'still' || want.kind === 'gif') {
       if (!sources.some((src) => src.still || seatsOf(src, clean.doc).some((s) => s.trackId))) { res.status(409).json({ success: false, message: 'This take has no picture. Export it as audio instead.' }); return; }
       const sharp = want.resolution === '4k' ? await sharpness(sources, clean.doc) : null;
@@ -110,7 +112,9 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     // The file type follows the codec: MP4 for H.264 and HEVC, MOV for ProRes and DNxHR, WebM for VP9.
     if (want.kind === 'video' || (want.kind === 'tracks' && options.codec)) want.format = containerOf(options.codec);
     const extra = optionsKey(options);
-    const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : [])].join(':');
+    // A review preview (services/review/reviewPreview.ts) never joins an ordinary export of the same settings.
+    const forReview = req.body?.forReview && typeof req.body.forReview === 'object' ? req.body.forReview as ReviewShareAsk : null;
+    const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : []), ...(forReview ? ['review'] : [])].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
     if (running) { res.status(200).json({ success: true, export: viewOf(running), alreadyRunning: true }); return; }
     if ((await Export.countDocuments({ userId, status: { $in: ACTIVE_STATUSES } })) >= MAX_ACTIVE_PER_USER) {
@@ -120,7 +124,7 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     const takeChapters = options.chapters ? await chaptersOf(String(recording._id), clean.doc.sources ?? []) : [];
     const bookends = await exportBookends(req.body?.bookends, want.kind, options, String(edit.projectId), userId);
     if (typeof bookends === 'string') { res.status(400).json({ success: false, message: bookends }); return; }
-    const made = await insertExport(userId, edit, clean.doc, want, activeKey, { ...options, ...(bookends ? { bookends } : {}) }, takeChapters);
+    const made = await insertExport(userId, edit, clean.doc, want, activeKey, { ...options, ...(bookends ? { bookends } : {}), ...(forReview ? { reviewShare: forReview } : {}) }, takeChapters);
     if (!made.already) void recordActivity({ actorId: userId, action: 'export.created', target: { kind: 'export', id: made.row._id, name: edit.name }, where: { projectId: edit.projectId }, detail: [want.kind, want.resolution, want.format].filter(Boolean).join(' ') });
     res.status(made.already ? 200 : 202).json({ success: true, export: viewOf(made.row), ...(made.already ? { alreadyRunning: true } : {}) });
   } catch (error) {
@@ -158,9 +162,10 @@ export const getExportSharpness = async (req: Request, res: Response): Promise<v
     const edit = await ownedEdit(req.params.id, userId, actionFor(req));
     const recording = edit && await ownedRecording(String(edit.recordingId), userId, actionFor(req));
     if (!edit || !recording) { notFound(res); return; }
-    const clean = await sanitizeForTake(edit.timeline, recording);
+    const viewer = { userId, keep: sourceIdsOf(edit.timeline) };
+    const clean = await sanitizeForTake(edit.timeline, recording, viewer);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
-    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
+    const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording, viewer));
     const gate = await proCodecGate(edit.projectId);
     res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs(), locked: gate.locked, ...(gate.why ? { lockedWhy: gate.why } : {}) });
   } catch (error) {
@@ -189,14 +194,14 @@ async function chaptersOf(recordingId: string, added: ReadonlyArray<{ id: string
 const storedHash = (edit: EditLean): string => docHashOf({ ...(edit.timeline as Record<string, unknown>), people: (edit.timeline as { people?: unknown }).people ?? {} });
 
 /** Inserts and queues the export. Two requests at the same moment end with one export: the unique activeKey refuses the second insert. */
-async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string, o: ExportOptions & { bookends?: ResolvedBookends } = {}, takeChapters: Array<{ startSec: number; title: string }> = []): Promise<{ row: ExportRow; already: boolean }> {
+async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string, o: ExportOptions & { bookends?: ResolvedBookends; reviewShare?: ReviewShareAsk } = {}, takeChapters: Array<{ startSec: number; title: string }> = []): Promise<{ row: ExportRow; already: boolean }> {
   try {
     const created = await Export.create({
       projectId: edit.projectId, editId: edit._id, recordingId: edit.recordingId, userId, name: edit.name, format: want.format,
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
       ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
       ...(o.preset ? { preset: o.preset } : {}), ...(o.withMedia ? { withMedia: true } : {}), ...(takeChapters.length ? { takeChapters } : {}),
-      ...(o.codec ? { codec: o.codec } : {}), ...(o.quality ? { quality: o.quality } : {}), ...(o.bookends ? { bookends: o.bookends } : {}),
+      ...(o.codec ? { codec: o.codec } : {}), ...(o.quality ? { quality: o.quality } : {}), ...(o.bookends ? { bookends: o.bookends } : {}), ...(o.reviewShare ? { reviewShare: o.reviewShare } : {}),
       ...(o.subtitles ? { subtitles: { sidecar: o.subtitles.sidecar, track: o.subtitles.track, ...(o.subtitles.language ? { language: o.subtitles.language } : {}) }, subtitleCues: o.subtitles.cues } : {}),
     });
     try {
@@ -317,4 +322,10 @@ export const deleteExport = async (req: Request, res: Response): Promise<void> =
     logger.error('deleteExport error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete export' });
   }
+};
+
+/** POST /api/edits/:id/review-preview {rev?, access?, expiresInDays?}: the preview preset through createExport, its review link made when ready. */
+export const createReviewPreview = async (req: Request, res: Response): Promise<void> => {
+  req.body = previewBody(req);
+  return createExport(req, res);
 };

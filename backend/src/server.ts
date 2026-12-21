@@ -33,6 +33,7 @@ import scimRoutes from './routes/scimRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { guestAiGate } from './middleware/guestAiGate';
 import { noOperators } from './middleware/noOperators';
 import { viewAsGuard } from './middleware/viewAsGuard';
 import packRoutes from './routes/packRoutes';
@@ -105,6 +106,7 @@ import reviewRoutes from './routes/reviewRoutes';
 import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
+import accessRoutes from './routes/accessRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import { embedRouter, referralRouter } from './routes/growthRoutes';
 import quoteRoutes from './routes/quoteRoutes';
@@ -208,6 +210,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 // No Mongo operators from the outside ({"$ne": null} in place of a token).
 app.use(noOperators);
+// Show guests never start AI work on the show they were added to: one gate before every AI route (middleware/guestAiGate.ts).
+app.use(guestAiGate);
 // Country and device of each request, for the audit log's "from where" (middleware/requestOrigin.ts).
 app.use(requestOrigin);
 // After cookies are read: a cookie-signed change from another site is refused.
@@ -353,6 +357,7 @@ if (fakeSaml) app.use('/api/dev/fake-saml', fakeSaml);
   app.use('/api/custom-domains', customDomainRouter);
   app.use('/api/webinars', webinarRoutes);
   app.use('/api/approvals', approvalRoutes);
+  app.use('/api/access', accessRoutes);
   app.use('/api/podcasts', podcastRouter);
   // Referrals, the Made with Cue badge and the embeddable player (routes/growthRoutes.ts).
   app.use('/api/referrals', referralRouter);

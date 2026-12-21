@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 import { Export, Project, Recording, type IExport } from '../../models/Project';
 import { Workspace } from '../../models/Workspace';
+import { SocialPost } from '../../models/SocialPost';
+import { PLATFORM_NAME } from '../social/types';
+import { POST_FIELDS, type HashablePost } from '../../utils/postApprovalHash';
+import { currentPostHash } from './postHash';
 import { Approval, type ApprovalKind, type IApproval } from '../../models/Approval';
 import { roleIn, type WorkspaceLean } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
@@ -20,7 +24,7 @@ export interface ApprovalTarget {
   kind: ApprovalKind;
   id: Id;
   projectId: Id;
-  recordingId: Id;
+  recordingId?: Id;
   editId?: Id;
   docHash?: string;
   title: string;
@@ -31,7 +35,7 @@ export interface ApprovalTarget {
   appLink: string;
 }
 
-export const isApprovalKind = (v: unknown): v is ApprovalKind => v === 'export' || v === 'take';
+export const isApprovalKind = (v: unknown): v is ApprovalKind => v === 'export' || v === 'take' || v === 'post';
 
 interface ExportLean { _id: Id; projectId: Id; recordingId: Id; editId?: Id; name: string; status: IExport['status']; docHash?: string; kind?: string; resolution?: string; format?: string }
 interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name?: string }
@@ -49,6 +53,7 @@ const exportTitle = (x: ExportLean): string => {
 
 export async function approvalTarget(kind: unknown, id: unknown): Promise<ApprovalTarget | null> {
   if (!isApprovalKind(kind) || !validId(id)) return null;
+  if (kind === 'post') return postTarget(id);
   if (kind === 'export') {
     const x = await Export.findById(id).select('projectId recordingId editId name status docHash kind resolution format').lean<ExportLean>();
     const workspaceId = x ? await workspaceOfShow(x.projectId) : null;
@@ -66,7 +71,24 @@ export async function approvalTarget(kind: unknown, id: unknown): Promise<Approv
   return { kind, id: r._id, projectId: r.projectId, recordingId: r._id, title: r.name || 'Recording', workspaceId, ready: true, appLink: page };
 }
 
-export type WorkspaceRules = Pick<WorkspaceLean, 'ownerId' | 'members'> & { _id: Id; settings?: { requireApproval?: boolean } };
+interface PostLean { _id: Id; projectId: Id; recordingId?: Id; workspaceId: Id; platform: string; accountName?: string; source?: { name?: string }; status: string }
+
+
+/** A social post: approvable while it has not started sending (posts.ts EDITABLE). */
+async function postTarget(id: string): Promise<ApprovalTarget | null> {
+  const p = await SocialPost.findById(id).select(`projectId recordingId workspaceId platform accountId accountName source status aiDisclosure ${POST_FIELDS.join(' ')}`).lean<PostLean>();
+  if (!p) return null;
+  const where = PLATFORM_NAME[p.platform as keyof typeof PLATFORM_NAME] ?? p.platform;
+  return {
+    kind: 'post', id: p._id, projectId: p.projectId, ...(p.recordingId ? { recordingId: p.recordingId } : {}), workspaceId: p.workspaceId,
+    // What is approved is this content: a later change makes a different hash and needs a fresh approval.
+    docHash: await currentPostHash(p as unknown as HashablePost),
+    title: `${where} post of ${p.source?.name || 'a video'}${p.accountName ? ` for ${p.accountName}` : ''}`,
+    ready: ['scheduled', 'waiting', 'failed'].includes(p.status), appLink: `/dashboard/publish?post=${p._id}`,
+  };
+}
+
+export type WorkspaceRules = Pick<WorkspaceLean, 'ownerId' | 'members'> & { _id: Id; settings?: { requireApproval?: boolean; requirePostApproval?: boolean } };
 
 export async function workspaceRules(workspaceId: Id): Promise<WorkspaceRules | null> {
   return Workspace.findById(workspaceId).select('ownerId members settings').lean<WorkspaceRules>();
@@ -74,7 +96,7 @@ export async function workspaceRules(workspaceId: Id): Promise<WorkspaceRules | 
 
 export const roleOf = (ws: WorkspaceRules | null, userId: string): WorkspaceRole | null => (ws ? roleIn(ws, userId) : null);
 
-export type ApprovalRow = Pick<IApproval, 'kind' | 'targetId' | 'status' | 'round' | 'requestedBy' | 'requestedAt' | 'note' | 'approvers' | 'viaLink' | 'links' | 'history' | 'updatedAt' | 'decidedAt'> & { _id: Id };
+export type ApprovalRow = Pick<IApproval, 'kind' | 'targetId' | 'status' | 'round' | 'requestedBy' | 'requestedAt' | 'note' | 'approvers' | 'viaLink' | 'anyOne' | 'links' | 'history' | 'updatedAt' | 'decidedAt' | 'dueAt'> & { _id: Id };
 
 export async function approvalRow(kind: ApprovalKind, targetId: Id): Promise<ApprovalRow | null> {
   return Approval.findOne({ kind, targetId }).lean<ApprovalRow>();
@@ -87,5 +109,6 @@ export function stateOf(row: ApprovalRow | null): ApprovalState {
     status: row.status, requestedBy: row.requestedBy ? String(row.requestedBy) : null, viaLink: Boolean(row.viaLink),
     approvers: (row.approvers ?? []).map((a) => ({ userId: String(a.userId), decision: a.decision })),
     links: (row.links ?? []).map((l) => ({ key: l.key, decision: l.decision })),
+    ...(row.anyOne ? { anyOne: true } : {}),
   };
 }

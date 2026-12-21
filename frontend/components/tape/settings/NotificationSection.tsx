@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { logger } from '@/lib/logger';
 import { useApiData } from '@/lib/net/useApiData';
 import {
-  KIND_LABELS, LIFECYCLE_LABELS, loadNotificationSettings, saveEmailKinds, saveLifecycleTopics,
-  type LifecycleTopic, type NotificationKind, type NotificationSettings,
+  BATCH_LABELS, KIND_LABELS, LIFECYCLE_LABELS, loadNotificationSettings, saveBatch, saveEmailKinds, saveLifecycleTopics,
+  type BatchSetting, type LifecycleTopic, type NotificationKind, type NotificationSettings,
 } from '@/lib/notifications/api';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
-import { Group, Toggle } from './parts';
+import { Group, Row, Toggle } from './parts';
+import { SEGMENT, SEGMENTED } from '../ui';
 import { NotSetUp } from '../states/NotSetUp';
 
 /**
@@ -46,6 +47,8 @@ export function NotificationSection() {
     save({ ...data, lifecycle }, () => saveLifecycleTopics(lifecycle));
   };
 
+  const setBatch = (batch: BatchSetting) => save({ ...data, batch }, () => saveBatch(batch));
+
   return (
     <div className="space-y-4">
       <p className="text-[15px] text-[#4A4E55]">Everything shows under the bell at the top. Choose what also arrives by email.</p>
@@ -56,6 +59,16 @@ export function NotificationSection() {
         {KIND_LABELS.map((k) => (
           <Toggle key={k.kind} label={k.label} hint={k.hint} on={data.email.includes(k.kind)} onChange={(on) => set(k.kind, on)} />
         ))}
+      </Group>
+      {/* Figma batches comment email, Linear sends a mention at once and the rest as a digest: one segmented choice, saved at once. */}
+      <Group title="Comment and approval emails">
+        <Row title="How often" hint="Comments, replies, approvals and access requests you have not read in Cue come together in one email. Mentions always come at once." stack>
+          <div role="radiogroup" aria-label="How often comment and approval emails come" className={`max-w-full overflow-x-auto ${SEGMENTED}`} data-testid="notify-batch">
+            {BATCH_LABELS.map((b) => (
+              <button key={b.value} type="button" role="radio" aria-checked={data.batch === b.value} onClick={() => setBatch(b.value)} className={`shrink-0 ${SEGMENT}`}>{b.label}</button>
+            ))}
+          </div>
+        </Row>
       </Group>
       <Group title="Emails from Cue">
         {LIFECYCLE_LABELS.map((t) => (

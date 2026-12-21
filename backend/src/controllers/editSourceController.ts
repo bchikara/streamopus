@@ -30,7 +30,7 @@ export const getSource = async (req: Request, res: Response): Promise<void> => {
   try {
     const take = await takeOf(req.params.id, userIdOf(req), actionFor(req));
     if (!take) { notFound(res); return; }
-    const source = await oneSource(take, req.params.recordingId);
+    const source = await oneSource(take, req.params.recordingId, { userId: userIdOf(req) });
     if (!source) {
       // Same show but not ready yet reads differently from "not yours".
       const waiting = typeof req.params.recordingId === 'string' && mongoose.Types.ObjectId.isValid(req.params.recordingId)

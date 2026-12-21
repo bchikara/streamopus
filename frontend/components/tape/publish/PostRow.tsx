@@ -1,5 +1,6 @@
 'use client';
 
+import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP as CHIP_QUIET, FOCUS } from '../ui';
@@ -99,6 +100,8 @@ export function PostRow({ post, onChange, compact = false, highlighted = false }
           )}
           {post.notes.map((n) => <span key={n} className="mt-1 block text-[13px] text-[#6B6F76]">{n}</span>)}
           {problem && <span role="alert" className="mt-1 block text-[14px] text-[#C42A14]">{problem}</span>}
+          {/* Held for approval (Canva's design approval, Buffer's "awaiting approval" in the queue): decided in place on the row, never a modal. */}
+          {post.hold === 'approval' && <ApprovalPanel kind="post" id={post.id} className="mt-2 max-w-[520px]" onStatus={(s) => { if (s === 'approved') onChange(); }} />}
         </span>
       </span>
       <PostActions post={post} busy={busy} run={run} onChange={onChange} />

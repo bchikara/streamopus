@@ -32,6 +32,8 @@ import { purgeQuoteCards } from './quoteCardPurge';
 import ProcessingJob from '../models/ProcessingJob';
 import { deletePublisherOfRecording } from './publisher/privacy';
 import { partOwners } from '../utils/takePeople';
+import { dropGuestsOf } from './access/guests';
+import { dropRequestsOf } from './access/requests';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -205,6 +207,9 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
     deleteVersions({ editIdIn: editIds }),
     MediaFolder.deleteMany({ projectId }),
     purgeReviewOf({ projectId }),
+    // Guests on the show and requests to see it (services/access/).
+    dropGuestsOf({ projectIds: [projectId] }),
+    dropRequestsOf({ projectIds: [projectId] }),
     ShowBookends.deleteMany({ projectId }),
   ]);
   await Project.deleteOne({ _id: projectId });

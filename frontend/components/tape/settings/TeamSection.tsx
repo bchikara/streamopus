@@ -13,6 +13,7 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { TeamMembers } from './TeamMembers';
 import { TeamRules } from './TeamRules';
 import { ChatWords } from './ChatWords';
+import { SlackAlerts } from './SlackAlerts';
 
 /**
  * Settings > Team: the people of the workspace the app shows. Invite by email
@@ -108,6 +109,7 @@ export function TeamSection() {
       {problem && <p role="status" className="text-[14px] text-black" data-testid="team-problem">{problem}</p>}
       <TeamMembers page={page} run={run} />
       <TeamRules page={page} onSaved={(settings) => q.setData({ ...page, settings })} />
+      <SlackAlerts workspaceId={page.workspace.id} canManage={page.you.canManage} />
       <ChatWords workspaceId={page.workspace.id} />
     </div>
   );

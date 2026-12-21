@@ -19,6 +19,8 @@ import { FOCUS } from '../ui';
 import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
+import { ClosedLinkAccess } from '../access/ClosedLinkAccess';
+import { ReplyEmailOptIn } from '../access/ReplyEmailOptIn';
 import { SLOW_POLL_MS, useReviewSocket } from '@/lib/review/live';
 
 /**
@@ -32,12 +34,13 @@ import { SLOW_POLL_MS, useReviewSocket } from '@/lib/review/live';
  * a slow poll covers a dropped socket.
  */
 
-function Closed({ title, line }: { title: string; line: string }) {
+function Closed({ title, line, children }: { title: string; line: string; children?: React.ReactNode }) {
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <div className="mx-auto max-w-[560px] px-5 py-24 text-center" data-testid="review-closed">
         <p className="font-tape-display text-[26px] font-medium tracking-[-0.02em]">{title}</p>
         <p className="mt-2 text-[15px] text-[#4A4E55]">{line}</p>
+        {children}
       </div>
     </div>
   );
@@ -137,7 +140,7 @@ export function ReviewPage({ token }: { token: string }) {
   };
 
   if (failure && failure.status === 401) return <PasswordGate token={token} onOpen={() => void load()} />;
-  if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error} />;
+  if (failure && failure.status === 410) return <Closed title="This review link is not working any more" line={failure.error}><div className="text-left"><ClosedLinkAccess token={token} /></div></Closed>;
   if (failure && failure.status === 404) return <Closed title="This review link is not valid" line="Check that the whole link was copied, or ask for a new one." />;
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
@@ -172,6 +175,7 @@ export function ReviewPage({ token }: { token: string }) {
             {info.can.comment
               ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" drawable={Boolean(info.media.video)} onSend={send} />
               : <p className="rounded-[14px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]">This link is for watching. Ask the owner for a link that allows comments.</p>}
+            {info.can.comment && !info.me && <ReplyEmailOptIn token={token} reviewerKey={key} />}
             {(problem || dlProblem) && <p role="status" className="text-[13px] text-[#C42A14]">{problem || dlProblem}</p>}
             <CommentThreads threads={threads} people={info.people} canComment={info.can.comment && Boolean(asName)} actions={actions} onSeek={(sec) => player.current?.seek(sec)} focus={focus} />
           </aside>

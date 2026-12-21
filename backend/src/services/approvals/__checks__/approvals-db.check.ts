@@ -121,6 +121,8 @@ async function main(): Promise<void> {
   const users = await Promise.all([mk('Ana Check', 'ana.ap@example.test'), mk('Ben Check', 'ben.ap@example.test'), mk('Cat Check', 'cat.ap@example.test'), mk('Dan Check', 'dan.ap@example.test')]);
   const ids = users.map((u) => u._id);
   const p: People = { ana: String(ids[0]), ben: String(ids[1]), cat: String(ids[2]), dan: String(ids[3]) };
+  // Each email at once here; batching is pinned in services/__checks__/notify-digest-db.check.ts.
+  await User.updateMany({ _id: { $in: ids } }, { $set: { 'notificationPrefs.batch': 'immediate' } });
   const spaces: mongoose.Types.ObjectId[] = [];
   try {
     const now = new Date();

@@ -27,7 +27,7 @@ export interface MemberPage {
   withoutTwoStep?: string[];
 }
 /** Team rules (backend services/teamRules.ts). */
-export interface TeamRuleSet { requireApproval: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean }
+export interface TeamRuleSet { requireApproval: boolean; requirePostApproval?: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean }
 export interface InvitePreview { workspace: string; inviter: string; email: string; role: WorkspaceRole; state: 'pending' | 'accepted' | 'revoked' | 'expired' }
 
 export const ROLE_LABEL: Record<WorkspaceRole, string> = { owner: 'Owner', admin: 'Admin', editor: 'Editor', viewer: 'Viewer' };

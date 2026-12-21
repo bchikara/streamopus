@@ -105,9 +105,9 @@ async function sourceChecks(): Promise<void> {
   const main = await ownedRecording(String(take), String(me));
   check(main !== null, 'the take is the owner\'s');
   if (!main) return;
-  check((await s.ownerShows(main)).map(String).sort().join() === [showA, showB].map(String).sort().join(), 'the owner\'s shows are A and B');
-  check((await s.oneSource(main, String(inB))) !== null, 'a file of the owner\'s other show can be added (a reference)');
-  check((await s.oneSource(main, String(inC))) === null, 'a file of another account cannot');
+  check((await s.ownerShows(main, String(me))).map(String).sort().join() === [showA, showB].map(String).sort().join(), 'the owner\'s shows are A and B');
+  check((await s.oneSource(main, String(inB), { userId: String(me) })) !== null, 'a file of the owner\'s other show can be added (a reference)');
+  check((await s.oneSource(main, String(inC), { userId: String(me) })) === null, 'a file of another account cannot');
   const bin = await s.binOf(main, showB);
   check(bin.length === 1 && bin[0].id === String(inB) && bin[0].upload && !bin[0].own, 'another show\'s bin lists its files as uploads', bin);
   const here = await s.binOf(main);

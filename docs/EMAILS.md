@@ -56,6 +56,7 @@ Required = cannot be turned off (account security, something the person just ask
 | `session_reminder` | a day and an hour before | `services/inviteReminders.ts` | invitees | optional: that invitee's reminders for that booking (`Session.invitees[].remindersOffAt`) |
 | `session_cancelled` | booking cancelled/deleted, or a person removed (CANCEL attached) | `services/bookingChanges.ts` | invitees | required |
 | `workspace_invite` | someone invites a teammate (7-day link) | `services/workspaceMembers.ts` | invitee | required |
+| `show_guest_invite` | someone shares one show with an address that has no Cue account yet (commenter or editor guest; an existing account gets `notify_show_shared` instead) | `services/access/guests.ts` | invitee | required |
 
 ### Notifications (all optional; unsubscribe = that notification kind in Settings > Notifications)
 
@@ -85,6 +86,12 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_account_expiring` | a connected account's sign-in ends within `SOCIAL_EXPIRY_WARN_DAYS` (default 7) days (same people; once per end date) | `services/social/expiryWatch.ts` | on |
 | `notify_show_recap` | a producer ended the host's show (the host; once per session) | `socket/handlers/sessionHandlers.ts` | off |
 | `notify_voice_consent` | someone in a workspace asks to make an AI copy of this person's voice; carries the only copy of the consent link (to the voice's owner) | `services/voiceClone/voices.ts` | on |
+| `review_reply` | someone else replied in a thread a review-link reviewer without an account wrote in, and that reviewer gave an address on the review page (opt-in, per link) | `services/review/replyEmail.ts` (from `commentNotify.ts`) | on once opted in (unsubscribe = the address is deleted) |
+| `collab_digest` | comment, reply, approval, due, access and share lines the person has not read in Cue, batched per person every 15 minutes (default), hourly or daily (Settings > Notifications "Comment and approval emails"); @mentions are never batched; nothing when all were read | `services/notifyDigest.ts` (collab tick) | on (unsubscribe = batch off) |
+| `notify_approval_due` | an approval request with a due date is due within a day, and again once it is overdue (to the approvers still waiting, and the person who asked once overdue); never after it is decided or withdrawn | `services/approvals/dueReminders.ts` | on |
+| `notify_access_request` | a signed-in person asks to see a show (from the show's no-access page or a closed review link) (to workspace owners and admins) | `services/access/requests.ts` | on |
+| `notify_access_decision` | an owner or admin let them in (with the role) or said no | same | on |
+| `notify_show_shared` | someone shared one show with this person as a commenter or editor guest | `services/access/guests.ts` | on |
 | `notify_crm_sync_failed` | webinar registrants could not be sent to the host's HubSpot, Salesforce or Mailchimp (refused, gave up after retries, or access lost), with the reason in plain words; at most once a day per webinar and CRM (to the host) | `services/crm/sync.ts` | on |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)

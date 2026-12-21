@@ -16,7 +16,7 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notifica
  * replyTo: who a reply reaches when it is not the From address.
  */
 
-export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle';
+export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle' | 'batch' | 'reviewer';
 export type ReplyTarget = 'support' | 'sender';
 export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings' | 'lifecycle' | 'members';
 
@@ -106,6 +106,9 @@ const BASE = {
   session_reminder: { group: 'sessions', label: 'Session reminder (a day and an hour before)', required: false, unsubscribe: 'invitee', automated: true },
   session_cancelled: { group: 'sessions', label: 'Session cancelled or you were taken off it', required: true, unsubscribe: 'none', automated: true },
   workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
+  collab_digest: { group: 'notifications', label: 'Batched comment and approval updates not yet read in Cue (every 15 minutes, hourly or daily, per person)', required: false, unsubscribe: 'batch', automated: true },
+  review_reply: { group: 'notifications', label: 'A reply to a comment a review-link reviewer (no account) wrote, when they asked for it', required: false, unsubscribe: 'reviewer', automated: true },
+  show_guest_invite: { group: 'team', label: 'A show was shared with an address that has no Cue account yet', required: true, unsubscribe: 'none', automated: true },
   webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
   webinar_ticket_resume: { group: 'webinar', label: 'Finish paying (paid registration still open)', required: true, unsubscribe: 'registrant', automated: true },
   webinar_reminder: { group: 'webinar', label: 'Event reminder', required: false, unsubscribe: 'registrant', automated: true },
@@ -144,6 +147,10 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   voice_consent: 'Someone asks to make an AI copy of your voice (your consent link)',
   crm_sync_failed: 'Webinar registrants did not reach your CRM',
   domain_check: 'A verified domain\'s DNS records went missing, or Cue unverified it (to workspace owners and admins)',
+  approval_due: 'An approval you were asked for is due tomorrow, or overdue',
+  access_request: 'Someone asks to see one of your shows (to workspace owners and admins)',
+  access_decision: 'Your request to see a show was answered',
+  show_shared: 'A show was shared with you as a guest',
   review_link_locked: 'Password entry on one of your review links was paused after many wrong tries',
 };
 

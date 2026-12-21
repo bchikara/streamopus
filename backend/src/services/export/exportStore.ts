@@ -166,6 +166,8 @@ export async function endExport(exportId: string, status: 'ready' | 'error' | 'c
   }
   // The inbox hears once the row says so; a cancel is the person's own doing and says nothing.
   if (row && status !== 'cancelled') void notifyExportEnded(row, status, row.error);
+  // A "Send for review" preview gets its review link once ready (services/review/reviewPreview.ts).
+  if (row && status === 'ready') void import('../review/reviewPreview').then((m) => m.shareReviewPreview(row._id));
   return row;
 }
 
