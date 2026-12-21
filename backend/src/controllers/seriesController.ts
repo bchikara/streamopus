@@ -20,12 +20,12 @@ import { logger } from '../utils/logger';
  * session under /api/sessions.
  */
 
-const SAFE = '_id name description kind timezone startTime endTime rule status projectId splitFrom exdates invitees createdAt';
+const SAFE = '_id name description kind setupId timezone startTime endTime rule status projectId splitFrom exdates invitees createdAt';
 
 function view(s: ISessionSeries) {
   const shape = shapeOf(s);
   return {
-    id: String(s._id), name: s.name, description: s.description ?? '', kind: s.kind, timezone: s.timezone,
+    id: String(s._id), name: s.name, description: s.description ?? '', kind: s.kind, setupId: s.setupId ? String(s.setupId) : null, timezone: s.timezone,
     startTime: s.startTime, endTime: s.endTime, rule: shape.rule, status: s.status, projectId: String(s.projectId),
     label: repeatLabel(shape.rule), fullLabel: seriesLabel(shape.rule), exdates: s.exdates,
     invitees: s.invitees.map((i) => ({ email: i.email, role: i.role, invited: Boolean(i.invitedAt) })),
@@ -64,7 +64,7 @@ export const listSeries = async (req: Request, res: Response): Promise<void> => 
   } catch (error) { failed(res, error, 'Series list failed'); }
 };
 
-/** POST /api/series {projectId, name, date, startTime, endTime, timezone, description?, invitees?, kind?, repeat: {freq, until | count}} */
+/** POST /api/series {projectId, name, date, startTime, endTime, timezone, description?, invitees?, kind?, setupId?, repeat: {freq, until | count}} */
 export const postSeries = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -88,7 +88,7 @@ export const getSeries = async (req: Request, res: Response): Promise<void> => {
   } catch (error) { failed(res, error, 'Series read failed'); }
 };
 
-/** PUT /api/series/:id/following {fromSessionId, name?, startTime?, endTime?, timezone?, description?, invitees?, repeat?} */
+/** PUT /api/series/:id/following {fromSessionId, name?, startTime?, endTime?, timezone?, description?, invitees?, repeat?, setupId?} */
 export const putFollowing = async (req: Request, res: Response): Promise<void> => {
   try {
     const s = await ownSeries(req);
