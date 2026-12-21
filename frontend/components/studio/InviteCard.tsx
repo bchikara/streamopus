@@ -50,7 +50,8 @@ export function InviteCard({ sessionId, onClose }: InviteCardProps) {
   };
 
   return (
-    <div className="relative flex h-full w-full overflow-y-auto rounded-[28px] bg-[#F6F7F8] p-6 text-black">
+    <div className="relative flex h-full w-full scroll-py-3 overflow-y-auto rounded-[28px] bg-[#F6F7F8] p-6 text-black">
+      {/* scroll-py-3: a control focused by Tab scrolls in with room for its 4 px ring, not flush against the edge. */}
       <button type="button" onClick={onClose} aria-label="Hide" title="Hide until someone joins" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-black/5 hover:text-black ${FOCUS}`}>
         <X size={16} />
       </button>

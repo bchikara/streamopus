@@ -85,9 +85,10 @@ export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white 
 export const SEGMENTED = 'tape-seg flex max-w-full gap-1 overflow-x-auto rounded-full border-[1.5px] border-black bg-white p-1';
 /**
  * Focus for a choice inside a SEGMENTED track: the ring is drawn inside the pill (the track scrolls, so it clips
- * anything outside its padding box, and its edges fade), black on white, lime on the picked black one.
+ * anything outside its padding box, and its edges fade), black on white, lime on the picked black one. Also for
+ * rows in any scrolling side list (library shows, settings nav), where the current page is the black one.
  */
-export const SEG_FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black aria-checked:focus-visible:outline-[#C7F000] aria-pressed:focus-visible:outline-[#C7F000] aria-selected:focus-visible:outline-[#C7F000]';
+export const SEG_FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black aria-checked:focus-visible:outline-[#C7F000] aria-pressed:focus-visible:outline-[#C7F000] aria-selected:focus-visible:outline-[#C7F000] aria-[current=page]:focus-visible:outline-[#C7F000]';
 /** Picked: black fill, white text, whether marked with aria-checked (radio), aria-pressed (toggle) or aria-selected (tab). */
 const SEG_ON = 'aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white aria-selected:bg-black aria-selected:text-white';
 export const SEGMENT = `shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] ${SEG_ON} ${SEG_FOCUS}`;
