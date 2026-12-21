@@ -119,6 +119,17 @@ export function useLocalDevices(o: Options) {
     deviceNotice,
     /** Read what the person wants on (for a rejoin), or set it (at join). */
     wantedDevices: wanted,
+    /**
+     * A join starts: remember what the person wants on, and show exactly that until the join publishes
+     * (the manager's onLocalStreamsReady then sets the real state). A guest who joined without a camera
+     * or mic reads off even when the video server is never reached; a camera that is wanted reads on so
+     * its tile can say why there is no picture yet (components/studio/VideoServerStatus.tsx).
+     */
+    beginJoin: useCallback((want: Record<LocalDevice, boolean>) => {
+      wanted.current = { ...want };
+      setIsCameraOn(want.camera);
+      setIsMicOn(want.microphone);
+    }, [setIsCameraOn, setIsMicOn]),
     retryDevice: useCallback((device: LocalDevice) => { void setDevice(device, true); }, [setDevice]),
     dismissDeviceNotice: useCallback(() => setDeviceNotice(null), []),
   };
