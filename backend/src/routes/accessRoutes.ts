@@ -3,7 +3,7 @@ import { protect } from '../middleware/authMiddleware';
 import { commentLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
 import { accessRequestLimiter, guestInviteLimiter } from '../middleware/accessLimits';
 import {
-  deleteGuest, deleteReplyEmail, deleteSlack, getReplyEmailRoute, putReplyEmail, getGuests, getOpenRequests, getRequest, getShared, getSlack, postDecision, postGuest, postRequest, postSlackTest, putSlack,
+  deleteGuest, deleteReplyEmail, deleteSlack, getReplyEmailRoute, postReplyEmailConfirm, putReplyEmail, getGuests, getOpenRequests, getRequest, getShared, getSlack, postDecision, postGuest, postRequest, postSlackTest, putSlack,
 } from '../controllers/accessController';
 
 /**
@@ -26,6 +26,8 @@ router.post('/requests/:id/decision', protect, commentLimiter, postDecision);
 router.get('/review-email/:token', reviewReadLimiter, getReplyEmailRoute);
 router.put('/review-email/:token', reviewWriteLimiter, putReplyEmail);
 router.delete('/review-email/:token', reviewWriteLimiter, deleteReplyEmail);
+router.use('/review-email-confirm', reviewIpLimiter);
+router.post('/review-email-confirm', reviewWriteLimiter, postReplyEmailConfirm);
 // Workspace Slack alerts (services/collabSlack.ts): owners and admins.
 router.get('/slack/:workspaceId', protect, getSlack);
 router.put('/slack/:workspaceId', protect, commentLimiter, putSlack);

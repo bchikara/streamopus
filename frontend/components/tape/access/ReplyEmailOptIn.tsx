@@ -10,18 +10,20 @@ import { logger } from '@/lib/logger';
  * field): optional, below the comment box, one address, a plain line about
  * what it is for, and Stop. Only for reviewers without an account (members
  * already get notifications). The browser key identifies the reviewer, the
- * same way their comments do.
+ * same way their comments do. Double opt-in (security review 2026-12-21):
+ * the address gets a confirmation link first; until it is pressed the line
+ * says so, and no reply email goes out.
  */
 
-type State = { email: string | null } | null;
+type State = { email: string | null; confirmed: boolean } | null;
 const SMALL = `${BTN_SECONDARY} !px-3 !py-1 !text-[13px]`;
 
-async function call(method: 'GET' | 'PUT' | 'DELETE', token: string, key: string, body?: unknown): Promise<{ ok: boolean; email?: string | null; message?: string }> {
+async function call(method: 'GET' | 'PUT' | 'DELETE', token: string, key: string, body?: unknown): Promise<{ ok: boolean; email?: string | null; confirmed?: boolean; message?: string }> {
   try {
     const r = await fetch(`${API_BASE_URL}/api/access/review-email/${encodeURIComponent(token)}`, {
       method, credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Reviewer-Key': key }, ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const j = (await r.json().catch(() => ({}))) as { email?: string | null; message?: string };
+    const j = (await r.json().catch(() => ({}))) as { email?: string | null; confirmed?: boolean; message?: string };
     return { ok: r.ok, ...j };
   } catch (error) {
     logger.warn('Reply email call failed', error);
@@ -36,21 +38,23 @@ export function ReplyEmailOptIn({ token, reviewerKey }: { token: string; reviewe
   const [note, setNote] = useState('');
   useEffect(() => {
     if (!reviewerKey) return;
-    void call('GET', token, reviewerKey).then((r) => { if (r.ok) setState({ email: r.email ?? null }); });
+    void call('GET', token, reviewerKey).then((r) => { if (r.ok) setState({ email: r.email ?? null, confirmed: r.confirmed === true }); });
   }, [token, reviewerKey]);
   if (!reviewerKey || !state) return null;
   const save = async () => {
     const r = await call('PUT', token, reviewerKey, { email: email.trim() });
     if (!r.ok) { setNote(r.message ?? 'That did not work.'); return; }
-    setState({ email: r.email ?? null }); setOpen(false); setNote('');
+    setState({ email: r.email ?? null, confirmed: false }); setOpen(false); setNote('');
   };
   const stop = async () => {
     const r = await call('DELETE', token, reviewerKey);
-    if (r.ok) setState({ email: null });
+    if (r.ok) setState({ email: null, confirmed: false });
   };
   return (
     <div className="text-[13px] text-[#4A4E55]" data-testid="reply-email">
-      {state.email ? (
+      {state.email && !state.confirmed ? (
+        <p>Check {state.email} and press the confirm link to get replies. <button type="button" onClick={() => void stop()} className="font-semibold text-black underline">Cancel</button></p>
+      ) : state.email ? (
         <p>Replies to your comments go to {state.email}. <button type="button" onClick={() => void stop()} className="font-semibold text-black underline">Stop</button></p>
       ) : open ? (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>

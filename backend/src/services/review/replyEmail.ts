@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import { createHash, randomBytes } from 'crypto';
+import { reviewPassOk } from './linkPassword';
+import { confirmMail } from '../email/templates/reviewReply';
 import { ReviewerEmail } from '../../models/ReviewerEmail';
 import { ShareLink } from '../../models/ShareLink';
 import { Comment, type IComment } from '../../models/Comment';
@@ -27,10 +30,15 @@ export class ReplyEmailError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-/** The open comment link and the reviewer behind this browser key. */
-async function reviewerOn(token: unknown, key: unknown): Promise<{ shareId: Id; reviewerId: string }> {
+const CONFIRM_MS = 24 * 3600_000;
+const RESEND_MS = 10 * 60_000;
+const hash = (v: string): string => createHash('sha256').update(`review-email:${v}`).digest('hex');
+
+/** The open comment link (its password pass too, when it has one) and the reviewer behind this browser key. */
+async function reviewerOn(token: unknown, key: unknown, cookieHeader?: string): Promise<{ shareId: Id; reviewerId: string }> {
   const found = await shareByToken(token);
   if ('status' in found) throw new ReplyEmailError(found.status, found.message);
+  if (!reviewPassOk(found.share, cookieHeader)) throw new ReplyEmailError(401, 'Enter the link\'s password first.');
   if (found.share.access !== 'comment') throw new ReplyEmailError(403, 'This link is for watching only.');
   const reviewerId = reviewerIdOf(key, String(found.share._id));
   if (!reviewerId) throw new ReplyEmailError(400, 'Open the review page again in this browser.');
@@ -39,23 +47,48 @@ async function reviewerOn(token: unknown, key: unknown): Promise<{ shareId: Id; 
 
 const masked = (email: string): string => email.replace(/^(.)(.*)(@.*)$/, (_m, a: string, b: string, d: string) => `${a}${'*'.repeat(Math.min(6, b.length))}${d}`);
 
-export async function getReplyEmail(token: unknown, key: unknown): Promise<{ email: string | null }> {
-  const r = await reviewerOn(token, key);
-  const row = await ReviewerEmail.findOne(r).select('email').lean<{ email: string }>();
-  return { email: row ? masked(row.email) : null };
+export async function getReplyEmail(token: unknown, key: unknown, cookieHeader?: string): Promise<{ email: string | null; confirmed: boolean }> {
+  const r = await reviewerOn(token, key, cookieHeader);
+  const row = await ReviewerEmail.findOne(r).select('email confirmedAt').lean<{ email: string; confirmedAt?: Date }>();
+  return { email: row ? masked(row.email) : null, confirmed: Boolean(row?.confirmedAt) };
 }
 
-/** PUT {email}: hear about replies to my comments on this link. */
-export async function setReplyEmail(token: unknown, key: unknown, raw: unknown): Promise<{ email: string }> {
-  const r = await reviewerOn(token, key);
+/**
+ * PUT {email}: hear about replies to my comments on this link, once the
+ * address confirms it (double opt-in): stored as pending, and a single-use
+ * confirmation link that lasts a day goes to the address. The confirmation
+ * email never carries the review link, so typing someone else's address
+ * tells them nothing about the work. At most one confirmation email per
+ * reviewer and link every 10 minutes.
+ */
+export async function setReplyEmail(token: unknown, key: unknown, raw: unknown, cookieHeader?: string): Promise<{ email: string; confirmed: false }> {
+  const r = await reviewerOn(token, key, cookieHeader);
   if (!isEmail(raw)) throw new ReplyEmailError(400, 'Enter an email address.');
   const email = normEmail(raw);
-  await ReviewerEmail.updateOne(r, { $set: { email }, $setOnInsert: r }, { upsert: true });
-  return { email: masked(email) };
+  const before = await ReviewerEmail.findOne(r).select('email confirmSentAt').lean<{ email: string; confirmSentAt?: Date }>();
+  if (before?.confirmSentAt && Date.now() - before.confirmSentAt.getTime() < RESEND_MS) throw new ReplyEmailError(429, 'A confirmation email went out a moment ago. Check your inbox, or try again in a few minutes.');
+  const secret = randomBytes(32).toString('base64url');
+  const now = new Date();
+  await ReviewerEmail.updateOne(r, {
+    $set: { email, confirmHash: hash(secret), confirmExpiresAt: new Date(now.getTime() + CONFIRM_MS), confirmSentAt: now },
+    $unset: { confirmedAt: 1 }, $setOnInsert: r,
+  }, { upsert: true });
+  await sendEmail({ kind: 'review_reply_confirm', to: email, ...confirmMail({ url: appUrl(`/review-email/confirm/${secret}`) }) });
+  return { email: masked(email), confirmed: false };
 }
 
-export async function stopReplyEmail(token: unknown, key: unknown): Promise<void> {
-  await ReviewerEmail.deleteOne(await reviewerOn(token, key));
+/** POST {token}: the address confirms it; single use, within a day. */
+export async function confirmReplyEmail(raw: unknown): Promise<boolean> {
+  if (typeof raw !== 'string' || raw.length < 20 || raw.length > 100) return false;
+  const done = await ReviewerEmail.updateOne(
+    { confirmHash: hash(raw), confirmExpiresAt: { $gt: new Date() } },
+    { $set: { confirmedAt: new Date() }, $unset: { confirmHash: 1, confirmExpiresAt: 1 } },
+  );
+  return done.modifiedCount === 1;
+}
+
+export async function stopReplyEmail(token: unknown, key: unknown, cookieHeader?: string): Promise<void> {
+  await ReviewerEmail.deleteOne(await reviewerOn(token, key, cookieHeader));
 }
 
 /**
@@ -72,7 +105,8 @@ export async function emailReviewers(t: { title: string }, c: Pick<IComment, '_i
     let sent = 0;
     for (const [k, shareId] of authors) {
       const reviewerId = k.split(':')[1];
-      const row = await ReviewerEmail.findOne({ shareId, reviewerId }).lean<{ _id: Id; email: string }>();
+      // Only a confirmed address (double opt-in) ever gets a reply email.
+      const row = await ReviewerEmail.findOne({ shareId, reviewerId, confirmedAt: { $exists: true } }).lean<{ _id: Id; email: string }>();
       const share = row ? await ShareLink.findById(shareId).select('sealed expiresAt revokedAt').lean<{ sealed: string; expiresAt?: Date; revokedAt?: Date }>() : null;
       if (!row || !share || linkState(share, Date.now()) !== 'open') continue;
       const url = appUrl(`/review/${open(share.sealed)}?comment=${String(c.parentId)}`);
@@ -92,6 +126,8 @@ export async function sweepReviewerEmails(now = Date.now()): Promise<number> {
   const shares = await ShareLink.find({ _id: { $in: ids } }).select('expiresAt revokedAt').lean<Array<{ _id: Id; expiresAt?: Date; revokedAt?: Date }>>();
   const live = new Set(shares.filter((s) => linkState(s, now) === 'open').map((s) => String(s._id)));
   const dead = ids.filter((id) => !live.has(String(id)));
-  if (!dead.length) return 0;
-  return (await ReviewerEmail.deleteMany({ shareId: { $in: dead } })).deletedCount ?? 0;
+  // Addresses never confirmed within a day go too.
+  const stale = (await ReviewerEmail.deleteMany({ confirmedAt: { $exists: false }, confirmExpiresAt: { $lte: new Date(now) } })).deletedCount ?? 0;
+  if (!dead.length) return stale;
+  return stale + ((await ReviewerEmail.deleteMany({ shareId: { $in: dead } })).deletedCount ?? 0);
 }
