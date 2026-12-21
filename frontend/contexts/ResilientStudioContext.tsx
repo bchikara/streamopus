@@ -2,7 +2,6 @@
 
 // Studio session context backed by LiveKitManager. Owns participant state,
 // local/remote streams, and triggers per-participant recording on host signal.
-
 import { useExtraScreens } from '@/hooks/useExtraScreens';
 import React, { useState, useCallback, useRef, useEffect, useMemo, ReactNode } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
