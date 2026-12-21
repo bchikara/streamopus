@@ -2,7 +2,7 @@ import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
 import { SIGNED_OUT, hostEntersStudio, resetSession } from './support/helpers';
 import { api } from './support/editor';
-import { findOverflow, type OverflowIssue } from './support/overflow';
+import { findClippedFocus, findClippedShadows, findHoverIssues, findOverflow, type OverflowIssue, type RoundedIssue } from './support/overflow';
 
 /**
  * No clipped, trapped, off-screen or overflowing UI (docs/UI_OVERFLOW_AUDIT.md): walks the main pages at 390 and
@@ -45,7 +45,14 @@ async function openEach(page: Page, where: string, found: Array<OverflowIssue & 
   }
 }
 
-function report(found: Array<OverflowIssue & { at: string }>): string {
+/** Rounded UI (docs/ROUNDED_UI_AUDIT.md): hover fills past rounded corners, hovers that move layout, cut shadows and focus rings. */
+async function roundedOn(page: Page, at: string, found: Array<(OverflowIssue | RoundedIssue) & { at: string }>): Promise<void> {
+  for (const i of await findClippedShadows(page)) found.push({ ...i, at });
+  for (const i of await findHoverIssues(page, 60)) found.push({ ...i, at });
+  for (const i of await findClippedFocus(page, 30)) found.push({ ...i, at });
+}
+
+function report(found: Array<(OverflowIssue | RoundedIssue) & { at: string }>): string {
   const seen = new Set<string>();
   return found.filter((f) => { const k = `${f.kind}|${f.el}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .map((f) => `${f.at}: ${f.kind} ${f.el} - ${f.detail}`).join('\n');
@@ -110,6 +117,26 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       expect(report(found), 'overflowing or clipped UI').toBe('');
     });
 
+    test('rounded pills, chips and cards: hover, focus and shadows', async ({ page }) => {
+      test.setTimeout(900_000);
+      const found: Array<(OverflowIssue | RoundedIssue) & { at: string }> = [];
+      for (const path of PAGES) {
+        await go(page, path);
+        await roundedOn(page, path, found);
+      }
+      expect(report(found), 'rounded UI hover, focus or shadow bugs').toBe('');
+    });
+
+    test('studio host view: rounded hover, focus and shadows', async ({ page }) => {
+      test.setTimeout(600_000);
+      resetSession();
+      await hostEntersStudio(page);
+      await page.waitForTimeout(1500);
+      const found: Array<(OverflowIssue | RoundedIssue) & { at: string }> = [];
+      await roundedOn(page, 'studio', found);
+      expect(report(found), 'rounded UI hover, focus or shadow bugs').toBe('');
+    });
+
     test.describe('signed out', () => {
       test.use({ storageState: SIGNED_OUT });
       test('public pages', async ({ page }) => {
@@ -120,6 +147,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           for (const i of await findOverflow(page)) found.push({ ...i, at: path });
         }
         expect(report(found), 'overflowing or clipped UI').toBe('');
+      });
+
+      test('public pages: rounded hover, focus and shadows', async ({ page }) => {
+        test.setTimeout(300_000);
+        const found: Array<(OverflowIssue | RoundedIssue) & { at: string }> = [];
+        for (const path of PUBLIC) {
+          await go(page, path);
+          await roundedOn(page, path, found);
+        }
+        expect(report(found), 'rounded UI hover, focus or shadow bugs').toBe('');
       });
     });
   });

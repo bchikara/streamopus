@@ -134,3 +134,6 @@ export async function findOverflow(page: Page): Promise<OverflowIssue[]> {
     return out.filter((i) => { const k = `${i.kind}|${i.el}`; if (seen.has(k)) return false; seen.add(k); return true; });
   });
 }
+
+// Hover, focus-ring and drop-shadow checks for rounded UI (docs/ROUNDED_UI_AUDIT.md).
+export { findHoverIssues, findClippedShadows, findClippedFocus, type RoundedIssue } from './roundedState';
