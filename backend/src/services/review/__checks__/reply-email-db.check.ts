@@ -43,6 +43,16 @@ async function main(): Promise<void> {
   const { Comment } = await import('../../../models/Comment');
   const { ReviewerEmail } = await import('../../../models/ReviewerEmail');
   await ReviewerEmail.init();
+  const { ReviewEmailSuppression } = await import('../../../models/ReviewEmailSuppression');
+  await ReviewEmailSuppression.init();
+  // The per-address and per-connection limits count in Redis (this check's own redis-server): start clean.
+  const store = await import('../../../middleware/rateLimitStore');
+  await store.rateLimitStoreReady();
+  const Redis = (await import('ioredis')).default;
+  const { redisOptions } = await import('../../../config/redis');
+  const rc = new Redis(redisOptions({ lazyConnect: false }));
+  const clearKeys = async (pattern: string) => { const ks = await rc.keys(pattern); if (ks.length) await rc.del(...ks); };
+  await clearKeys('rl:review-email:*');
   const { hashReviewToken, reviewerIdOf } = await import('../../../utils/reviewToken');
   const { seal } = await import('../../../utils/secretBox');
   const re = await import('../replyEmail');
@@ -91,20 +101,61 @@ async function main(): Promise<void> {
     await re.setReplyEmail(token, crypto.randomBytes(24).toString('base64url'), 'nobody.re@example.test');
     await ReviewerEmail.updateOne({ email: 'nobody.re@example.test' }, { $set: { confirmExpiresAt: new Date(Date.now() - 1000) } });
     check(await re.sweepReviewerEmails() === 1 && !(await ReviewerEmail.exists({ email: 'nobody.re@example.test' })), 'an unconfirmed address is deleted after a day');
+    // Email bombing (security review 2026-12-21): limits per ADDRESS across links and keys, per connection, and a lasting Stop.
+    const fresh = () => crypto.randomBytes(24).toString('base64url');
+    const token2 = crypto.randomBytes(32).toString('base64url');
+    await ShareLink.create({ ownerId: owner._id, projectId: show._id, recordingId: take._id, kind: 'take', tokenHash: hashReviewToken(token2), sealed: seal(token2), access: 'comment' });
+    const victim = 'victim.re@example.test';
+    const pairs: Array<[string, string]> = [[token, fresh()], [token, fresh()], [token2, fresh()], [token2, fresh()]];
+    const answers: Array<{ email: string; confirmed: boolean }> = [];
+    for (const [t, k] of pairs) answers.push(await re.setReplyEmail(t, k, victim, undefined, '198.51.100.7'));
+    check(mails(victim).length === 1, 'rotating reviewer keys and links: one confirmation per address per 10 minutes', mails(victim).length);
+    check(answers.every((a) => a.confirmed === false && a.email === answers[0].email), 'a held-back address gets the same answer as a sent one');
+    check((await re.setReplyEmail(token2, fresh(), 'Victim.RE+again@example.test', undefined, '198.51.100.7')).confirmed === false && mails(victim).length === 1 && mails('victim.re+again@example.test').length === 0, 'a +tag spelling of the address counts as the same address');
+    for (let i = 0; i < 5; i++) {
+      await clearKeys('rl:review-email:to10m:*');
+      await ReviewerEmail.updateMany({ toHash: { $exists: true }, confirmedAt: { $exists: false } }, { $set: { confirmExpiresAt: new Date(Date.now() - 1000) } });
+      await re.setReplyEmail(i % 2 ? token : token2, fresh(), victim, undefined, '198.51.100.7');
+    }
+    check(mails(victim).length === 3, 'never more than 3 confirmations a day to one address', mails(victim).length);
+    await clearKeys('rl:review-email:to10m:*');
+    await re.setReplyEmail(token, fresh(), 'open.re@example.test', undefined, '198.51.100.9');
+    await clearKeys('rl:review-email:to10m:*');
+    await re.setReplyEmail(token2, fresh(), 'open.re@example.test', undefined, '198.51.100.9');
+    check(mails('open.re@example.test').length === 1, 'no second confirmation while one to that address is still open');
+    let ipRefusal: number | null = null;
+    for (let i = 1; i <= 11; i++) ipRefusal = await refusal(re.setReplyEmail(token, fresh(), `ip${i}.re@example.test`, undefined, '192.0.2.50'));
+    check(ipRefusal === 429 && mails('ip10.re@example.test').length === 1 && mails('ip11.re@example.test').length === 0, 'at most 10 confirmations an hour per connection, whatever the reviewer key', ipRefusal);
+    const quiet = 'quiet.re@example.test';
+    await re.setReplyEmail(token, fresh(), quiet, undefined, '198.51.100.8');
+    const stopText = mails(quiet)[0]?.text ?? '';
+    const stopToken = /\/review-email\/stop\/([0-9a-f]{64}\.[A-Za-z0-9_-]+)/.exec(stopText)?.[1] ?? '';
+    check(/Didn't ask for this\? Stop these emails/.test(stopText) && stopToken.length > 64, 'the confirmation carries a Stop these emails link');
+    check(!(await re.stopConfirmations(`${stopToken.split('.')[0]}.forged`)), 'a forged stop link does nothing');
+    check(await re.stopConfirmations(stopToken) && await ReviewEmailSuppression.countDocuments({}) === 1 && !(await ReviewerEmail.exists({ email: quiet })), 'Stop suppresses the address (hash only) and deletes its rows');
+    check(!(await ReviewEmailSuppression.exists({ toHash: quiet })), 'the suppression keeps no plain address');
+    await clearKeys('rl:review-email:*');
+    const after = await re.setReplyEmail(token2, fresh(), quiet, undefined, '198.51.100.8');
+    check(after.confirmed === false && mails(quiet).length === 1 && !(await ReviewerEmail.exists({ email: quiet })), 'a suppressed address gets nothing, with the same answer');
+    await ReviewerEmail.deleteMany({ email: { $ne: 'rita.re@example.test' } });
+    await clearKeys('rl:review-email:*');
     check(mails('rita.re@example.test').some((m) => /Sam replied to your comment/.test(m.subject)), 'the email names who replied');
     const row = await ReviewerEmail.findOne({ shareId: link._id }).lean<{ _id: unknown }>();
     await applyUnsubscribe({ t: 'reviewer', id: String(row?._id) });
     check(await ReviewerEmail.countDocuments({ shareId: link._id }) === 0, 'the one-click unsubscribe deletes the address');
-    await re.setReplyEmail(token, keyA, 'rita.re@example.test');
-    await re.setReplyEmail(token, keyB, 'sam.re@example.test');
-    await re.confirmReplyEmail(confirmToken('rita.re@example.test'));
-    await re.confirmReplyEmail(confirmToken('sam.re@example.test'));
+    await re.setReplyEmail(token, keyA, 'rita2.re@example.test');
+    await re.setReplyEmail(token, keyB, 'sam2.re@example.test');
+    await re.confirmReplyEmail(confirmToken('rita2.re@example.test'));
+    await re.confirmReplyEmail(confirmToken('sam2.re@example.test'));
     check(await re.sweepReviewerEmails() === 0, 'an open link keeps its addresses');
     await ShareLink.updateOne({ _id: link._id }, { $set: { revokedAt: new Date() } });
     check(await re.sweepReviewerEmails() === 2 && await ReviewerEmail.countDocuments({}) === 0, 'turning the link off deletes its addresses');
   } finally {
     await Promise.all([ReviewerEmail.deleteMany({}), Comment.deleteMany({}), ShareLink.deleteMany({}), Recording.deleteMany({}), Project.deleteMany({}), User.deleteMany({ email: /\.re@example\.test$/ })]);
     fs.rmSync(outbox, { recursive: true, force: true });
+    await ReviewEmailSuppression.deleteMany({});
+    await clearKeys('rl:review-email:*');
+    rc.disconnect();
     await closeCheckDb();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);

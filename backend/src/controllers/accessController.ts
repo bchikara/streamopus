@@ -3,7 +3,7 @@ import { logger } from '../utils/logger';
 import { addGuest, GuestError, listGuests, removeGuest, sharedWithMe } from '../services/access/guests';
 import { AccessError, decideRequest, openRequests, requestAccess, viewRequest } from '../services/access/requests';
 import { currentWorkspace } from '../services/workspaceAccess';
-import { confirmReplyEmail, getReplyEmail, ReplyEmailError, setReplyEmail, stopReplyEmail } from '../services/review/replyEmail';
+import { confirmReplyEmail, getReplyEmail, ReplyEmailError, setReplyEmail, stopConfirmations, stopReplyEmail } from '../services/review/replyEmail';
 import { getSlackAlerts, removeSlackAlerts, setSlackAlerts, SlackAlertError, testSlackAlert } from '../services/collabSlack';
 
 /**
@@ -91,7 +91,13 @@ const reviewerKey = (req: Request): unknown => req.get('x-reviewer-key');
 export const getReplyEmailRoute = handle('load your email choice', async (req, res) => { res.json({ success: true, ...(await getReplyEmail(req.params.token, reviewerKey(req), req.headers.cookie)) }); });
 
 /** PUT /api/access/review-email/:token {email}: email me when someone replies to my comments here. */
-export const putReplyEmail = handle('save your email', async (req, res) => { res.json({ success: true, ...(await setReplyEmail(req.params.token, reviewerKey(req), bodyOf(req).email, req.headers.cookie)) }); });
+export const putReplyEmail = handle('save your email', async (req, res) => { res.json({ success: true, ...(await setReplyEmail(req.params.token, reviewerKey(req), bodyOf(req).email, req.headers.cookie, req.ip ?? 'unknown')) }); });
+
+/** POST /api/access/review-email-stop {token}: the address refuses every future confirmation (no expiry; same answer for a bad token). */
+export const postReplyEmailStop = handle('stop these emails', async (req, res) => {
+  const ok = await stopConfirmations(bodyOf(req).token);
+  res.status(ok ? 200 : 404).json(ok ? { success: true } : { success: false, message: 'This link is not one Cue sent.' });
+});
 
 /** POST /api/access/review-email-confirm {token}: the address confirms the reply emails (single use, a day). */
 export const postReplyEmailConfirm = handle('confirm the address', async (req, res) => {

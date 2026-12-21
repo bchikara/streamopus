@@ -16,12 +16,12 @@ export function replyMail(o: { who: string; what: string; reply: string; url: st
  * nothing about the work itself, so an address typed by someone else learns
  * nothing from it. The link works once, for a day.
  */
-export function confirmMail(o: { url: string }): RenderedEmail {
+export function confirmMail(o: { url: string; stopUrl: string }): RenderedEmail {
   return renderEmail('Confirm your email for review replies', {
     preheader: 'Someone asked Cue to email this address when people reply to their review comments.',
     heading: 'Confirm your email',
     paragraphs: ['Someone asked Cue to email this address when people reply to their comments on a review link. If it was you, confirm below. If not, ignore this email and nothing will be sent.'],
     button: { label: 'Confirm my email', href: o.url },
-    footer: { why: 'Sent by Cue because this address was entered on a review page. The link works once, for a day.' },
+    footer: { why: 'Sent by Cue because this address was entered on a review page. The link works once, for a day.', manage: { label: "Didn't ask for this? Stop these emails", href: o.stopUrl } },
   });
 }

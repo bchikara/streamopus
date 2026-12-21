@@ -15,6 +15,8 @@ export interface IReviewerEmail extends Document {
   /** utils/reviewToken.ts reviewerIdOf: the reviewer's browser key hashed for this link. */
   reviewerId: string;
   email: string;
+  /** replyEmailGuard.ts toHashOf: the normalised mailbox hashed, for the per-address limits and suppressions. */
+  toHash?: string;
   /** Double opt-in (security review 2026-12-21): replies are emailed only once the address confirmed it. */
   confirmedAt?: Date;
   /** SHA-256 of the single-use confirmation token, and when it ends. */
@@ -30,6 +32,7 @@ const ReviewerEmailSchema = new Schema<IReviewerEmail>({
   shareId: { type: Schema.Types.ObjectId, ref: 'ShareLink', required: true },
   reviewerId: { type: String, required: true, maxlength: 64 },
   email: { type: String, required: true, lowercase: true, trim: true, maxlength: 254 },
+  toHash: { type: String, maxlength: 64 },
   confirmedAt: { type: Date },
   confirmHash: { type: String, maxlength: 64 },
   confirmExpiresAt: { type: Date },
@@ -38,5 +41,6 @@ const ReviewerEmailSchema = new Schema<IReviewerEmail>({
 
 ReviewerEmailSchema.index({ shareId: 1, reviewerId: 1 }, { unique: true });
 ReviewerEmailSchema.index({ confirmHash: 1 }, { sparse: true });
+ReviewerEmailSchema.index({ toHash: 1 }, { sparse: true });
 
 export const ReviewerEmail = mongoose.model<IReviewerEmail>('ReviewerEmail', ReviewerEmailSchema);

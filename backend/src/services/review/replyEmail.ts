@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { createHash, randomBytes } from 'crypto';
 import { reviewPassOk } from './linkPassword';
 import { confirmMail } from '../email/templates/reviewReply';
+import { isSuppressed, mayConfirmTo, stopByToken, stopTokenFor, toHashOf } from './replyEmailGuard';
 import { ReviewerEmail } from '../../models/ReviewerEmail';
 import { ShareLink } from '../../models/ShareLink';
 import { Comment, type IComment } from '../../models/Comment';
@@ -59,33 +60,45 @@ export async function getReplyEmail(token: unknown, key: unknown, cookieHeader?:
  * confirmation link that lasts a day goes to the address. The confirmation
  * email never carries the review link, so typing someone else's address
  * tells them nothing about the work. At most one confirmation email per
- * reviewer and link every 10 minutes.
+ * reviewer and link every 10 minutes, and per address across every link and
+ * key (replyEmailGuard.ts: 1 per 10 minutes, 3 a day, none while one is
+ * open, never after Stop; 10 an hour per connection). A refused address gets
+ * the same answer as a sent one, so the answer says nothing about it.
  */
-export async function setReplyEmail(token: unknown, key: unknown, raw: unknown, cookieHeader?: string): Promise<{ email: string; confirmed: false }> {
+export async function setReplyEmail(token: unknown, key: unknown, raw: unknown, cookieHeader?: string, ip = 'unknown'): Promise<{ email: string; confirmed: false }> {
   const r = await reviewerOn(token, key, cookieHeader);
   if (!isEmail(raw)) throw new ReplyEmailError(400, 'Enter an email address.');
   const email = normEmail(raw);
   const before = await ReviewerEmail.findOne(r).select('email confirmSentAt').lean<{ email: string; confirmSentAt?: Date }>();
   if (before?.confirmSentAt && Date.now() - before.confirmSentAt.getTime() < RESEND_MS) throw new ReplyEmailError(429, 'A confirmation email went out a moment ago. Check your inbox, or try again in a few minutes.');
+  const verdict = await mayConfirmTo(email, ip);
+  if (verdict === 'ip') throw new ReplyEmailError(429, 'Too many requests from this connection. Try again later.');
+  if (verdict === 'down') throw new ReplyEmailError(503, 'Cue could not take this right now. Try again in a minute.');
+  if (verdict === 'quiet') return { email: masked(email), confirmed: false };
   const secret = randomBytes(32).toString('base64url');
   const now = new Date();
   await ReviewerEmail.updateOne(r, {
-    $set: { email, confirmHash: hash(secret), confirmExpiresAt: new Date(now.getTime() + CONFIRM_MS), confirmSentAt: now },
+    $set: { email, toHash: toHashOf(email), confirmHash: hash(secret), confirmExpiresAt: new Date(now.getTime() + CONFIRM_MS), confirmSentAt: now },
     $unset: { confirmedAt: 1 }, $setOnInsert: r,
   }, { upsert: true });
-  await sendEmail({ kind: 'review_reply_confirm', to: email, ...confirmMail({ url: appUrl(`/review-email/confirm/${secret}`) }) });
+  await sendEmail({ kind: 'review_reply_confirm', to: email, ...confirmMail({ url: appUrl(`/review-email/confirm/${secret}`), stopUrl: appUrl(`/review-email/stop/${stopTokenFor(email)}`) }) });
   return { email: masked(email), confirmed: false };
 }
 
 /** POST {token}: the address confirms it; single use, within a day. */
 export async function confirmReplyEmail(raw: unknown): Promise<boolean> {
   if (typeof raw !== 'string' || raw.length < 20 || raw.length > 100) return false;
+  const pending = await ReviewerEmail.findOne({ confirmHash: hash(raw), confirmExpiresAt: { $gt: new Date() } }).select('toHash').lean<{ toHash?: string }>();
+  if (!pending || await isSuppressed(pending.toHash)) return false;
   const done = await ReviewerEmail.updateOne(
     { confirmHash: hash(raw), confirmExpiresAt: { $gt: new Date() } },
     { $set: { confirmedAt: new Date() }, $unset: { confirmHash: 1, confirmExpiresAt: 1 } },
   );
   return done.modifiedCount === 1;
 }
+
+/** POST {token}: "Didn't ask for this? Stop these emails" from a confirmation email (replyEmailGuard.ts). */
+export const stopConfirmations = stopByToken;
 
 export async function stopReplyEmail(token: unknown, key: unknown, cookieHeader?: string): Promise<void> {
   await ReviewerEmail.deleteOne(await reviewerOn(token, key, cookieHeader));

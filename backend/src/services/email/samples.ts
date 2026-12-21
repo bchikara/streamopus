@@ -135,7 +135,7 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
   collab_digest: (s) => digestMail({ lines: [{ title: `${s.who} commented on ${s.title}`, body: s.note, url: link('/dashboard/edit/sample?comment=1') }, { title: `${s.who} approved ${s.title}`, url: link('/dashboard/edit/sample?export=1') }], inboxUrl: link('/dashboard'), preferencesUrl: link('/dashboard/settings?s=notifications') }),
   review_reply: (s) => reviewReplySample({ who: s.who, what: s.title, reply: s.note, url: link('/review/sample?comment=1') }),
-  review_reply_confirm: () => reviewConfirmSample({ url: link('/review-email/confirm/sample') }),
+  review_reply_confirm: () => reviewConfirmSample({ url: link('/review-email/confirm/sample'), stopUrl: link('/review-email/stop/sample') }),
   show_guest_invite: (s) => showGuestEmail({ inviter: s.who, show: s.title, role: 'commenter', link: link('/dashboard/projects/sample'), email: 'you@cue.example' }),
   workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
   booking_confirmed: bookingSample('confirmed'),
