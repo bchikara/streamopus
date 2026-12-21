@@ -138,8 +138,9 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
 
   const typed = draft.split(/[\s,;]+/).filter((e) => EMAIL.test(e));
   const fallbackName = defaultBookingName({ kind, showName: library?.shows.find((s) => s.id === showId)?.name, guests: [...guests, ...typed], date, start });
-  // Where it streams: shows only, and not on a repeating booking (each date of a series is made by the server).
-  const canStream = kind === 'show' && !inSeries && (editing ? true : rep.repeat === 'none');
+  // Where it streams: shows only. A repeating booking carries it on the series, so every date the server
+  // makes streams there too (ux-booking-series-setup); "this one" changes only that date, as Google Calendar does.
+  const canStream = kind === 'show';
   const setupField = !canStream ? {} : editing ? (setupId !== bookedSetup ? { setupId } : {}) : setupId ? { setupId } : {};
   const lengths = LENGTHS.includes(length) ? LENGTHS : [...LENGTHS, length].sort((a, b) => a - b);
   const slot = slotOf({ date, startTime: start, endTime: addMinutes(start, length), timezone: zone });
@@ -190,6 +191,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
       name: name.trim() || fallbackName, date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind, ...(kind === 'meeting' ? { meetingNotes: notes } : {}),
       invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
       repeat: body.repeat,
+      ...setupField,
     };
     setSaving(true); setError('');
     try {
@@ -297,7 +299,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
             <p id="b-guests-help" className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
           </div>
 
-          {canStream && <BookingSetup value={setupId} onChange={setSetupId} />}
+          {canStream && <BookingSetup value={setupId} onChange={setSetupId} reach={(!editing && rep.repeat !== 'none') || following ? 'series' : inSeries ? 'date' : undefined} />}
 
           {kind === 'show' && <RegistrationOption editingId={editing?.id} on={register} setOn={setRegister} />}
 

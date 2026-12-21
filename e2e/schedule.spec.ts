@@ -71,3 +71,49 @@ test('book without typing a name, streaming to a setup', async ({ page }) => {
     drop();
   }
 });
+
+/**
+ * A repeating booking streams too (tracker ux-booking-series-setup): the
+ * "Streams to" picker shows once Repeat is on, the pick is kept on the series
+ * and every date the server makes gets it as its setup. A meeting has no picker.
+ */
+test('a repeating booking streams every date to the picked setup', async ({ page }) => {
+  const SERIES = `E2E streamed series ${Date.now()}`;
+  const SETUP = `E2E series setup ${Date.now()}`;
+  const drop = () => mongo(`db.sessions.find({name:/^E2E streamed series /}).forEach(s=>{db.projects.deleteOne({_id:s.projectId}); db.sessions.deleteOne({_id:s._id})}); db.sessionseries.deleteMany({name:/^E2E streamed series /}); db.setups.deleteMany({name:/^E2E series setup /})`);
+  drop();
+  try {
+    await signIn(page);
+    await page.goto('/dashboard/setups');
+    const made = await page.evaluate(async ({ api, name }) => {
+      const r = await fetch(`${api}/api/setups`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: JSON.stringify({ name, destinations: [{ platform: 'twitch', rtmpUrl: 'rtmp://live.twitch.tv/app', streamKey: 'live_e2e_series' }] }) });
+      return { status: r.status, body: await r.json() as { setup?: { id: string } } };
+    }, { api: process.env.E2E_API_URL ?? 'https://localhost:8000', name: SETUP });
+    expect(made.status).toBe(201);
+    const setupId = made.body.setup?.id ?? '';
+
+    await page.goto('/dashboard/schedule?book=1');
+    const nameBox = page.getByTestId('booking-name');
+    await expect(nameBox).toBeVisible({ timeout: 120_000 });
+    await nameBox.fill(SERIES);
+    const streams = page.getByTestId('booking-setup');
+    const kind = page.getByRole('radiogroup', { name: 'Kind' });
+    // A meeting never streams: no picker.
+    await kind.getByRole('radio', { name: 'Meeting' }).click();
+    await expect(streams).toHaveCount(0);
+    await kind.getByRole('radio', { name: 'Recording' }).click();
+
+    await page.locator('#b-repeat').selectOption('weekly');
+    await expect(streams).toBeVisible();
+    await expect(streams).toContainText('Every date streams here.');
+    await streams.getByRole('radio', { name: new RegExp(`^${SETUP}`) }).click();
+    await page.getByRole('button', { name: 'Book it' }).click();
+
+    await expect.poll(() => mongo(`print(db.sessions.countDocuments({name:"${SERIES}"}))`), { timeout: 60_000 }).toBe('4');
+    expect(mongo(`print(db.sessions.find({name:"${SERIES}"}).toArray().map(s=>s.live ? String(s.live.setupId) : "").join(","))`)).toBe([setupId, setupId, setupId, setupId].join(','));
+    expect(mongo(`const s=db.sessionseries.findOne({name:"${SERIES}"}); print(s && s.setupId ? String(s.setupId) : "")`)).toBe(setupId);
+  } finally {
+    drop();
+  }
+});

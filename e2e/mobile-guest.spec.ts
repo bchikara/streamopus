@@ -51,6 +51,14 @@ async function tapTargets(page: Page, where: string, scope = 'footer') {
   expect(small, `${where}: buttons smaller than 44 px`).toEqual([]);
 }
 
+/**
+ * Being brought on is said in the guest's top status line for 6 s (GuestTopBar
+ * useJustOnStage, since 0e6c81d44), not in a toast. Matched by its test id, not its words.
+ */
+async function expectOnStage(page: Page) {
+  await expect(page.getByTestId('guest-on-stage-line')).toBeVisible({ timeout: 60_000 });
+}
+
 async function joinToGreenRoom(page: Page, name: string, tag: string) {
   await page.goto(E2E.guestLink);
   await expect(page.getByText("You're invited")).toBeVisible({ timeout: 120_000 });
@@ -92,7 +100,7 @@ async function guestFlow(browser: Browser, host: Page, size: (typeof SIZES)[numb
     await guestLeavesGreenRoom(page);
     await fits(page, `${size.name}-backstage`);
     await bringOn(host, name);
-    await expect(page.getByText(/You.re on stage\./).first()).toBeVisible({ timeout: 60_000 });
+    await expectOnStage(page);
     await page.waitForTimeout(1500);
     await fits(page, `${size.name}-on-stage`);
     await expect(page.getByTitle(/Mute your mic|Unmute your mic/).first()).toBeInViewport({ ratio: 1 });
@@ -124,7 +132,7 @@ test('phone landscape (844x390): on stage keeps the stage and the controls on sc
     await joinToGreenRoom(page, 'Landscape guest', 'landscape');
     await guestLeavesGreenRoom(page);
     await bringOn(host, 'Landscape guest');
-    await expect(page.getByText(/You.re on stage\./).first()).toBeVisible({ timeout: 60_000 });
+    await expectOnStage(page);
     await page.waitForTimeout(1500);
     await fits(page, 'landscape-on-stage');
     await expect(page.getByTitle(/Leave session/).first()).toBeInViewport({ ratio: 1 });
@@ -168,11 +176,18 @@ test('host on an iPad (768x1024): stage tile controls show without hover', async
     await joinToGreenRoom(guest, 'Tablet check guest', 'ipad-guest');
     await guestLeavesGreenRoom(guest);
     await bringOn(host, 'Tablet check guest');
-    // hover: none -> the per-tile actions (Talk, Backstage, mute) are visible without hovering.
-    const backstage = host.getByRole('button', { name: /^Backstage$/ }).first();
-    await expect(backstage).toBeVisible({ timeout: 60_000 });
-    expect(await backstage.evaluate((el) => Number(getComputedStyle(el.parentElement!).opacity))).toBeGreaterThan(0.5);
+    // hover: none -> the hover row is hidden and the tile shows one Actions button instead
+    // (StageTileActions); pressing it lays Talk, Backstage, mute and remove over the tile.
+    const actions = host.getByRole('button', { name: 'Actions for Tablet check guest' });
+    await expect(actions).toBeVisible({ timeout: 60_000 });
+    await expect(actions).toBeInViewport();
+    await actions.click();
+    const sheet = host.getByRole('group', { name: 'Actions for Tablet check guest' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /Backstage/ })).toBeVisible();
     await fits(host, 'ipad-host-with-guest');
+    await sheet.getByRole('button', { name: 'Close actions' }).click();
+    await expect(sheet).toBeHidden();
     await gctx.close();
   } finally { await guestBrowser.close(); await ctx.close(); }
 });
