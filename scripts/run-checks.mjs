@@ -194,6 +194,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/video/__checks__/live-framing.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/recording/__checks__/record-selection.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/timeout-removal.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/end-flow.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/video/__checks__/model-assets.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/media/__checks__/audio-clock.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/audio/__checks__/live-duck.check.mjs']],

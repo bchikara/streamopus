@@ -141,9 +141,10 @@ export async function stopBackups(deps: BackupDeps, sessionId: string): Promise<
     return [];
   }
   for (const e of entries) {
-    if (!e.egressId || e.state === 'ended') continue;
+    const egressId = e.egressId;
+    if (!egressId || e.state === 'ended') continue;
     try {
-      await capped((async () => (await deps.client()).stopEgress(e.egressId))(), EGRESS_STOP_MS, 'Stopping a backup copy');
+      await capped((async () => (await deps.client()).stopEgress(egressId))(), EGRESS_STOP_MS, 'Stopping a backup copy');
     } catch (error) {
       // Already ended on its own (the person left): the file is still collected.
       logger.debug('Backup copy stop: egress already ended', { egressId: e.egressId, error: (error as Error).message });
