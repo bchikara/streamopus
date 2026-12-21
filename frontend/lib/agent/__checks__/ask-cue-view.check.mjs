@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   actionable, approvalView, askCueCommand, changedEdits, confirmFailLine, endLine, panelState, recordingToPostsTask,
-  refusalLine, runCost, stepLine, usageLine, OUT_LINE, STATE_LINE,
+  refusalLine, runCost, runEndLine, runHeading, stepLine, stepRows, usageLine, OUT_LINE, STATE_LINE,
 } from '../view.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -86,6 +86,25 @@ t('actionable = pending with a token', actionable([ap(), ap({ id: 'c2', token: u
 t('502 is safe to retry', confirmFailLine(502, '').startsWith('It did not go through yet'), true);
 t('410 ran out', confirmFailLine(410, '').startsWith('This approval ran out'), true);
 
+// The result screen (owner report 2026-12-20): answer once, honest heading, retried failures folded.
+const tool = (name, ok) => ({ at: '', kind: 'tool', tool: name, ok });
+const txt = (text) => ({ at: '', kind: 'text', text });
+const failedRun = { status: 'done', reason: undefined, counted: true, drafts: [], approvals: [], finalText: 'I hit an error on Cue’s side.',
+  steps: [txt('Let me look at the drafts.'), tool('publisher_drafts_list', false), tool('publisher_drafts_list', false), tool('accounts_list', false), txt('I hit an error on Cue’s side.')] };
+const rows = stepRows(failedRun);
+t('final words not repeated in the steps once over', rows.filter((r) => r.line === failedRun.finalText).length, 0);
+t('earlier words stay', rows[0].line, 'Let me look at the drafts.');
+t('identical failed retries fold into one line ×2', rows.map((r) => [r.line, r.times]), [['Let me look at the drafts.', 1], ['Looked at the Publisher’s drafts (did not work)', 2], ['Checked your connected accounts (did not work)', 1]]);
+t('while running the latest words stay in the list', stepRows({ ...failedRun, status: 'running' }).some((r) => r.line === failedRun.finalText), true);
+t('successful repeats are not folded', stepRows({ ...failedRun, finalText: '', steps: [tool('clips_list', true), tool('clips_list', true)] }).length, 2);
+t('failed tools, nothing prepared: honest heading', runHeading(failedRun), 'Couldn’t finish');
+t('failed tools, nothing prepared: no "Nothing leaves Cue" line', runEndLine(failedRun).includes('Nothing leaves Cue'), false);
+const waitingRun = { ...failedRun, approvals: [ap()] };
+t('approvals waiting: Done and the approve line', [runHeading(waitingRun), runEndLine(waitingRun)], ['Done', 'Done. Nothing leaves Cue until you approve it.']);
+const plainDone = { ...failedRun, steps: [tool('analytics_summary', true)] };
+t('done with nothing to approve: just Done', [runHeading(plainDone), runEndLine(plainDone)], ['Done', 'Done.']);
+t('other ends keep their own words', runEndLine({ ...failedRun, status: 'stopped', counted: false }), endLine('stopped', undefined, false));
+
 // Wiring.
 const panel = read('components/tape/agent/AskCuePanel.tsx');
 const run = read('components/tape/agent/RunView.tsx');
@@ -96,6 +115,7 @@ t('⌘K offers Ask Cue', read('components/tape/home/CommandK.tsx').includes('ask
 t('Library row menu and take page', read('components/tape/tools/QuickActions.tsx').includes('recordingToPostsTask(recording.name)') && read('components/tape/library/SessionPage.tsx').includes('recordingToPostsTask(item.name)'), true);
 t('progress is announced', run.includes('aria-live="polite"') && run.includes('role="status"'), true);
 t('Stop while running', run.includes('data-testid="ask-cue-stop"'), true);
+t('result screen uses the honest heading, end line and folded steps', run.includes('runHeading(run)') && run.includes('runEndLine(run)') && run.includes('stepRows(run)'), true);
 t('never HTML from the model', [panel, run, card, read('components/tape/agent/RunHistory.tsx'), read('components/tape/agent/ApproveAll.tsx')].every((s) => !s.includes('dangerouslySetInnerHTML')), true);
 t('Approve sends the token', card.includes('confirmApproval(approval.id, approval.token'), true);
 t('panel is not modal (the page stays usable)', /<Sheet [^>]*\bmodal\b/.test(panel), false);
