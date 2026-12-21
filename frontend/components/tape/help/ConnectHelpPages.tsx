@@ -30,12 +30,14 @@ function GuideRow({ g }: { g: ConnectGuide }) {
   const chip = statusChip(g.status);
   return (
     <li>
-      <Link href={guidePath(g.id)} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3.5 hover:bg-[#F6F7F8] ${FOCUS}`}>
+      {/* Two columns from sm up: the text wraps in its own column and the chip
+          keeps the right one, centred, on every row alike. Phones stack it under. */}
+      <Link href={guidePath(g.id)} className={`grid grid-cols-1 gap-y-1 px-5 py-3.5 hover:bg-[#F6F7F8] sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4 ${FOCUS}`}>
         <span className="min-w-0">
           <span className="block font-medium">{g.title}</span>
           <span className="block text-[14px] text-[#4A4E55]">{g.summary}</span>
         </span>
-        {chip && <span className={CHIP} data-testid="guide-row-status">{chip}</span>}
+        {chip && <span className={`${CHIP} shrink-0 justify-self-start whitespace-nowrap sm:justify-self-end`} data-testid="guide-row-status">{chip}</span>}
       </Link>
     </li>
   );
