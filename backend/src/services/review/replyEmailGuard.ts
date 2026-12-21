@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { env } from '../../config/env';
+import { mailboxKey } from '../../middleware/rateLimit';
 import { releaseWindows, reserveWindows } from '../../middleware/rateLimitStore';
 import { ReviewEmailSuppression } from '../../models/ReviewEmailSuppression';
 import { ReviewerEmail } from '../../models/ReviewerEmail';
@@ -12,11 +13,13 @@ import { ipGroup } from './reviewAdmission';
  * not the reviewer key), none while a confirmation to that address on the
  * same link is still open (per link, so one stranger's pending request
  * cannot lock a real reviewer out elsewhere), none ever to an address that
- * pressed "Stop these emails". One canonical address everywhere (counters,
- * Stop, suppressions, row deletes): `canonicalAddress`, folding only where
- * the provider documents aliasing, so spellings of one mailbox count as one
- * and one Stop never silences someone else's mailbox. Counts are atomic in
- * Redis and fail closed.
+ * pressed "Stop these emails". Two keys (owner decision 2026-12-21): the
+ * RATE counters use the conservative fold (`mailboxKey`: +tag dropped at
+ * every domain, Gmail dots, googlemail = gmail), so spellings cannot
+ * multiply the limit; Stop, suppressions and rows use `canonicalAddress`,
+ * folding only where the provider documents aliasing, so one Stop never
+ * silences someone else's mailbox. Counts are atomic in Redis and fail
+ * closed.
  */
 
 /** Providers that document plus addressing (the +tag reaches the same mailbox); dots still count there. */
@@ -43,8 +46,10 @@ export function canonicalAddress(raw: string): string {
 const MIN = 60_000;
 export const CONFIRM_LIMITS = { perIpHour: 10, perAddress10m: 1, perAddressDay: 3 } as const;
 
-/** sha256 of the canonical address: rows, Stop links, suppressions and rate counters. */
+/** sha256 of the canonical address: rows, Stop links and suppressions. */
 export const toHashOf = (email: string): string => createHash('sha256').update(`review-email-to:${canonicalAddress(email)}`).digest('hex');
+/** sha256 of the conservative fold (+tag at every domain, Gmail dots): the rate counters only. */
+const rateKeyOf = (email: string): string => createHash('sha256').update(`review-email-rate:${mailboxKey(email)}`).digest('hex');
 const ipKey = (ip: string): string => createHmac('sha256', env.JWT_SECRET).update(`review-email-ip:${ipGroup(ip)}`).digest('hex').slice(0, 32);
 const stopSig = (toHash: string): string => createHmac('sha256', env.JWT_SECRET).update(`review-email-stop:${toHash}`).digest('base64url').slice(0, 32);
 
@@ -58,13 +63,14 @@ export type ConfirmVerdict = 'send' | 'quiet' | 'ip' | 'down';
 
 export async function mayConfirmTo(email: string, shareId: unknown, ip: string, now = Date.now()): Promise<ConfirmVerdict> {
   const toHash = toHashOf(email);
+  const rate = rateKeyOf(email);
   if (await ReviewEmailSuppression.exists({ toHash })) return 'quiet';
   if (await ReviewerEmail.exists({ toHash, shareId, confirmedAt: { $exists: false }, confirmExpiresAt: { $gt: new Date(now) } })) return 'quiet';
-  const tenMin = `rl:review-email:to10m:${toHash}`;
+  const tenMin = `rl:review-email:to10m:${rate}`;
   try {
     if (await reserveWindows([`rl:review-email:ip:${ipKey(ip)}`], [CONFIRM_LIMITS.perIpHour], 60 * MIN) !== 0) return 'ip';
     if (await reserveWindows([tenMin], [CONFIRM_LIMITS.perAddress10m], 10 * MIN) !== 0) return 'quiet';
-    if (await reserveWindows([`rl:review-email:day:${toHash}`], [CONFIRM_LIMITS.perAddressDay], 24 * 60 * MIN) !== 0) {
+    if (await reserveWindows([`rl:review-email:day:${rate}`], [CONFIRM_LIMITS.perAddressDay], 24 * 60 * MIN) !== 0) {
       await releaseWindows([tenMin]);
       return 'quiet';
     }

@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     check(mails(victim).length === 1, 'rotating reviewer keys and links: one confirmation per address per 10 minutes', mails(victim).length);
     check(answers.every((a) => a.confirmed === false && a.email === answers[0].email), 'a held-back address gets the same answer as a sent one');
     await re.setReplyEmail(token2, fresh(), 'Victim.RE+again@example.test', undefined, '198.51.100.7');
-    check(mails('victim.re+again@example.test').length === 1, 'a +tag at a provider that does not document plus addressing is a different address');
+    check(mails('victim.re+again@example.test').length === 0, '+tag spellings at any domain share the rate limit');
     for (let i = 0; i < 5; i++) {
       await clearKeys('rl:review-email:to10m:*');
       await ReviewerEmail.updateMany({ toHash: { $exists: true }, confirmedAt: { $exists: false } }, { $set: { confirmExpiresAt: new Date(Date.now() - 1000) } });
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
     check(!(await re.stopConfirmations(stopToken.replace(/^./, (c) => (c === 'a' ? 'b' : 'a')))), 'a stop link for another hash is refused');
     const tagged = 'quiet.re+work@example.test';
     await re.setReplyEmail(token2, fresh(), tagged, undefined, '198.18.0.8');
-    check(mails(tagged).length === 1, "Stop covers the exact address only: a distinct +tag address (someone else's) still gets its confirmation");
+    check(mails(tagged).length === 1, '+tag variants at example.test share the rate limit but are suppressed separately: Stop on one leaves the other');
     await clearKeys('rl:review-email:*');
     await re.setReplyEmail(token, fresh(), 'Quiet.RE@Example.test', undefined, '198.18.0.8');
     check(mails(quiet).length === 1 && !(await ReviewerEmail.exists({ email: quiet })), 'the stopped address in other letter case is still suppressed');
