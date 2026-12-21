@@ -52,10 +52,12 @@ export interface StudioSceneEditorProps {
   isRecording: boolean;
   /** Studio Mode's lined-up next scene (components/stage/useStudioMode.ts), if any. */
   nextId?: string | null;
+  /** The studio's captured scene sources by key: the editor previews these and never opens a camera again. */
+  streams?: Map<string, MediaStream>;
   onClose: () => void;
 }
 
-export function StudioSceneEditor({ sessionId, scene, liveNow, isRecording, nextId = null, onClose }: StudioSceneEditorProps) {
+export function StudioSceneEditor({ sessionId, scene, liveNow, isRecording, nextId = null, streams, onClose }: StudioSceneEditorProps) {
   const { setup, error, retry } = useSessionScenes(sessionId);
   const programOn = useProgramRecordingOn(sessionId);
   const audioOnly = useAudioOnly();
@@ -83,7 +85,7 @@ export function StudioSceneEditor({ sessionId, scene, liveNow, isRecording, next
     <div className={`${tapeFontVars} font-tape antialiased`}>
       <SceneEditor
         setupId={setup.id} setupName={setup.name} initial={setup.scenes} firstScene={scene.sceneId} rev={setup.scenesRev} brand={scene.brand}
-        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, nextSceneId: nextId, onAir, onClose, limited: setup.full === false }}
+        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, nextSceneId: nextId, onAir, streams, onClose, limited: setup.full === false }}
       />
     </div>
   );
