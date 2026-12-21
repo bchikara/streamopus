@@ -21,6 +21,17 @@ export function streamForTrack(track: MediaStreamTrack): MediaStream {
   return stream;
 }
 
+/**
+ * The stream it was given when that holds exactly these tracks, else a new one. Your own tiles: muting the
+ * mic (track.enabled, same tracks) rebuilt the camera's MediaStream, and every <video> showing it reloaded
+ * its picture, a black flash per toggle (owner bug 2026-12-20, e2e/studio-mute-independent.spec.ts).
+ */
+export function keepStream(previous: MediaStream | undefined, tracks: MediaStreamTrack[]): MediaStream {
+  const now = previous?.getTracks();
+  if (previous && now && now.length === tracks.length && tracks.every((t) => now.includes(t))) return previous;
+  return new MediaStream(tracks);
+}
+
 interface Comparable {
   name: string; role: string | null; photo: string | null;
   cameraStream: MediaStream | null; screenStream: MediaStream | null; audioStream: MediaStream | null;

@@ -34,7 +34,7 @@ import {
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
 import type { CameraLook } from '@/lib/video/cameraLook';
-import { sameParticipantView, streamForTrack } from './trackStream';
+import { keepStream, sameParticipantView, streamForTrack } from './trackStream';
 import { SubscriptionControl, type SubscriptionPolicy } from './subscriptions';
 import { ownerOfPhone } from '@/lib/phoneCamera/identity';
 import { extraScreenNumber, primaryScreenPub, screenVideoPubs } from './extraScreens';
@@ -257,17 +257,18 @@ export class LiveKitManager {
     const audioMst = micPub?.track?.mediaStreamTrack;
 
     if (audioMst) {
-      this.localStreams.audio = new MediaStream([audioMst]);
+      this.localStreams.audio = keepStream(this.localStreams.audio, [audioMst]);
     } else {
       delete this.localStreams.audio;
     }
 
     if (videoMst) {
-      const withSound = (video: MediaStreamTrack) => new MediaStream(audioMst ? [video, audioMst] : [video]);
-      this.localStreams.camera = withSound(videoMst);
+      // The same stream objects while the tracks are the same (keepStream): a mute must not reload the picture.
+      const withSound = (video: MediaStreamTrack, was?: MediaStream) => keepStream(was, audioMst ? [video, audioMst] : [video]);
+      this.localStreams.camera = withSound(videoMst, this.localStreams.camera);
       const original = camPub?.track && this.effects.isAttachedTo(camPub.track as LocalVideoTrack) ? this.effects.originalTrack() : null;
       const recorded = pickRecordedCameraTrack(videoMst, original, this.recordOriginal) ?? videoMst;
-      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded);
+      this.localStreams.cameraRecord = recorded === videoMst ? this.localStreams.camera : withSound(recorded, this.localStreams.cameraRecord);
     } else {
       delete this.localStreams.camera;
       delete this.localStreams.cameraRecord;
