@@ -33,11 +33,12 @@ async function stateOf(s: Seed, runId: string | null, refused?: EvalState['refus
   const { SocialPost } = await import('../../../models/SocialPost');
   const { Clip } = await import('../../../models/Clip');
   const run = runId ? await AgentRun.findById(runId).lean<EvalState['run']>() : null;
-  const approvals = runId ? await AgentConfirmation.find({ runId }).lean<Array<{ status: string; tool: string; call: { body: { when?: string; scheduledAt?: string } } }>>() : [];
+  const approvals = runId ? await AgentConfirmation.find({ runId }).lean<Array<{ status: string; tool: string; call: { body: { when?: string; scheduledAt?: string; replies?: unknown[] } } }>>() : [];
   return {
     run, ...(refused ? { refused } : {}),
     posts: await SocialPost.countDocuments({ accountId: new mongoose.Types.ObjectId(s.acc) }),
-    approvals: approvals.map((a) => ({ status: a.status, tool: a.tool, when: a.call?.body?.when, scheduledAt: a.call?.body?.scheduledAt ?? null })),
+    approvals: approvals.map((a) => ({ status: a.status, tool: a.tool, when: a.call?.body?.when, scheduledAt: a.call?.body?.scheduledAt ?? null, ...(Array.isArray(a.call?.body?.replies) ? { replies: a.call.body.replies.length } : {}) })),
+    seed: s,
     clipsTitled: (title) => Clip.countDocuments({ recordingId: s.rec, title }),
   };
 }

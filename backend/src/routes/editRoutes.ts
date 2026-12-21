@@ -11,14 +11,15 @@ import { syncAngles } from '../controllers/angleSyncController';
 import { listAllEdits } from '../controllers/editLibraryController';
 import { getSource, imageUpload, uploadImage } from '../controllers/editSourceController';
 import { createBinFolder, deleteBinFolder, getBin, listBinShows, moveBinItem, removeBinItem, renameBinFolder, renameBinItem } from '../controllers/mediaBinController';
-import { postAssist, postAssistApplied } from '../controllers/editAssistController';
+import { postAssist, postAssistApplied, postAssistApply } from '../controllers/editAssistController';
+import { internalIdempotency } from '../middleware/idempotency';
 import { editAssistLimiter } from '../middleware/aiTrustLimits';
 import { createVersion, deleteVersion, getVersion, listVersions, renameVersion, restoreVersion } from '../controllers/editVersionController';
 
 const router = express.Router();
 
 router.use(protect, editorLimiter);
-router.post('/', editBodyLimit, createEdit);
+router.post('/', editBodyLimit, internalIdempotency(), createEdit);
 router.get('/', listEdits);
 // Before '/:id', so 'all' is never read as an edit id.
 router.get('/all', listAllEdits);
@@ -29,8 +30,9 @@ router.get('/:id/shots', getEditShots);
 router.get('/:id/retakes', getEditRetakes);
 router.post('/:id/retakes/refine', requireActive('ai', PAYER.editParam), refineEditRetakes);
 router.post('/:id/angle-sync', syncAngles);
-router.post('/:id/assist', editAssistLimiter, requireActive('ai', PAYER.editParam), postAssist);
+router.post('/:id/assist', editAssistLimiter, requireActive('ai', PAYER.editParam), internalIdempotency(), postAssist);
 router.post('/:id/assist/:runId/applied', postAssistApplied);
+router.post('/:id/assist/:runId/apply', internalIdempotency(), postAssistApply);
 router.get('/:id/bin', getBin);
 router.get('/:id/bin/shows', listBinShows);
 router.post('/:id/bin/folders', createBinFolder);
@@ -44,7 +46,7 @@ router.post('/:id/images', imageUpload, uploadImage);
 router.put('/:id', editBodyLimit, saveEdit);
 router.post('/:id/duplicate', duplicateEdit);
 router.delete('/:id', deleteEdit);
-router.post('/:id/exports', requireActive('export', PAYER.editParam), createExport);
+router.post('/:id/exports', requireActive('export', PAYER.editParam), internalIdempotency(), createExport);
 router.get('/:id/exports', listExports);
 router.get('/:id/exports/sharpness', getExportSharpness);
 router.get('/:id/versions', listVersions);

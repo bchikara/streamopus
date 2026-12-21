@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, History, Loader2, Sparkles, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
-import { ASK_CUE_EVENT, OUT_LINE, openAskCue, panelState, STATE_LINE, usageLine, type AskCueOpen, type PanelState } from '@/lib/agent/view';
+import { ASK_CUE_EVENT, JOB_CHIPS, OUT_LINE, openAskCue, panelState, STATE_LINE, usageLine, type AskCueOpen, type PanelState } from '@/lib/agent/view';
 import { Portal } from '../Portal';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, ICON_BTN_SM, INPUT } from '../ui';
 import { RunHistory } from './RunHistory';
@@ -20,11 +20,12 @@ import { useAskCue, type AskCue } from './useAskCue';
  * the AI set aside). While it works: Linear's activity list with Stop. At the
  * end: Riverside's "nothing goes out without your sign-off" review, an
  * approval card per action and Approve all. Opened from ⌘K ("Ask Cue: ..."),
- * the app bar button and "Turn into posts with Ask Cue" on a recording
- * (`openAskCue`). One panel per page (mounted by the app bar).
+ * the app bar button and the inline jobs ("Turn into posts with Ask Cue" on a
+ * recording, "Reply with Ask Cue" in the comments inbox, "Clean up with Ask
+ * Cue" on a take; `openAskCue`). Empty, the box offers its jobs as chips
+ * (Linear's and Notion AI's suggested actions under the prompt): one press
+ * fills the task, Start runs it. One panel per page (mounted by the app bar).
  */
-
-const EXAMPLES = ['Turn my latest recording into posts for this week', 'Which of my clips did best last month?', 'Approve the Publisher drafts for tomorrow'];
 
 function StateNote({ state }: { state: PanelState }) {
   if (state.kind === 'ready' || state.kind === 'loading') return null;
@@ -53,8 +54,8 @@ function Composer({ cue, task, setTask }: { cue: AskCue; task: string; setTask: 
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
         placeholder="For example: find the best 5 clips in Episode 12 and schedule one a day" className={`resize-none ${INPUT}`} />
       {!task && !blocked && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Examples">
-          {EXAMPLES.map((x) => <li key={x}><button type="button" onClick={() => setTask(x)} className={`rounded-full border border-[#C9CDD2] px-2.5 py-1 text-[13px] hover:border-black ${FOCUS}`}>{x}</button></li>)}
+        <ul className="flex flex-wrap gap-1.5" aria-label="Jobs Ask Cue can do" data-testid="ask-cue-jobs">
+          {JOB_CHIPS.map((j) => <li key={j.label}><button type="button" onClick={() => setTask(j.task)} className={`rounded-full border border-[#C9CDD2] px-2.5 py-1 text-[13px] hover:border-black ${FOCUS}`}>{j.label}</button></li>)}
         </ul>
       )}
       <p className="text-[13px] text-[#4A4E55]" data-testid="ask-cue-usage">{usageLine(cue.usage?.usage ?? null, state)}</p>

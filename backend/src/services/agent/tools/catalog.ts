@@ -2,19 +2,22 @@ import { renderToolResult } from '../fence';
 import type { LoopTool, ToolDefinition } from '../types';
 import { READ_TOOLS } from './readTools';
 import { WRITE_TOOLS } from './writeTools';
+import { COMMENT_TOOLS } from './commentTools';
+import { CLEANUP_TOOLS } from './cleanupTools';
 import type { CatalogTool, PreparedAction, ToolContext } from './types';
 import type { WorkspaceRole } from '../../../utils/workspaceRoles';
 
 /**
- * The agent's tool catalog (agent-tool-catalog): 14 job-shaped tools for the
- * first job (recording -> clips -> post drafts -> schedule), modelled on
+ * The agent's tool catalog (agent-tool-catalog): 20 job-shaped tools for the
+ * first job (recording -> clips -> post drafts -> schedule), comment triage
+ * and episode clean up (phase 2: commentTools.ts, cleanupTools.ts), modelled on
  * the public API's route table (routes/v1Routes.ts): each names its risk
  * tier, the least role, whether it writes and the internal routes it calls.
  * The order is fixed (cache-friendly tool list). No tool takes a URL, an
  * email address or a webhook: the agent has no outbound channel of its own.
  */
 
-export const CATALOG: readonly CatalogTool[] = [...READ_TOOLS, ...WRITE_TOOLS];
+export const CATALOG: readonly CatalogTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...COMMENT_TOOLS, ...CLEANUP_TOOLS];
 
 export interface Caller { role: WorkspaceRole; readOnly: boolean; enforce: boolean }
 

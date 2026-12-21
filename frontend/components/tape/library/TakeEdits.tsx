@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Copy, Loader2, Scissors, Trash2, Upload } from 'lucide-react';
+import { Copy, Loader2, Scissors, Sparkles, Trash2, Upload } from 'lucide-react';
+import { cleanupTask, openAskCue } from '@/lib/agent/view';
 import { createEdit, deleteEdit, duplicateEdit, listEdits, saveEdit, type EditSummary } from '@/lib/edit/api';
 import { Editable } from '../home/Editable';
 import { BTN_DANGER_SM, BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
@@ -114,6 +115,10 @@ export function TakeEdits({ takeId, main }: { takeId: string; /** Draw the butto
         {busy === 'open' ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Scissors size={16} aria-hidden />} {edits?.length ? 'Continue editing' : 'Edit'}
       </button>
       <TemplatePicker takeId={takeId} busy={busy === 'new'} onPick={(id) => void fresh(id)} />
+      {/* Ask Cue's episode clean up (agent-job-episode-cleanup), Descript Underlord's "do it for me" next to the manual path: the panel opens with the job filled in (this take, its newest edit). */}
+      <button type="button" onClick={() => openAskCue({ task: cleanupTask(takeId, edits?.length ? newestFirst(edits)[0].id : null) })} className={`w-full ${BTN_SECONDARY}`} data-testid="take-ask-cue-cleanup">
+        <Sparkles size={16} aria-hidden /> Clean up with Ask Cue
+      </button>
       {error && <p role="alert" className="text-[13px] text-[#C42A14]">{error}</p>}
       {edits && edits.length > 1 && (
         <ul aria-label="Edits of this take" className={LIST_CARD}>

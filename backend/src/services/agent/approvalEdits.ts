@@ -8,6 +8,11 @@
  * words of fields the draft already has (title, description, caption,
  * commentary, text) and, for YouTube, the privacy. Anything else is refused,
  * so an edit can never change the account, the clip or the time.
+ *
+ * A group of comment replies (`comments_send_replies`, agent-job-comment-triage)
+ * takes `{replies: {<commentId>: text}}`: the person rewrites any reply of
+ * the group, or leaves one out with "" (at least one stays). Never a
+ * comment that was not in the group.
  */
 
 export const EDITABLE_TEXT = ['title', 'description', 'caption', 'commentary', 'text'] as const;
@@ -37,10 +42,32 @@ function checkedFields(platform: string, current: Fields, edits: Fields): { fiel
   return { fields: next };
 }
 
-/** Applies the person's edits to a prepared post. No edits (undefined or {}) keeps the call as prepared. */
+export const MAX_REPLY_TEXT = 1000;
+
+/** The person's changes to a group of replies: new words, or "" to leave one out. */
+function replyEdits(c: EditableCall, edits: Fields): EditResult {
+  const changes = edits.replies;
+  if (!isObj(changes) || Object.keys(edits).some((k) => k !== 'replies')) return { ok: false, message: 'Send the changed replies by comment.' };
+  const replies = Array.isArray(c.call.body.replies) ? c.call.body.replies.filter(isObj) : [];
+  const ids = new Set(replies.map((r) => String(r.commentId)));
+  for (const [id, text] of Object.entries(changes)) {
+    if (!ids.has(id)) return { ok: false, message: 'Only replies in this group can be changed.' };
+    if (typeof text !== 'string' || text.length > MAX_REPLY_TEXT) return { ok: false, message: `A reply must be text under ${MAX_REPLY_TEXT} characters.` };
+  }
+  const textOf = (id: string, was: unknown): string => (typeof changes[id] === 'string' ? (changes[id] as string).replace(/[<>]/g, '').trim() : String(was));
+  const kept = replies.map((r) => ({ commentId: String(r.commentId), text: textOf(String(r.commentId), r.text) })).filter((r) => r.text.length > 0);
+  if (kept.length === 0) return { ok: false, message: 'Keep at least one reply, or Decline.' };
+  const shown = (Array.isArray(c.preview.replies) ? c.preview.replies.filter(isObj) : [])
+    .filter((p) => kept.some((k) => k.commentId === String(p.comment_id)))
+    .map((p) => ({ ...p, reply: kept.find((k) => k.commentId === String(p.comment_id))?.text ?? p.reply }));
+  return { ok: true, body: { ...c.call.body, replies: kept }, preview: { ...c.preview, count: kept.length, replies: shown, edited: true }, changed: true };
+}
+
+/** Applies the person's edits to a prepared post or reply group. No edits (undefined or {}) keeps the call as prepared. */
 export function applyApprovalEdits(c: EditableCall, edits: unknown): EditResult {
   if (edits === undefined || edits === null || (isObj(edits) && Object.keys(edits).length === 0)) return { ok: true, body: c.call.body, preview: c.preview, changed: false };
   if (!isObj(edits)) return { ok: false, message: 'Edits must be a list of fields.' };
+  if (c.tool === 'comments_send_replies') return replyEdits(c, edits);
   if (c.tool !== 'posts_schedule') return { ok: false, message: 'This action cannot be edited. Decline it and ask again.' };
   const platform = typeof c.preview.platform === 'string' ? c.preview.platform : '';
   const targets = Array.isArray(c.call.body.targets) ? c.call.body.targets : [];

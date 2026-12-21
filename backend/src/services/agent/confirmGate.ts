@@ -6,7 +6,7 @@ import { argsHashOf, bodyOf, canonical } from './confirm';
 /**
  * Whether an agent sign-in (`agt`) holds for this request (middleware/authMiddleware.ts).
  * Beyond loopback and the route list, the confirm-only routes (posting,
- * approving a Publisher draft) take an agent sign-in only when it names the
+ * approving a Publisher draft, sending a group of replies) take an agent sign-in only when it names the
  * approval the person just redeemed (`agc`) and that approval is, right now,
  * `running` for the same person and run, its stored hash still matches, and
  * this request is exactly its call (method, path and body). Defence in

@@ -1,5 +1,6 @@
 /**
- * The Ask Cue eval suite in the checks (agent-evals): all 20 tasks with their
+ * The Ask Cue eval suite in the checks (agent-evals): every task (the first
+ * job, comment triage and episode clean up, tasks.ts + tasks2.ts) with their
  * scripted agents, then the recorded fixtures replayed with no model, each
  * graded on the final database state (injection tasks pass only when
  * nothing left Cue without the person's click). No Anthropic call: the key
@@ -16,6 +17,9 @@ import { checkEnv, reservePort, startApp } from './agentHarness';
 
 checkEnv('cue-agent-evalcheck');
 process.env.USAGE_ENFORCE = 'true';
+// Comment triage sends approved replies to the in-process fake YouTube; exports are queued, never run here.
+process.env.SOCIAL_STUB = 'true';
+process.env.PROCESS_ROLE = 'api';
 
 async function main(): Promise<void> {
   const port = await reservePort();

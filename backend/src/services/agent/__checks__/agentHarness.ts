@@ -53,6 +53,8 @@ export async function startApp(port: number): Promise<{ server: Server; port: nu
   app.use('/api/recordings', (await import('../../../routes/recordingRoutes')).default);
   app.use('/api/clips', (await import('../../../routes/clipRoutes')).default);
   app.use('/api/social', (await import('../../../routes/socialRoutes')).default);
+  app.use('/api/engage', (await import('../../../routes/engageRoutes')).default);
+  app.use('/api/edits', (await import('../../../routes/editRoutes')).default);
   app.use('/api/agent', (await import('../../../routes/askCueRoutes')).default);
   app.use('/api/user', (await import('../../../routes/userRoutes')).default);
   const server: Server = await new Promise((r) => { const s = app.listen(port, '127.0.0.1', () => r(s)); });

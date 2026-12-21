@@ -1,4 +1,5 @@
 import type { AgentModel, AnswerBlock, ModelReply, TurnMessage } from './types';
+import { repliesTurn } from './e2eReplies';
 
 /**
  * The scripted model for test stacks (env AGENT_FAKE_MODEL, never in
@@ -6,7 +7,8 @@ import type { AgentModel, AnswerBlock, ModelReply, TurnMessage } from './types';
  * events and budget, but no Anthropic call is made. It reads the person's
  * recordings and connected accounts, then says it is done (nothing is
  * posted). Markers in the task steer the e2e cases: `[slow]` waits up to
- * 60 s on the first turn (to press Stop), `[fail]` makes the model fail.
+ * 60 s on the first turn (to press Stop), `[fail]` makes the model fail,
+ * `[replies]` runs the comment triage job (e2eReplies.ts).
  */
 
 const USAGE = { input: 1500, output: 200, cacheRead: 9000, cacheWrite: 400 };
@@ -33,6 +35,7 @@ export function e2eModel(): AgentModel {
     if (task.includes('[fail]')) throw Object.assign(new Error('scripted failure'), { code: 'scripted' });
     if (turn === 1 && task.includes('[slow]')) await wait(60_000, signal);
     if (signal.aborted) throw signal.reason ?? new Error('aborted');
+    if (task.includes('[replies]')) return repliesTurn(turn, req.messages);
     if (turn > 1) return say('I looked at your recordings and connected accounts. Nothing was posted or scheduled.');
     const names = new Set(req.tools.map((t) => t.name));
     const calls: AnswerBlock[] = [];

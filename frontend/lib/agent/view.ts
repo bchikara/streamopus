@@ -45,6 +45,23 @@ export function recordingToPostsTask(name: string): string {
   return `Find the best 5 clips in "${n}", draft posts for my connected accounts, and schedule one a day starting tomorrow.`;
 }
 
+/** Comment triage (agent-job-comment-triage): the inbox's "Reply with Ask Cue". */
+export const COMMENT_TRIAGE_TASK = 'Go through my new comments: draft replies to the questions and kind ones, leave spam and abuse alone, and give me one list of replies to approve.';
+
+/** Episode clean up (agent-job-episode-cleanup): a take's "Clean up with Ask Cue". Ids keep the run on the right take and edit. */
+export function cleanupTask(recordingId: string, editId?: string | null): string {
+  const which = editId ? `edit ${editId} of recording ${recordingId}` : `recording ${recordingId}`;
+  return `Clean up ${which}: remove the filler words and long silences, add chapters, then export it as an MP4.`;
+}
+
+/** The panel's job chips: each fills the box with a job Ask Cue knows. */
+export const JOB_CHIPS: ReadonlyArray<{ label: string; task: string }> = [
+  { label: 'Turn a recording into posts', task: 'Turn my latest recording into posts for this week' },
+  { label: 'Reply to my comments', task: COMMENT_TRIAGE_TASK },
+  { label: 'Clean up my latest episode', task: 'Clean up my latest recording: remove the filler words and long silences, add chapters, then export it as an MP4.' },
+  { label: 'What did best last month?', task: 'Which of my clips did best last month?' },
+];
+
 export type PanelState =
   | { kind: 'loading' }
   | { kind: 'unavailable' }
@@ -115,6 +132,12 @@ const TOOL_LABEL: Record<string, string> = {
   posts_draft: 'Wrote a post draft',
   posts_schedule: 'Prepared a post to schedule',
   publisher_approve_draft: 'Prepared a Publisher draft to approve',
+  comments_list: 'Read your new comments',
+  comment_draft_reply: 'Drafted a reply',
+  comments_send_replies: 'Prepared replies to send',
+  edit_cleanup_propose: 'Found what to clean up',
+  edit_apply_proposals: 'Cleaned up the edit (undo from Versions)',
+  export_start: 'Started an export',
 };
 
 export const toolLabel = (tool: string | undefined): string => (tool && TOOL_LABEL[tool]) || 'Used a tool';
@@ -210,6 +233,34 @@ export const APPROVAL_STATUS: Record<string, string> = {
 
 /** Pending approvals the person can act on now (they carry a token). */
 export const actionable = (list: Approval[]): Approval[] => list.filter((a) => a.status === 'pending' && Boolean(a.token));
+
+/** Approvals that are posts (one card each, "Approve all" groups them); a reply group is one card of its own. */
+export const POST_TOOLS: readonly string[] = ['posts_schedule', 'publisher_approve_draft'];
+export const isReplyGroup = (a: Pick<Approval, 'tool'>): boolean => a.tool === 'comments_send_replies';
+
+export interface ReplyRow { commentId: string; platform: string; account: string; author: string; comment: string; reply: string; category: string }
+
+/** The replies of a group approval, as the card lists them (plain strings only). */
+export function replyRows(a: Pick<Approval, 'preview'>): ReplyRow[] {
+  const list: unknown[] = Array.isArray(a.preview?.replies) ? a.preview.replies : [];
+  const s = (v: unknown): string => (typeof v === 'string' ? v : '');
+  return list.filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === 'object').map((r) => ({
+    commentId: s(r.comment_id), platform: platformName(r.platform), account: s(r.account), author: s(r.author) || 'A viewer', comment: s(r.comment), reply: s(r.reply), category: s(r.category),
+  })).filter((r) => r.commentId);
+}
+
+/** The edits a group approval sends: changed words, and "" for each reply left out (backend approvalEdits.ts). */
+export function replyEdits(rows: ReplyRow[], draft: Record<string, string>, skip: ReadonlySet<string>): Record<string, Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    if (skip.has(r.commentId)) out[r.commentId] = '';
+    else if (draft[r.commentId] !== undefined && draft[r.commentId].trim() !== r.reply) out[r.commentId] = draft[r.commentId].trim();
+  }
+  return Object.keys(out).length ? { replies: out } : {};
+}
+
+/** The group's send button: "Send 3 replies". */
+export const sendLabel = (n: number): string => `Send ${n} ${n === 1 ? 'reply' : 'replies'}`;
 
 /** After a refused Approve: what to say. 502 = try again (nothing happened); 409/410/403/404 = not done. */
 export function confirmFailLine(status: number, message: string): string {
