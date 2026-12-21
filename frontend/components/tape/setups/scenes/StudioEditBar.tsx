@@ -24,6 +24,8 @@ export interface StudioEditing {
   /** A stream or the finished show is being made. */
   onAir: boolean;
   onClose: () => void;
+  /** The studio's captured scene sources by key (useSceneSources, or the host's for a producer): the editor shows these and opens no device itself. */
+  streams?: Map<string, MediaStream>;
   /** A producer without edit rights on the host's setup: arrange and reword only, kept for this session (backend utils/producerSceneRules.ts, utils/sceneOverlay.ts). */
   limited: boolean;
 }

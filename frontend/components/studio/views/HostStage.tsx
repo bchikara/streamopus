@@ -101,24 +101,28 @@ const MONITOR_LABEL = 'rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppe
  * Studio Mode on a wide stage: Preview (the lined-up scene) and Program side by
  * side at full size, OBS Studio Mode's layout, instead of two thumbnails in the
  * Scenes panel. Without a lined-up scene, or on a narrow screen, only Program.
+ * The program sits at the same place in the tree either way: lining a scene
+ * up used to wrap it in new elements, which drew the program afresh and put
+ * a black frame on every camera (owner bug 2026-12-20).
  */
 function TwoUp({ p, children }: { p: HostStageProps; children: ReactNode }) {
   const n = p.nextUp;
-  if (!n) return <>{children}</>;
   const { backstage: b } = p;
   return (
     <div className="flex h-full gap-3 max-lg:block">
-      <div aria-label="Preview" role="region" className="flex min-w-0 flex-1 flex-col gap-1.5 max-lg:hidden">
-        <p className="flex h-9 items-center gap-2 text-[13px]"><span className={`${MONITOR_LABEL} border-[1.5px] border-dashed border-black`}>Next</span>
-          <span className="min-w-0 truncate font-medium">{n.scene.name}</span>{n.by && <span className="truncate text-[#4A4E55]">Lined up by {n.by}</span>}
-          <button type="button" onClick={n.onTransition} className={`${BTN_PRIMARY_SM} ml-auto !py-1 !text-[13px]`}>Transition</button></p>
-        <div className="min-h-0 flex-1">
-          <ProgramStage scene={n.scene} brand={b.liveScene?.brand} sources={p.programSources} onStage={b.onStage} stageOrder={b.stageOrder} looks={b.looks} me={p.me} hostId={b.hostId} />
+      {n && (
+        <div aria-label="Preview" role="region" className="flex min-w-0 flex-1 flex-col gap-1.5 max-lg:hidden">
+          <p className="flex h-9 items-center gap-2 text-[13px]"><span className={`${MONITOR_LABEL} border-[1.5px] border-dashed border-black`}>Next</span>
+            <span className="min-w-0 truncate font-medium">{n.scene.name}</span>{n.by && <span className="truncate text-[#4A4E55]">Lined up by {n.by}</span>}
+            <button type="button" onClick={n.onTransition} className={`${BTN_PRIMARY_SM} ml-auto !py-1 !text-[13px]`}>Transition</button></p>
+          <div className="min-h-0 flex-1">
+            <ProgramStage scene={n.scene} brand={b.liveScene?.brand} sources={p.programSources} onStage={b.onStage} stageOrder={b.stageOrder} looks={b.looks} me={p.me} hostId={b.hostId} />
+          </div>
         </div>
-      </div>
-      <div aria-label="Program" role="region" className="flex h-full min-w-0 flex-1 flex-col gap-1.5">
-        <p className="flex h-9 items-center text-[13px] max-lg:hidden"><span className={`${MONITOR_LABEL} bg-black text-white`}>Program</span></p>
-        <div className="min-h-0 flex-1">{children}</div>
+      )}
+      <div aria-label={n ? 'Program' : undefined} role={n ? 'region' : undefined} className="flex h-full min-w-0 flex-1 flex-col gap-1.5">
+        {n && <p className="flex h-9 items-center text-[13px] max-lg:hidden"><span className={`${MONITOR_LABEL} bg-black text-white`}>Program</span></p>}
+        <div className="h-full min-h-0 flex-1">{children}</div>
       </div>
     </div>
   );

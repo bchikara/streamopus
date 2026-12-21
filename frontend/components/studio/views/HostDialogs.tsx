@@ -70,7 +70,7 @@ function GoLive(p: HostDialogsProps) {
   const [editing, setEditing] = useState(false);
   const editScenes = useCallback(() => { setGoLive(false); setEditing(true); }, [setGoLive]);
   const doneEditing = useCallback(() => { setEditing(false); setGoLive(true); }, [setGoLive]);
-  const editor = editing && live ? createPortal(<StudioSceneEditor sessionId={sessionId} socket={socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} onClose={doneEditing} />, document.body) : null;
+  const editor = editing && live ? createPortal(<StudioSceneEditor sessionId={sessionId} socket={socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} streams={p.sceneSources.streams} onClose={doneEditing} />, document.body) : null;
   const onSetup = (setupId: string) => { if (!live?.chosen || live.setupId !== setupId) socket?.emit('scene:set', { sessionId, setupId }); };
   if (p.role === 'producer') return <ProducerLivePanel isOpen={p.goLive} onClose={close} sessionId={sessionId} preferSetupId={live?.setupId} onSetup={onSetup} />;
   return (
