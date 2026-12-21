@@ -289,6 +289,14 @@ async function distinctCap(k: Kit): Promise<void> {
   check((await call(k.ask.postAsk, { userId: await k.person('Other'), params: { id: 'guess-next' } })).body.status === 'waiting', 'cap: another account is not held by it');
   await k.AskAttempt.updateMany({ userId: new mongoose.Types.ObjectId(sweeper) }, { $set: { firstAt: new Date(Date.now() - 25 * 60 * 60_000) } });
   check((await call(k.ask.postAsk, { userId: sweeper, params: { id: 'guess-next' } })).body.status === 'waiting', 'cap: a day later they may ask again');
+
+  // Racing asks to new addresses never keep more than the cap (security review 2026-12-20).
+  const racer = await k.person('Racer');
+  const answers = await Promise.all(Array.from({ length: 40 }, (_, n) => call(k.ask.postAsk, { userId: racer, params: { id: `race-${n}` } })));
+  const kept = await k.AskAttempt.countDocuments({ userId: new mongoose.Types.ObjectId(racer) });
+  const allowed = answers.filter((a) => a.status === 202).length;
+  check(kept <= ASK_REFS_PER_DAY, `cap: 40 asks at once keep at most ${ASK_REFS_PER_DAY} rows`, { kept });
+  check(allowed === kept && answers.every((a) => a.status === 202 || a.status === 429), 'cap: every racing ask is either noted or refused', { allowed, kept });
 }
 
 /** Ask limits through a real express app and the throwaway Redis. */

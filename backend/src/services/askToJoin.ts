@@ -63,23 +63,34 @@ async function askOpen(s: ISession, userId: string): Promise<boolean> {
 }
 
 /**
- * Note the ask (real or not). False when this would be a new address past the
- * day's cap. Asking again while an ask is current keeps its start time.
+ * Note the ask (real or not). False when this is a new address past the
+ * day's cap. Atomic under concurrent asks (security review 2026-12-20):
+ * insert-or-touch first; a new row then counts the person's rows of the last
+ * day up to and including itself (ObjectId order = insert order) and, past
+ * the cap, takes itself out again, so racing asks can never keep more than
+ * ASK_REFS_PER_DAY. Asking again while an ask is current keeps its start
+ * time; an expired or cancelled one starts again.
  */
 async function noteAsk(userId: string, ref: string, now: number): Promise<boolean> {
   const uid = new mongoose.Types.ObjectId(userId);
-  const had = await AskAttempt.findOne({ userId: uid, ref }).lean();
-  if (!had) {
-    const recent = await AskAttempt.countDocuments({ userId: uid, firstAt: { $gt: new Date(now - DAY_MS) } });
-    if (recent >= ASK_REFS_PER_DAY) return false;
+  const at = new Date(now);
+  let res;
+  try {
+    res = await AskAttempt.updateOne({ userId: uid, ref }, { $setOnInsert: { at, firstAt: at } }, { upsert: true });
+  } catch (e) {
+    // Two first asks at the same address at once: the other one inserted it.
+    if ((e as { code?: number }).code !== 11000) throw e;
+    return true;
   }
-  const current = had && now - had.at.getTime() < ASK_TTL_MS;
-  await AskAttempt.updateOne(
-    { userId: uid, ref },
-    { ...(current ? {} : { $set: { at: new Date(now) } }), $setOnInsert: { firstAt: new Date(now) } },
-    { upsert: true },
-  ).catch((e: { code?: number }) => { if (e.code !== 11000) throw e; });
-  return true;
+  const newId = res.upsertedId;
+  if (!newId) {
+    await AskAttempt.updateOne({ userId: uid, ref, at: { $lt: new Date(now - ASK_TTL_MS) } }, { $set: { at } });
+    return true;
+  }
+  const upTo = await AskAttempt.countDocuments({ userId: uid, firstAt: { $gt: new Date(now - DAY_MS) }, _id: { $lte: newId } });
+  if (upTo <= ASK_REFS_PER_DAY) return true;
+  await AskAttempt.deleteOne({ _id: newId });
+  return false;
 }
 
 /** Knock from the studio address. */
