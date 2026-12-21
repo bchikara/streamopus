@@ -9,6 +9,7 @@ import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useBarCache } from '@/lib/app/barCache';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { openAskCue } from '@/lib/agent/view';
@@ -80,6 +81,8 @@ function useOutsideClose(open: boolean, close: () => void) {
 
 export function AccountMenu() {
   const { user } = useUserProfile();
+  // The last known face while the profile loads (lib/app/barCache.ts), never a placeholder letter that then changes.
+  const me = useBarCache<{ name: string; picture?: string }>('me', user ? { name: user.name, picture: user.picture } : undefined);
   const [staff, setStaff] = useState(false);
   useEffect(() => { if (user) void isSupportStaff().then(setStaff); }, [user]);
   const { logout } = useAuth();
@@ -94,7 +97,7 @@ export function AccountMenu() {
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu"
         className={`relative grid place-items-center rounded-full max-md:h-11 max-md:w-11 ${FOCUS}`}>
-        <Avatar name={user?.name || 'You'} src={user?.picture} size="sm" className="max-md:!h-8 max-md:!w-8 max-md:!text-[13px]" />
+        {me ? <Avatar name={me.name || 'You'} src={me.picture} size="sm" className="max-md:!h-8 max-md:!w-8 max-md:!text-[13px]" /> : <span aria-hidden className="block h-9 w-9 rounded-full bg-[#E3E5E8] max-md:h-8 max-md:w-8" />}
         {news.unread > 0 && <span aria-hidden data-testid="account-dot" className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-black ring-2 ring-white md:hidden" />}
       </button>
       {open && (

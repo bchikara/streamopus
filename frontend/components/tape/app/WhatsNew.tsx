@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Gift, X } from 'lucide-react';
 import { logger } from '@/lib/logger';
 import { useApiData } from '@/lib/net/useApiData';
+import { useBarCache } from '@/lib/app/barCache';
 import { dismissWhatsNew, isInternalLink, loadWhatsNew, markWhatsNewSeen, type WhatsNewEntry, type WhatsNewView } from '@/lib/whatsNew/whatsNewApi';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { LoadFailed } from '../states/LoadFailed';
@@ -79,7 +80,9 @@ export function WhatsNew() {
     window.addEventListener(WHATS_NEW_OPEN_EVENT, show);
     return () => window.removeEventListener(WHATS_NEW_OPEN_EVENT, show);
   }, []);
-  if (q.data && q.data.entries.length === 0 && !open) return null;
+  // While loading, the gift shows only if it showed last time (lib/app/barCache.ts), so the bar does not draw it and then drop it.
+  const hasNews = useBarCache<boolean>('whats-new', q.data ? q.data.entries.length > 0 : undefined);
+  if (!open && (q.data ? q.data.entries.length === 0 : !hasNews)) return null;
   return (
     <div ref={ref} className="relative">
       <button type="button" data-testid="whats-new-button" onClick={() => toggle()} aria-haspopup="dialog" aria-expanded={open}

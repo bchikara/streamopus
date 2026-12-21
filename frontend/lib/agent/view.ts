@@ -78,12 +78,17 @@ export const OUT_LINE: Record<'plan' | 'month' | 'day' | 'ai', string> = {
   ai: 'Your AI allowance for this month is used up. It comes back next month, or choose a plan with more.',
 };
 
-/** One line under the box: what a task costs. */
+/**
+ * One line under the box: what a task costs, in tasks. People count tasks,
+ * not dollars, so the AI held back while it works is not shown here. While
+ * usage loads the line says it is checking; Start still works then, and the
+ * server refuses a task that is not allowed (refusalLine).
+ */
 export function usageLine(u: AgentUsage | null, state: PanelState): string {
+  if (state.kind === 'loading') return 'Checking your tasks…';
   if (!u || state.kind !== 'ready') return '';
-  const held = `About $${u.estimateUsd.toFixed(2)} of AI is set aside while it works; what it does not use comes back.`;
-  if (state.tasksLeft === null) return `Uses 1 task. ${held}`;
-  return `Uses 1 of your ${state.tasksLeft} task${state.tasksLeft === 1 ? '' : 's'} left. ${held}`;
+  if (state.tasksLeft === null) return 'Uses 1 task.';
+  return `Uses 1 of your ${state.tasksLeft} task${state.tasksLeft === 1 ? '' : 's'} left this month.`;
 }
 
 /** Why a start was refused, by the server's code. */

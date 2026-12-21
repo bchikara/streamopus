@@ -5,7 +5,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, BarChart3, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, Sparkles, Upload } from 'lucide-react';
 import { openAskCue, recordingToPostsTask } from '@/lib/agent/view';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
@@ -20,11 +20,11 @@ import { TakeAudio, voicesOf } from './TakeAudio';
 import { SessionMoments } from './SessionMoments';
 import { QuoteCards } from './QuoteCards';
 import { SessionTranscript } from './SessionTranscript';
-import { DeleteSession, MoveSession, SessionTitle } from './SessionActions';
+import { SessionMore, SessionTitle } from './SessionActions';
 import { TakeEdits } from './TakeEdits';
 import { TakeReview } from './TakeReview';
 import { ShowHistory } from './ShowHistory';
-import { canEdit, length, trackUrl, useLibrary, useSessionDetail, when, type Moment, type SessionDetail } from './data';
+import { canEdit, frameUrl, length, trackUrl, useLibrary, useSessionDetail, when, type Moment, type SessionDetail } from './data';
 import { AddRecordings } from './AddRecordings';
 import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
@@ -77,7 +77,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced, runs = 0 }: 
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         {playable
-          ? <video key={playable.id} src={trackUrl(playable.id)} controls preload="metadata" aria-label="Take player" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
+          ? <video key={playable.id} src={trackUrl(playable.id)} poster={take.poster ? frameUrl(take.poster) : undefined} controls preload="metadata" aria-label="Take player" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
           : voicesOf(take).length > 0 ? <TakeAudio key={take.id} take={take} />
           : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">{take.audioOnly ? 'This take has no audio to play yet.' : 'This take has no video to play yet.'}</div>}
         <div className="mt-3"><TakePicker item={item} takeId={take.id} onTake={onTake} /></div>
@@ -165,7 +165,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
       <AppBar current="library" commands={tools.commands} />
       <main className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-10">
         <Link href={item ? `/dashboard/library?show=${item.showId}` : '/dashboard/library'} className={`inline-flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
-          <ArrowLeft size={16} aria-hidden /> {item ? item.showName : 'Library'}
+          {/* A show named like its only take would read "← Recording – Dec 20" over the same title; say Library then (Frame.io's breadcrumb names the parent, never the page). */}
+          <ArrowLeft size={16} aria-hidden /> {item && item.showName.trim() !== item.name.trim() ? item.showName : 'Library'}
         </Link>
         {status === 'loading' && <SessionSkeleton />}
         {status === 'missing' && <p className="mt-6 text-[17px]">This session isn’t in your library. It may have been deleted.</p>}
@@ -179,9 +180,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 {!boardOnly && take && <button type="button" data-testid="session-ask-cue" onClick={() => openAskCue({ task: recordingToPostsTask(item.name) })} className={BTN_SECONDARY}><Sparkles size={15} aria-hidden /> Turn into posts with Ask Cue</button>}
                 {!boardOnly && take && <QuickActions align="left" askCue={false} recording={{ key: item.key, id: take.id, name: item.name }} onTake={tools.show} />}
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
-                {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
-                {!boardOnly && !item.key.startsWith('rec-') && <Link href={`/dashboard/engagement/${encodeURIComponent(item.key)}`} data-testid="session-engagement" className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}
-                {!boardOnly && <DeleteSession item={item} />}
+                {!boardOnly && <SessionMore item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
               </div>
             </div>
             <div role="tablist" aria-label="Session" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">

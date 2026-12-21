@@ -9,7 +9,7 @@ import { CommentThreads } from '../review/CommentThreads';
 import { ShareDialog } from '../review/ShareDialog';
 import { BTN_SECONDARY } from '../ui';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { trackUrl, type SessionDetail } from './data';
+import { frameUrl, trackUrl, type SessionDetail } from './data';
 
 /**
  * Review of one take in the Library (Frame.io's review: the player with the
@@ -51,7 +51,7 @@ export function TakeReview({ take, focus }: { take: Take; focus: string | null }
         {playable
           ? playable.audio
             ? <audio ref={media} src={trackUrl(playable.id)} controls preload="metadata" className="w-full" data-testid="review-player" />
-            : <video ref={media} src={trackUrl(playable.id)} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" data-testid="review-player" />
+            : <video ref={media} src={trackUrl(playable.id)} poster={take.poster ? frameUrl(take.poster) : undefined} controls preload="metadata" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" data-testid="review-player" />
           : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">This take has nothing to play yet.</div>}
         <p className="mt-2 text-[13px] text-[#6B6F76]">Pause where something needs a change and write it in Comments. Reviewers with a link see the same list.</p>
       </div>
