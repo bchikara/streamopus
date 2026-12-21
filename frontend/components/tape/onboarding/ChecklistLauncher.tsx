@@ -8,6 +8,7 @@ import { checklistFor, nextItem, progressOf, showChecklist, type Item } from '@/
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useStudioActions } from '../home/actions';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '../ui';
+import { CHECKLIST_OPEN_EVENT } from '@/lib/nav/appBarSignals';
 
 /**
  * Getting started, opened by the person from the app bar ("1 of 4"): Linear's
@@ -17,6 +18,11 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '../ui';
  * Four items that tick themselves from real events (lib/onboarding/checklist.ts),
  * the next one's button in lime. Hide removes the launcher; Settings > What
  * you make brings it back. Gone once all four are done.
+ * Below md the button leaves the bar (owner, 2026-12-21: the phone bar was
+ * crowded) and the account menu's "Getting started" row, with its progress
+ * line, opens this panel (openChecklist in lib/nav/appBarSignals.ts): still
+ * opened only by the person, as Linear's and Slack's phone apps keep setup
+ * in the account sheet.
  */
 
 function Action({ item, primary, onInvite, busy, close }: { item: Item; primary: boolean; onInvite: () => void; busy: boolean; close: () => void }) {
@@ -34,6 +40,11 @@ export function ChecklistLauncher() {
   const wrap = useRef<HTMLDivElement>(null);
   const panel = useFocusScope(open, () => setOpen(false), { trap: false });
   useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(CHECKLIST_OPEN_EVENT, show);
+    return () => window.removeEventListener(CHECKLIST_OPEN_EVENT, show);
+  }, []);
+  useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('pointerdown', away);
@@ -49,7 +60,7 @@ export function ChecklistLauncher() {
     <div ref={wrap} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" data-testid="checklist-launcher"
         aria-label={`Getting started, ${done} of ${total} done`}
-        className={`relative flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black text-[14px] font-medium hover:bg-[#F6F7F8] xl:h-auto xl:w-auto xl:px-2.5 xl:py-1.5 ${FOCUS}`}>
+        className={`relative flex h-9 w-9 items-center max-md:hidden justify-center gap-1.5 rounded-full border-[1.5px] border-black text-[14px] font-medium hover:bg-[#F6F7F8] xl:h-auto xl:w-auto xl:px-2.5 xl:py-1.5 ${FOCUS}`}>
         <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span>
         {/* Below xl an icon with the progress as a badge, like the bell's count (the top bar holds five places at 768 px). */}
         <span aria-hidden data-testid="checklist-progress" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums xl:static xl:min-w-0 xl:bg-transparent xl:px-0 xl:text-[14px] xl:font-medium xl:leading-normal xl:text-[#4A4E55]">{done}/{total}</span>

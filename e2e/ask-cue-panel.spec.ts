@@ -191,7 +191,14 @@ test.describe('Ask Cue panel (mocked API)', () => {
       await mockAgent(page, { usage: usage(), available: true, run: runOf(), sent: [] });
       await signIn(page);
       await page.goto('/dashboard/library');
-      await page.getByTestId('appbar-ask-cue').click();
+      if (size.width < 768) {
+        // Phones: Ask Cue lives in the account menu (AppBar.tsx keeps four targets below md).
+        await expect(page.getByTestId('appbar-ask-cue')).toBeHidden();
+        await page.getByRole('button', { name: 'Account menu' }).click();
+        await page.getByTestId('account-ask-cue').click();
+      } else {
+        await page.getByTestId('appbar-ask-cue').click();
+      }
       await expect(panel(page)).toBeVisible();
       const sheet = page.locator('aside').filter({ has: panel(page) });
       await expect.poll(async () => (await sheet.boundingBox())?.height ?? 0).toBeGreaterThan(size.height - 2);
