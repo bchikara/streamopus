@@ -92,7 +92,9 @@ test('bug 3: after a socket-only drop the guest rejoins and still hears that the
   await guest.waitForTimeout(2_000);
 
   await bringOn(host, 'Blip Guest');
-  await expect(guest.getByText(/You.re on stage\./).first()).toBeVisible({ timeout: 30_000 });
+  // Being brought on is said in the guest's top status line for 6 s (GuestTopBar useJustOnStage, since
+  // 0e6c81d44), not in a toast: matched by its test id, like mobile-guest.spec.ts expectOnStage.
+  await expect(guest.getByTestId('guest-on-stage-line')).toBeVisible({ timeout: 30_000 });
   await ctx.close();
 });
 
