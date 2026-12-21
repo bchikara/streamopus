@@ -1,3 +1,4 @@
+import { track } from '../analytics/track';
 import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import { AgentRun, type AgentRunStatus, type IAgentRun } from '../../models/AgentRun';
@@ -128,6 +129,7 @@ async function finish(userId: string, runId: string, r: LoopResult, budget: RunB
     $unset: { active: 1, stopRequested: 1 },
   });
   publish(userId, runId, { type: 'end', status, finalText });
+  if (counted) track(userId, 'agent_task_run', {}, { dedupeKey: runId });
 }
 
 async function execute(run: IAgentRun, deps: RunDeps, forwardedFor?: string): Promise<void> {
