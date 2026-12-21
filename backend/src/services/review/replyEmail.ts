@@ -61,8 +61,8 @@ export async function getReplyEmail(token: unknown, key: unknown, cookieHeader?:
  * email never carries the review link, so typing someone else's address
  * tells them nothing about the work. At most one confirmation email per
  * reviewer and link every 10 minutes, and per address across every link and
- * key (replyEmailGuard.ts: 1 per 10 minutes, 3 a day, none while one is
- * open, never after Stop; 10 an hour per connection). A refused address gets
+ * key (replyEmailGuard.ts: 1 per 10 minutes, 3 a day, none while one to
+ * that address on this link is open, never after Stop; 10 an hour per connection). A refused address gets
  * the same answer as a sent one, so the answer says nothing about it.
  */
 export async function setReplyEmail(token: unknown, key: unknown, raw: unknown, cookieHeader?: string, ip = 'unknown'): Promise<{ email: string; confirmed: false }> {
@@ -71,7 +71,7 @@ export async function setReplyEmail(token: unknown, key: unknown, raw: unknown, 
   const email = normEmail(raw);
   const before = await ReviewerEmail.findOne(r).select('email confirmSentAt').lean<{ email: string; confirmSentAt?: Date }>();
   if (before?.confirmSentAt && Date.now() - before.confirmSentAt.getTime() < RESEND_MS) throw new ReplyEmailError(429, 'A confirmation email went out a moment ago. Check your inbox, or try again in a few minutes.');
-  const verdict = await mayConfirmTo(email, ip);
+  const verdict = await mayConfirmTo(email, r.shareId, ip);
   if (verdict === 'ip') throw new ReplyEmailError(429, 'Too many requests from this connection. Try again later.');
   if (verdict === 'down') throw new ReplyEmailError(503, 'Cue could not take this right now. Try again in a minute.');
   if (verdict === 'quiet') return { email: masked(email), confirmed: false };
