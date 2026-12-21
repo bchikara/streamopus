@@ -22,6 +22,36 @@ export interface AuthView {
 
 export const signedIn = (v: AuthView): boolean => v.stored || v.cookie;
 
+/** Pages only a signed-in person can use; middleware.ts sends a visitor without the cookie to sign in. */
+export const PROTECTED_PATHS = ['/dashboard', '/support', '/admin', '/dmca/counter'];
+
+/** Pages where being signed out must not send anyone away (guests joining, signing in). */
+export const STAY_ON = /^\/(signin|signup|join|forgot-password|reset-password|verify|verify-email|email-change)(\/|$)/;
+
+/** Signed-in-only pages that check the sign-in in the page itself rather than in middleware.ts. */
+const SIGNED_IN_PAGES = [...PROTECTED_PATHS, '/studio', '/editor'];
+
+const under = (pathname: string, root: string): boolean => pathname === root || pathname.startsWith(`${root}/`);
+
+/**
+ * The server refused to renew: the sign-in is over. Go to sign in, or only
+ * clear the stale cookies and stay? A sign-in this page knew of goes to sign
+ * in from anywhere but STAY_ON. One it never learned of (a fresh load with an
+ * expired cookie, the page saw only 401s) goes to sign in only from a
+ * signed-in-only page, so a public page (a show, a booking page, an egress
+ * overlay) is never taken away from a visitor who once signed in.
+ */
+export function afterSignInEnded(v: AuthView, pathname: string): 'sign-in' | 'clear' {
+  if (STAY_ON.test(pathname)) return 'clear';
+  if (signedIn(v) || SIGNED_IN_PAGES.some((root) => under(pathname, root))) return 'sign-in';
+  return 'clear';
+}
+
+/** The sign-in page after an ended sign-in, bringing them back to where they were. */
+export function expiredSignInUrl(pathname: string, search: string): string {
+  return `/signin?expired=true&redirect=${encodeURIComponent(`${pathname}${search}`)}`;
+}
+
 /**
  * After a 401 from the API: renew the sign-in and try again? Yes for a sign-in
  * we know of, and for a stale credential the browser sent by itself (an
