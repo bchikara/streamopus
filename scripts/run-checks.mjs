@@ -211,6 +211,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/recording-mode-notice.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/scene-visibility.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/where-edits-go.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/layer-keys.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/end-session.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/placeholder-handle.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/cue-cards.check.mjs']],
