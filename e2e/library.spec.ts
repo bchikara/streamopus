@@ -109,8 +109,11 @@ test('plan & usage shows what was counted this month', async ({ page }) => {
   try {
     mongo(`db.usages.updateOne({userId:${user()},period:"${period}"},{$set:{aiSeconds:1800}},{upsert:true})`);
     await page.goto('/dashboard/settings?s=plan');
-    await expect(page.getByText('30 min of 2 h')).toBeVisible();
-    await expect(page.getByText('1.5 h left')).toBeVisible();
+    // The plan's hours come from config/plans.ts (trial 5 h today): read them, then check the 30 minutes counted.
+    const used = page.getByText(/^30 min of \d+(\.\d+)? h$/).first();
+    await expect(used).toBeVisible();
+    const hours = Number(/of ([\d.]+) h/.exec((await used.textContent()) ?? '')?.[1]);
+    await expect(page.getByText(`${hours - 0.5} h left`).first()).toBeVisible();
     await expect(page.getByText('Yours')).toBeVisible();
   } finally {
     mongo(`db.usages.updateOne({userId:${user()},period:"${period}"},{$set:{aiSeconds:${Number(before) || 0}}})`);
