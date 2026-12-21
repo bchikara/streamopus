@@ -143,6 +143,23 @@ async function main(): Promise<void> {
     check(ended?.status === 'ended' && !ended.live && !ended.show, 'host End: session ended, live setup and show cleared', ended);
     check(sent.some((e) => e.event === 'session-ended'), 'the room is told the session ended');
     check(sent.some((e) => e.event === 'stage-state'), 'the stage state is sent again after the end');
+    // End leaves promptly (owner P0 2026-12-20): the room hears the end before the streams and recordings are stopped.
+    const endAt = sent.findIndex((e) => e.event === 'session-ended');
+    const stageAt = sent.findIndex((e) => e.event === 'stage-state');
+    check(endAt >= 0 && endAt < stageAt, 'session-ended goes out before the slow end work', sent.map((e) => e.event));
+    // The host's own leave-studio arrives right after End: it must not start a host-away countdown on the ended show.
+    const { hostAway, hostAwaySince, hostBack } = await import('../hostPresence');
+    hostAway(io as never, String(s2._id));
+    check(hostAwaySince(String(s2._id)) === null, 'the host leaving right after End starts no host-away countdown');
+    hostBack(io as never, String(s2._id));
+    hostAway(io as never, String(s2._id));
+    check(hostAwaySince(String(s2._id)) !== null, 'once the host is back, a later drop is a drop again');
+    hostBack(io as never, String(s2._id));
+    // The acknowledgement answers the host's browser as soon as the room was told.
+    const s5 = await Session.create({ ...base });
+    let acked: unknown = null;
+    await asHost.listeners.get('end-session')?.(String(s5._id), (r: unknown) => { acked = r; });
+    check((acked as { ok?: boolean } | null)?.ok === true, 'end-session answers ok', acked);
     const state = await readStageState(String(s2._id));
     check(Boolean(state?.ended) && state?.scene === null, 'an ended session shows no setup, not even the default one', state?.scene);
     const mirror = state ? roomMirror(state, null, null) : null;

@@ -51,6 +51,12 @@ const ConsentSchema = new Schema<IConsent>(
 
 // One record per person per session: agreeing again changes nothing.
 ConsentSchema.index({ sessionId: 1, userId: 1 }, { unique: true, partialFilterExpression: { userId: { $type: 'objectId' } } });
+// Every lookup in a session ({ sessionId, userId } or { sessionId, userId: { $in } }: consent at Join, the take's
+// gate, the host's record, the takes on each record). The unique index above is partial, and the planner uses a
+// partial index only when the query repeats its filter ({ userId: { $type: 'objectId' } }), so each of these read
+// the whole collection: 13 s for the host's record at take start on a loaded check database (rec-start-fast).
+// Mongoose builds it at start-up (createIndex, idempotent, no downtime).
+ConsentSchema.index({ sessionId: 1 });
 ConsentSchema.index({ userId: 1 });
 ConsentSchema.index({ hostId: 1 });
 

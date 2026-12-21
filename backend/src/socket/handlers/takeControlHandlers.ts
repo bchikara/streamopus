@@ -49,8 +49,18 @@ function registerCountdown(io: Server, socket: Socket): void {
         return;
       }
       const seconds = countdownSeconds(data.seconds) || 1;
-      session.recordingCountdown = { endsAt: new Date(now + seconds * 1000), seconds };
-      await session.save();
+      // One conditional write: a double click on Record sends two of these at once; the second finds the first's
+      // countdown and is told about it, instead of failing a whole-document save on the version check.
+      const claimed = await Session.updateOne(
+        { _id: session._id, recordingActive: { $ne: true }, $or: [{ recordingCountdown: { $exists: false } }, { 'recordingCountdown.endsAt': { $lte: new Date(now) } }] },
+        { $set: { recordingCountdown: { endsAt: new Date(now + seconds * 1000), seconds } } },
+      );
+      if (!claimed.modifiedCount) {
+        const fresh = await Session.findById(sessionId).select('recordingCountdown').lean();
+        const other = liveCountdown(fresh?.recordingCountdown, now);
+        if (other) socket.emit('recording-countdown', { sessionId, ...other, serverNow: now });
+        return;
+      }
       io.to(room(sessionId)).emit('recording-countdown', { sessionId, endsAt: now + seconds * 1000, seconds, serverNow: now, by: socketUserId(socket) });
     } catch (error) {
       logger.error('Error starting the countdown', { sessionId, error: (error as Error).message });

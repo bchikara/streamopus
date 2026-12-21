@@ -14,7 +14,12 @@ export class SessionStateService {
   ): Promise<ISession> {
     const update: Record<string, unknown> = { status, ...additionalData };
 
-    if (status === 'active' && !additionalData?.startedAt) update.startedAt = new Date();
+    // The run starts when the session goes live, not again when the host rejoins it mid-show (a refresh): the
+    // recap (services/recap/recapParts.ts) and idle close (sessionIdle.ts) read this run's takes from here.
+    if (status === 'active' && !additionalData?.startedAt) {
+      const current = await Session.findById(sessionId).select('status startedAt').lean<{ status?: string; startedAt?: Date }>();
+      if (!(current?.status === 'active' && current.startedAt)) update.startedAt = new Date();
+    }
     if (status === 'ended' && !additionalData?.endedAt) update.endedAt = new Date();
 
     const session = await Session.findByIdAndUpdate(sessionId, update, { new: true });

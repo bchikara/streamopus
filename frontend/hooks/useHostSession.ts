@@ -23,6 +23,7 @@ import { leaveWarning } from '@/lib/recording/uploadProgress';
 import { uploadProgressStore } from '@/lib/recording/uploadProgressStore';
 import { hostTrackMissing } from '@/lib/recording/takeTrigger';
 import { logger } from '@/lib/logger';
+import { endForEveryone } from '@/lib/studio/endFlow';
 import { takeClockNow } from '@/lib/studio/takeControlStore';
 import { useTakeControls } from '@/hooks/useTakeControls';
 
@@ -203,11 +204,14 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [participants.size, role, isRecording]);
 
-  const handleEndSession = () => {
-    socket?.emit('end-session', sessionId);
-    leaveStudioRef.current();
-    router.push('/dashboard');
-  };
+  const handleEndSession = () => endForEveryone({
+    sessionId,
+    emitEnd: (id, answered) => { socket?.timeout(5000).emit('end-session', id, (err: Error | null, reply: unknown) => answered(err ? { ok: false } : reply)); },
+    stopOwnRecording: () => (localRecordingRef.current ? stopRecordingRef.current() : recordingOrchestrator.stop()),
+    leave: () => leaveStudioRef.current(),
+    navigate: (path) => router.push(path),
+    log: (message, data) => logger.info(message, data),
+  });
 
   const showEnhancedError = (error: Error | string, context: string, retryAction?: () => void) => {
     const enhancedError = RecordingErrorHandler.handleError(error, context);
