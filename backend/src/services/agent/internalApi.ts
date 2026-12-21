@@ -24,7 +24,8 @@ export interface InternalApi {
 /** The server's own address, with the scheme it really serves (a dev run with USE_HTTPS and certificates is https). */
 export const internalBaseUrl = (): string => (env.AGENT_INTERNAL_API_URL || `${devTlsFiles() ? 'https' : 'http'}://127.0.0.1:${env.PORT}`).replace(/\/+$/, '');
 
-const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+/** Loopback addresses only (never a name such as localhost, which resolves elsewhere if hosts or DNS say so). URL.hostname writes ::1 as [::1]. */
+const LOOPBACK = new Set(['127.0.0.1', '[::1]', '::1']);
 
 /**
  * One request with node's http/https. Not fetch: the dev server's certificate

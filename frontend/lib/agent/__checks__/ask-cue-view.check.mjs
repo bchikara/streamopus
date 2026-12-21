@@ -96,6 +96,8 @@ t('final words not repeated in the steps once over', rows.filter((r) => r.line =
 t('earlier words stay', rows[0].line, 'Let me look at the drafts.');
 t('identical failed retries fold into one line ×2', rows.map((r) => [r.line, r.times]), [['Let me look at the drafts.', 1], ['Looked at the Publisher’s drafts (did not work)', 2], ['Checked your connected accounts (did not work)', 1]]);
 t('while running the latest words stay in the list', stepRows({ ...failedRun, status: 'running' }).some((r) => r.line === failedRun.finalText), true);
+t('a last text step that is not the answer stays, as plain text', stepRows({ ...failedRun, finalText: 'I drafted two posts.', steps: [txt('Looking at <script>x</script> your recordings.'), tool('clips_find', true)] }).map((r) => r.line), ['Looking at <script>x</script> your recordings.', 'Looked for the best clips']);
+t('a long answer cut in its step is still dropped', stepRows({ ...failedRun, finalText: 'A'.repeat(1200), steps: [txt('A'.repeat(1000))] }).length, 0);
 t('successful repeats are not folded', stepRows({ ...failedRun, finalText: '', steps: [tool('clips_list', true), tool('clips_list', true)] }).length, 2);
 t('failed tools, nothing prepared: honest heading', runHeading(failedRun), 'Couldn’t finish');
 t('failed tools, nothing prepared: no "Nothing leaves Cue" line', runEndLine(failedRun).includes('Nothing leaves Cue'), false);
