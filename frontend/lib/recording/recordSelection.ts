@@ -30,55 +30,17 @@ export const SOURCE_WORD: Record<RecordSource, string> = { camera: 'camera', scr
 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
-/**
- * The line a person sees about their own recording (backend recordedLine, same words). With `live` (what they
- * are sending now, liveSources) it names only those as recorded: no screen while nothing is shared.
- */
-export function recordedLine(skipped: readonly RecordSource[], live: readonly RecordSource[] = RECORD_SOURCES): string {
-  const kept = RECORD_SOURCES.filter((s) => live.includes(s) && !skipped.includes(s)).map((s) => SOURCE_WORD[s]);
+/** The line a person sees about their own recording (backend recordedLine, same words). */
+export function recordedLine(skipped: readonly RecordSource[]): string {
+  const kept = RECORD_SOURCES.filter((s) => !skipped.includes(s)).map((s) => SOURCE_WORD[s]);
   const out = RECORD_SOURCES.filter((s) => skipped.includes(s)).map((s) => SOURCE_WORD[s]);
-  if (!out.length) return kept.length ? `Your ${list(kept)} ${kept.length > 1 ? 'are' : 'is'} recorded.` : 'Nothing of yours is being sent to record.';
+  if (!out.length) return 'Your camera, screen and microphone are recorded.';
   if (!kept.length) return 'Nothing of yours is recorded in the take\'s own tracks.';
   return `Recorded: your ${list(kept)}. Not recorded: your ${list(out)}.`;
 }
 
-/** Chip labels in sentence case, like the rest of the studio. */
-export const SOURCE_LABEL: Record<RecordSource, string> = { camera: 'Camera', screen: 'Screen', mic: 'Microphone' };
-
-/** What a person is sending right now, as the studio sees it (their own media, or LiveKit for someone else). */
-export interface LiveMedia { cameraOn: boolean; sharing: boolean; hasMic: boolean }
-
-/**
- * The sources that would really be recorded of a person right now, before the host's choice: a camera only
- * while it is on, a screen only while shared, a mic while its track exists (a muted mic is still recorded, as
- * silence: lib/recording/takeStreams.ts). Audio only records the mic and nothing else.
- */
-export function liveSources(media: LiveMedia | null | undefined, audioOnly: boolean): RecordSource[] {
-  if (!media) return [];
-  const on: Record<RecordSource, boolean> = { camera: media.cameraOn && !audioOnly, screen: media.sharing && !audioOnly, mic: media.hasMic };
-  return RECORD_SOURCES.filter((s) => on[s]);
-}
-
-const OFF_WORD: Partial<Record<RecordSource, string>> = { camera: 'Camera off', mic: 'No microphone' };
-
-export interface RecordRow {
-  /** Chips to show: what is live, plus anything left out so the host can take it back. */
-  chips: RecordSource[];
-  /** Honest words for what is not there ("Camera off"); a screen not shared is the normal case and not said. */
-  off: string[];
-  summary: string;
-}
-
-/** One person's row in "What's recorded": only what is really being sent, never every possible source. */
-export function recordRow(live: readonly RecordSource[], skipped: readonly RecordSource[], audioOnly = false): RecordRow {
-  const chips = RECORD_SOURCES.filter((s) => live.includes(s) || skipped.includes(s));
-  const off = RECORD_SOURCES.filter((s) => !live.includes(s) && !(audioOnly && s === 'camera')).map((s) => OFF_WORD[s]).filter((w): w is string => Boolean(w));
-  return { chips, off, summary: rowSummary(skipped, live) };
-}
-
-/** The host's summary of a person's row: "All recorded", what is left out, or that nothing is being sent. */
-export function rowSummary(skipped: readonly RecordSource[], live: readonly RecordSource[] = RECORD_SOURCES): string {
-  if (!live.length) return 'Nothing to record';
+/** The host's summary of a person's row: "All recorded", or what is left out. */
+export function rowSummary(skipped: readonly RecordSource[]): string {
   if (!skipped.length) return 'All recorded';
   return `Not recording ${list(RECORD_SOURCES.filter((s) => skipped.includes(s)).map((s) => SOURCE_WORD[s]))}`;
 }
