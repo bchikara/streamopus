@@ -28,6 +28,7 @@ import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 import { AutoFrameMenuItem } from '@/components/studio/effects/AutoFrameToggle';
 import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
+import { useVideoServer } from '@/components/studio/VideoServerStatus';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -206,12 +207,14 @@ const SIGNAL: Record<string, { bars: number; label: string }> = {
 
 /** Your connection as four bars with a word, in the dock's style; red only when it is really poor. */
 export function Signal({ quality, state, rtt, loss }: { quality: string; state: string; rtt?: number; loss?: number }) {
-  const reconnecting = state === 'reconnecting' || state === 'connecting';
-  const s = reconnecting ? { bars: 0, label: state === 'reconnecting' ? 'Reconnecting' : 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
+  const { unreachable } = useVideoServer();
+  // Down while the video server cannot be reached says so (components/studio/VideoServerStatus.tsx), never a silent "Joining".
+  const reconnecting = state === 'reconnecting' || state === 'connecting' || (state === 'disconnected' && unreachable);
+  const s = unreachable && state !== 'connected' ? { bars: 0, label: 'Can’t connect' } : reconnecting ? { bars: 0, label: state === 'reconnecting' ? 'Reconnecting' : 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
   const bad = !reconnecting && s.bars <= 1;
   // Calm by default (Meet/Zoom): nothing to see while the connection is fine.
   if (!reconnecting && s.bars >= 3) return null;
-  const title = `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
+  const title = unreachable && state !== 'connected' ? 'Can’t reach the video server. Trying again.' : `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
   return (
     <div className="flex flex-col items-center gap-1" title={title} role="img" aria-label={title}>
       <span className="flex h-11 items-end gap-[3px] pb-3 max-sm:items-center max-sm:pb-0">
