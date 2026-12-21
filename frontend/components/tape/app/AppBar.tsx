@@ -11,6 +11,7 @@ import { useGlobalSearch } from './GlobalSearch';
 import type { Command } from '../home/CommandK';
 import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useBarCache } from '@/lib/app/barCache';
 import { Wordmark } from '../SiteChrome';
 import { NotificationBell } from './NotificationBell';
 import { WhatsNew } from './WhatsNew';
@@ -119,6 +120,7 @@ function PhoneTabs({ current }: { current?: Place }) {
 /** The account menu (Linear, Figma): who you are, Settings, Help & guides (the how-to-connect guides), support chat, Sign out; the support inbox for the Cue team. */
 function AccountMenu() {
   const { user } = useUserProfile();
+  const me = useBarCache<{ name: string; picture?: string }>('me', user ? { name: user.name, picture: user.picture } : undefined);
   const [staff, setStaff] = useState(false);
   useEffect(() => { if (user) void isSupportStaff().then(setStaff); }, [user]);
   const { logout } = useAuth();
@@ -136,7 +138,8 @@ function AccountMenu() {
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" className={`rounded-full ${FOCUS}`}>
-        <Avatar name={user?.name || 'You'} src={user?.picture} size="sm" />
+        {/* The last known face while the profile loads, else a blank circle of the same size (never a "Y" for "You" that then turns into initials). */}
+        {me ? <Avatar name={me.name || 'You'} src={me.picture} size="sm" /> : <span aria-hidden className="block h-9 w-9 rounded-full bg-[#E3E5E8]" />}
       </button>
       {open && (
         <div ref={menu} role="menu" aria-label="Account" onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[16px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">

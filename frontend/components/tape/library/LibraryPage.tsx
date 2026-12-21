@@ -78,12 +78,10 @@ function ItemNote({ item }: { item: LibraryItem }) {
   return <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />;
 }
 
+/** Show, people, when; the show is left out when it is named like the row's title (a one-take show), so the line never repeats the title. */
 function Meta({ item }: { item: LibraryItem }) {
-  return (
-    <span className="block truncate text-[14px] text-[#6B6F76]">
-      {item.showName}{item.people.length ? ` · ${item.people.join(', ')}` : ''} · {when(item.at)}
-    </span>
-  );
+  const parts = [item.showName.trim() === item.name.trim() ? '' : item.showName, item.people.join(', '), when(item.at)].filter(Boolean);
+  return <span className="block truncate text-[14px] text-[#6B6F76]">{parts.join(' · ')}</span>;
 }
 
 /** Results that came by themselves (automatic transcript and clips): said on the row, where people land. */
@@ -224,7 +222,9 @@ export function LibraryPage() {
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
               : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Your podcast feeds and their episodes.</p>
-              : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
+              // While loading, a bar of the line's height keeps the tabs where they will stay (no 30 px drop when the count lands).
+              : data ? <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>
+              : <p aria-hidden className="mt-2 text-[16px]"><span className="inline-block h-[1em] w-[220px] max-w-full animate-pulse rounded bg-[#F1F2F4] align-middle" /></p>}
           </div>
           <div ref={tabsRef} role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`max-w-full shrink-0 overflow-x-auto ${SEGMENTED}`}>
             {material.map(tabButton)}

@@ -96,8 +96,9 @@ function NewLink({ choices, onMade }: { choices: ShareChoice[]; onMade: () => vo
         <button type="button" role="radio" aria-checked={access === 'comment'} onClick={() => setAccess('comment')} className={SEGMENT}>Can comment</button>
         <button type="button" role="radio" aria-checked={access === 'view'} onClick={() => setAccess('view')} className={SEGMENT}>Can view</button>
       </div>
-      <label className="flex items-center gap-2 text-[13px] font-medium">Link works for
-        <select value={days ?? ''} onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)} data-testid="share-expiry" className={`${INPUT} w-auto py-1.5 text-[14px]`}>
+      {/* Label above the field, like "What to share" and Password (Frame.io's share panel stacks every setting the same way). */}
+      <label className="block text-[13px] font-medium">Link works for
+        <select value={days ?? ''} onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)} data-testid="share-expiry" className={`${INPUT} mt-1 py-2 text-[14px]`}>
           {EXPIRY.map((x) => <option key={x.label} value={x.days ?? ''}>{x.label === 'Never' ? 'Until I turn it off' : x.label}</option>)}
         </select>
       </label>

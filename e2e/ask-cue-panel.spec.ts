@@ -86,7 +86,7 @@ test.describe('Ask Cue panel (mocked API)', () => {
     await page.getByTestId('appbar-ask-cue').click();
     await expect(panel(page)).toBeVisible();
     await expect(page.getByTestId('ask-cue-left')).toHaveText('22 left');
-    await expect(page.getByTestId('ask-cue-usage')).toContainText('$0.15');
+    await expect(page.getByTestId('ask-cue-usage')).toHaveText('Uses 1 of your 22 tasks left this month.');
     await expect(page.getByLabel('What should Cue do?')).toBeFocused();
 
     await page.getByTestId('ask-cue-history-open').click();

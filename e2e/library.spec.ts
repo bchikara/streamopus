@@ -51,12 +51,14 @@ test('add a recording to a new show, rename, move and delete it', async ({ page 
     await page.keyboard.press('Enter');
     await expect.poll(() => mongo(`print(db.recordings.countDocuments({name:"E2E renamed take"}))`)).toBe('1');
 
-    await page.getByRole('button', { name: 'Move' }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Move to another show' }).click();
     await page.getByLabel('Move to show').selectOption({ label: 'E2E move target' });
     await expect(page.getByRole('status').filter({ hasText: 'Moved to E2E move target' })).toBeVisible();
     expect(mongo(`const r=db.recordings.findOne({name:"E2E renamed take"}); print(db.projects.findOne({_id:r.projectId}).name)`)).toBe('E2E move target');
 
-    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByTestId('session-more').click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
     await page.waitForURL(/\/dashboard\/library\?show=/);
     expect(mongo(`print(db.recordings.countDocuments({name:"E2E renamed take", deletedAt:null}))`)).toBe('0');

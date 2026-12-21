@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronDown, Plus, Users } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
+import { useBarCache } from '@/lib/app/barCache';
 import { createWorkspace, loadWorkspaces, reloadInto, ROLE_LABEL, switchWorkspace, type WorkspaceSummary } from '@/lib/workspaces/api';
 import { FOCUS, INPUT, MENU, MENU_ITEM, BTN_PRIMARY_SM } from '../ui';
 
@@ -78,7 +79,18 @@ export function WorkspaceSwitcher() {
   const ref = useOutside(open, () => { setOpen(false); setMaking(false); });
   const list = q.data?.workspaces ?? [];
   const current = list.find((w) => w.current);
-  if (!current) return null;
+  // Until the list loads, the last known name holds the switcher's place (lib/app/barCache.ts).
+  const known = useBarCache<{ name: string }>('workspace', q.data ? (current ? { name: current.name } : null) : undefined);
+  if (!current) {
+    if (!known) return null;
+    return (
+      <span aria-hidden className="flex max-w-[200px] shrink-0 items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-1 pl-1 pr-2.5 text-[14px] font-medium">
+        <Badge name={known.name} />
+        <span className="hidden truncate lg:inline">{known.name}</span>
+        <ChevronDown size={14} aria-hidden />
+      </span>
+    );
+  }
 
   const pick = async (w: WorkspaceSummary) => {
     if (w.current) { setOpen(false); return; }

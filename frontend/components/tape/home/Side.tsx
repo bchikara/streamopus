@@ -18,7 +18,8 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
  */
 export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = { goLive: true, book: true, guestLink: true } }: { onRecord: () => void; onInvite: () => void; onGoLive: () => void; onMeeting?: (notes: boolean) => void; busy: 'record' | 'invite' | 'meeting' | null; /** Which keys lead, from the start answers (lib/onboarding/defaults); every action stays in the command menu. */ show?: { goLive: boolean; book: boolean; guestLink: boolean } }) {
   const key = 'flex w-full items-center justify-between rounded-[16px] border-2 border-black bg-white px-4 py-3.5 text-[16px] font-semibold shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:opacity-70';
-  const kbd = 'rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]';
+  // Shortcut chips only where a keyboard is likely: hidden on touch screens and below md (Linear and Raycast show key hints on desktop only).
+  const kbd = 'hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76] [@media(hover:hover)_and_(min-width:768px)]:inline';
   return (
     <section aria-label="Start" className="rounded-[24px] bg-[#F6F7F8] p-4">
       <button type="button" onClick={onRecord} disabled={busy === 'record'} className={`${key} !bg-[#FF3B1F] py-6 text-[20px] text-black ${FOCUS}`}>
@@ -26,7 +27,7 @@ export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = 
           {busy === 'record' ? <Loader2 size={20} className="animate-spin" /> : <span className="h-5 w-5 rounded-full border-[3px] border-white bg-white/25" />}
           {busy === 'record' ? 'Opening the green room' : 'Record'}
         </span>
-        <span className="rounded-md border border-white/50 px-1.5 text-[12px] font-medium text-white/85">R</span>
+        <span className="hidden rounded-md border border-white/50 px-1.5 text-[12px] font-medium text-white/85 [@media(hover:hover)_and_(min-width:768px)]:inline">R</span>
       </button>
       {(show.goLive || show.book) && (
         <div className={`mt-3 grid gap-3 ${show.goLive && show.book ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -172,6 +173,17 @@ export function Crew({ name, picture, present }: { name?: string; picture?: stri
   );
 }
 
+/**
+ * The show's picture: its own cover, else its latest take's poster (YouTube's
+ * playlist and Riverside's studio cards show the newest episode's frame
+ * rather than an empty box).
+ */
+export function showPicture(s: Pick<Show, 'thumbnail' | 'recordings'>): string | null {
+  if (s.thumbnail) return s.thumbnail;
+  const latest = [...(s.recordings ?? [])].filter((r) => r.poster).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  return latest?.poster ?? null;
+}
+
 /** Shows: the programmes you make, with their latest frame, and a tidy-up for shows that never got a take. */
 export function Shows({ shows, onCleanup }: { shows: Show[]; onCleanup: (ids: string[]) => Promise<void> }) {
   const empty = shows.filter((s) => s.recordingCount === 0);
@@ -185,17 +197,20 @@ export function Shows({ shows, onCleanup }: { shows: Show[]; onCleanup: (ids: st
         <Link href="/dashboard/library" className={`flex items-center gap-0.5 rounded text-[14px] font-medium ${FOCUS}`}>All <ChevronRight size={15} /></Link>
       </div>
       <ul className="mt-3 space-y-1">
-        {list.slice(0, 5).map((s) => (
+        {list.slice(0, 5).map((s) => {
+          const pic = showPicture(s);
+          return (
           <li key={s.id}>
             <Link href={`/dashboard/library?show=${s.id}`} className={`flex items-center gap-3 rounded-[12px] p-1.5 hover:bg-[#F6F7F8] ${FOCUS}`}>
-              <span className="relative aspect-video w-[56px] shrink-0 overflow-hidden rounded-[8px] bg-[#E3E5E8]">
-                {s.thumbnail && <Image src={`${API_BASE_URL}${s.thumbnail}`} alt="" fill sizes="56px" unoptimized className="object-cover" />}
+              <span className="relative aspect-video w-[56px] shrink-0 overflow-hidden rounded-[8px] bg-[#E3E5E8]" data-testid="show-picture">
+                {pic && <Image src={pic.startsWith('http') ? pic : `${API_BASE_URL}${pic}`} alt="" fill sizes="56px" unoptimized className="object-cover" />}
               </span>
               <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{s.name}</span>
               <span className="text-[13px] tabular-nums text-[#6B6F76]">{s.recordingCount}</span>
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {empty.length > 0 && (
         <div className="mt-3 rounded-[14px] bg-[#F6F7F8] p-3 text-[14px]">
