@@ -44,7 +44,8 @@ function checkRender(kind: EmailKind): void {
     check(/Stop |Manage email preferences/.test(m.html) && /Stop |Manage email preferences/.test(m.text), `${kind}: footer has the way to turn it off`);
   }
   const bad = sampleEmail(kind, { who: XSS, title: XSS, note: XSS });
-  check(!bad.html.includes('<script>') && (kind === 'email_change_taken' || bad.html.includes('&lt;script&gt;')), `${kind}: person-provided text is escaped`);
+  // email_change_taken and review_reply_confirm carry no person-provided text (the confirmation must say nothing about the work).
+  check(!bad.html.includes('<script>') && (kind === 'email_change_taken' || kind === 'review_reply_confirm' || bad.html.includes('&lt;script&gt;')), `${kind}: person-provided text is escaped`);
   check(!bad.html.includes('<title><script') && !/href="javascript:/i.test(bad.html), `${kind}: no markup in the title, no script links`);
 }
 
