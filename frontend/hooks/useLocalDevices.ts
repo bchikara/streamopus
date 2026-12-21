@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 
 import { logger } from '@/lib/logger';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
+import { deviceFailureOf } from '@/lib/streaming/joinErrors';
 
 /**
  * Turning your own camera and mic on and off, and getting them back when they
@@ -16,7 +17,8 @@ import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
  */
 
 export type LocalDevice = 'camera' | 'microphone';
-export interface DeviceNotice { device: LocalDevice; reason: 'lost' | 'blocked' }
+/** lost: stopped mid-call; blocked: permission refused; busy: could not start (in use by another app, or failed). */
+export interface DeviceNotice { device: LocalDevice; reason: 'lost' | 'blocked' | 'busy' }
 
 interface Options {
   managerRef: RefObject<LiveKitManager | null>;
@@ -54,7 +56,7 @@ export async function switchDevice(
     logger.error(`[LocalDevices] turning the ${device} ${on ? 'on' : 'off'} failed`, err as Error);
     if (on) {
       announce(device, false);
-      setNotice(() => ({ device, reason: 'blocked' }));
+      setNotice(() => ({ device, reason: err instanceof Error ? deviceFailureOf(err) : 'blocked' }));
     }
     return false;
   }
@@ -99,13 +101,35 @@ export function useLocalDevices(o: Options) {
   };
   const onDeviceLost = useCallback((device: LocalDevice) => lostRef.current(device), []);
 
+  /** A device did not start at join (LiveKitManager onDeviceFailed): off, with a notice and Try again; the call carries on. */
+  const failedRef = useRef<(device: LocalDevice, err: Error) => void>(() => {});
+  failedRef.current = (device: LocalDevice, err: Error) => {
+    logger.warn(`[LocalDevices] the ${device} did not start at join`, { name: err.name, error: err.message });
+    wanted.current[device] = false;
+    announce(device, false);
+    setDeviceNotice({ device, reason: deviceFailureOf(err) });
+  };
+  const onDeviceFailed = useCallback((device: LocalDevice, err: Error) => failedRef.current(device, err), []);
+
   return {
     toggleCamera,
     toggleMic,
     onDeviceLost,
+    onDeviceFailed,
     deviceNotice,
     /** Read what the person wants on (for a rejoin), or set it (at join). */
     wantedDevices: wanted,
+    /**
+     * A join starts: remember what the person wants on, and show exactly that until the join publishes
+     * (the manager's onLocalStreamsReady then sets the real state). A guest who joined without a camera
+     * or mic reads off even when the video server is never reached; a camera that is wanted reads on so
+     * its tile can say why there is no picture yet (components/studio/VideoServerStatus.tsx).
+     */
+    beginJoin: useCallback((want: Record<LocalDevice, boolean>) => {
+      wanted.current = { ...want };
+      setIsCameraOn(want.camera);
+      setIsMicOn(want.microphone);
+    }, [setIsCameraOn, setIsMicOn]),
     retryDevice: useCallback((device: LocalDevice) => { void setDevice(device, true); }, [setDevice]),
     dismissDeviceNotice: useCallback(() => setDeviceNotice(null), []),
   };

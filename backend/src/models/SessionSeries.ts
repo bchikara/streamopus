@@ -23,6 +23,8 @@ export interface ISessionSeries extends Document {
   kind: 'show' | 'meeting';
   /** Each date's meeting starting state (Session.meetingNotes); unset = notes on. */
   meetingNotes?: 'off' | 'on';
+  /** Where each date streams (Session.live.setupId, services/bookingSetup.ts): one of the booker's own setups; never on a meeting. */
+  setupId?: mongoose.Types.ObjectId;
   timezone: string;
   startTime: string;
   endTime: string;
@@ -48,6 +50,7 @@ const SessionSeriesSchema = new Schema<ISessionSeries>({
   description: { type: String, trim: true, maxlength: 2000 },
   kind: { type: String, enum: ['show', 'meeting'], default: 'show' },
   meetingNotes: { type: String, enum: ['off', 'on'] },
+  setupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
   timezone: { type: String, required: true },
   startTime: { type: String, required: true },
   endTime: { type: String, required: true },

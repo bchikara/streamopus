@@ -12,7 +12,7 @@ import {
 } from '@/lib/notifications/api';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
-import { FOCUS, FOCUS_INSET, MENU, ICON_BTN_SM } from '../ui';
+import { APPBAR_COUNT, APPBAR_ICON, FOCUS, FOCUS_INSET, MENU } from '../ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
@@ -34,6 +34,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   approval_request: CheckCircle2, approval_decision: CheckCircle2, upload_unfinished: CloudOff,
   engage_flagged: Flag, webhook_disabled: Webhook,
   post_failed: Send, account_reconnect: Link2Off, account_expiring: TimerReset, show_recap: ClipboardList, voice_consent: Mic, crm_sync_failed: Users, domain_check: Globe, review_link_locked: Lock,
+  approval_due: TimerReset, access_request: UserPlus, access_decision: UserPlus, show_shared: Users,
 };
 
 export function ago(iso: string, now = Date.now()): string {
@@ -163,10 +164,10 @@ export function NotificationBell() {
     <div ref={ref} className="relative">
       <button type="button" data-testid="notifications-bell" onClick={() => { setOpen((o) => !o); if (!open) retry(); }} aria-haspopup="dialog" aria-expanded={open}
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-        className={`relative ${ICON_BTN_SM}`}>
-        <Bell size={16} aria-hidden />
+        className={`relative ${APPBAR_ICON}`}>
+        <Bell size={16} className="max-md:h-5 max-md:w-5" aria-hidden />
         {unread > 0 && (
-          <span data-testid="notifications-count" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums">{unread > 9 ? '9+' : unread}</span>
+          <span data-testid="notifications-count" className={APPBAR_COUNT}>{unread > 9 ? '9+' : unread}</span>
         )}
       </button>
       {open && <Panel panelRef={panel} q={q} onOpen={openOne} onAllRead={() => read({ all: true })} onOlder={older} />}

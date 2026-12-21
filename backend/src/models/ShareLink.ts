@@ -41,8 +41,13 @@ export interface IShareLink extends Document {
   passVer?: number;
   /** Reviewers may download the file (collab-link-download-toggle). Off for new links; absent on older links = off (they never had a download button). */
   allowDownload?: boolean;
-  /** Export link that follows its edit's newest export, older ones selectable (collab-link-version-stack, services/review/versionStack.ts). New export links of an edit: on; older links: absent = their one export. */
+  /** Export link that follows its edit's newest export, older ones selectable (collab-link-version-stack, services/review/versionStack.ts). Opt-in when the link is made (off by default; absent = off): an unstacked link shows only its one export, and `?v=` for any other export is a 404. Review-preview links never stack. */
   stack?: boolean;
+  /**
+   * Exports the owner attached to an UNSTACKED link ("Add to this link", POST /api/shares/:id/versions):
+   * besides its own export, `?v=` may name only these. Same edit and owner, finished; at most MAX_VERSIONS.
+   */
+  versionIds?: mongoose.Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,6 +81,7 @@ const ShareLinkSchema = new Schema<IShareLink>({
   passVer: { type: Number, default: 0 },
   allowDownload: { type: Boolean },
   stack: { type: Boolean },
+  versionIds: { type: [{ type: Schema.Types.ObjectId, ref: 'Export' }], default: undefined },
 }, { timestamps: true });
 
 ShareLinkSchema.index({ ownerId: 1, recordingId: 1 });

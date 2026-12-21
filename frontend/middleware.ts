@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
+import { PROTECTED_PATHS } from '@/lib/auth/sessionRules';
 import { frameAncestorsFor } from '@/lib/embed/frame';
 import { appHosts, customPathServed, isCustomHost } from '@/lib/whiteLabel/look';
 import { hostVerified } from '@/lib/whiteLabel/hostCheck';
@@ -47,8 +48,7 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith('/embed/')) return embedResponse(pathname);
 
   // Protected routes that require authentication
-  const protectedRoutes = ['/dashboard', '/support', '/admin', '/dmca/counter'];
-  const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
+  const isProtectedRoute = PROTECTED_PATHS.some(route => pathname.startsWith(route));
 
   // Auth routes that should redirect to dashboard if already logged in
   const authRoutes = ['/signin', '/login', '/signup'];
@@ -67,7 +67,11 @@ export async function middleware(request: NextRequest) {
   }
 
   // If trying to access auth routes with token, check for redirect parameter
-  if (isAuthRoute && token) {
+  // Not when the page sent them here because the API refused that cookie
+  // (lib/auth/session.ts endSession): the cookie is stale, and bouncing back
+  // would loop. Signing in replaces it.
+  const expired = request.nextUrl.searchParams.get('expired') === 'true';
+  if (isAuthRoute && token && !expired) {
     // Same-site paths only (lib/auth/safeRedirect); anything else goes to the dashboard.
     const target = safeRedirect(request.nextUrl.searchParams.get('redirect'));
     return NextResponse.redirect(new URL(target, request.nextUrl.origin));

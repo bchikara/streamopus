@@ -6,6 +6,7 @@ import {
 } from '../controllers/adminUserController';
 import { deleteStaffWhatsNew, getStaffWhatsNew, postStaffWhatsNew } from '../controllers/prefsController';
 import { whatsNewStaffLimiter } from '../middleware/prefsLimits';
+import { getFunnel } from '../controllers/adminFunnelController';
 import { getCase, getCases, getReport, getReports, postCaseStep, postReportAction, postReportRestore } from '../controllers/adminTrustController';
 
 /**
@@ -29,6 +30,8 @@ router.post('/users/:id/plan', postPlan);
 router.post('/users/:id/refund', postRefund);
 router.post('/users/:id/view-as', postViewAs);
 router.get('/audit', getAudit);
+// The trial funnel (grow-funnel-analytics): aggregates only, audited.
+router.get('/funnel', getFunnel);
 
 router.get('/reports', getReports);
 router.get('/reports/:id', getReport);

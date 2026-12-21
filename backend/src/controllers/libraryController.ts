@@ -105,6 +105,11 @@ async function visibleShows(userId: string, recId: string | null, id: string): P
 
 async function loadLibrary(userId: string, showId?: string) {
   const projects = await scopedShows(userId);
+  // A show shared with the caller as a guest (services/access/guests.ts) opens by its id; it never joins the full list.
+  if (showId && !projects.some((p) => String(p._id) === showId) && (await canInProject(userId, showId, 'view'))) {
+    const shared = await Project.findById(showId).select('name').lean<{ _id: Id; name: string }>();
+    if (shared) projects.push(shared);
+  }
   const showName = new Map(projects.map((p) => [String(p._id), p.name]));
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
   // Pictures added in the editor (Recording.still) are editor media, not takes.

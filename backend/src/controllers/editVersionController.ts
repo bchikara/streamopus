@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { EditVersion } from '../models/EditVersion';
 import { ownedRecording } from '../services/editSource';
-import { sanitizeForTake } from '../services/editSources';
+import { sanitizeForTake, sourceIdsOf } from '../services/editSources';
 import { keepVersion, namedLimit } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
@@ -37,10 +37,11 @@ const summary = (v: VersionLean, currentHash: string) => ({
 });
 
 /** A document cleaned against the take as it is now, with only the caller's own sounds. */
-async function cleaned(edit: EditLean, raw: unknown, userId: string): Promise<EditDoc | null> {
+async function cleaned(edit: EditLean, raw: unknown, userId: string, stored = true): Promise<EditDoc | null> {
   const recording = await ownedRecording(String(edit.recordingId), userId);
   if (!recording) return null;
-  const clean = await sanitizeForTake(raw, recording);
+  // A version was checked when it was saved; the current edit's sources too (a guest keeps what members added).
+  const clean = await sanitizeForTake(raw, recording, { userId, keep: [...sourceIdsOf(edit.timeline), ...(stored ? sourceIdsOf(raw) : [])] });
   return clean.ok ? keepOwnSounds(clean.doc, userId, edit.userId ? String(edit.userId) : undefined) : null;
 }
 
@@ -89,7 +90,8 @@ export const createVersion = async (req: Request, res: Response): Promise<void> 
       res.status(409).json({ success: false, code: 'named-limit', message: `Your plan keeps up to ${limit} named versions of an edit. Delete one first.` });
       return;
     }
-    const doc = await cleaned(edit, auto ? body.doc : edit.timeline, userId);
+    // A document sent by the browser is never trusted for kept sources; only stored ones are.
+    const doc = await cleaned(edit, auto ? body.doc : edit.timeline, userId, !auto);
     if (!doc) { res.status(400).json({ success: false, message: 'That version could not be kept.' }); return; }
     const kept = await keepVersion(edit, userId, doc, name, auto);
     res.status(kept.made ? 201 : 200).json({ success: true, id: kept.id, made: kept.made });

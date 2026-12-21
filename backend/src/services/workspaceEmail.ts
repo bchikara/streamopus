@@ -24,3 +24,16 @@ export function workspaceInviteEmail(o: { inviter: string; workspace: string; ro
     footer: { why: `Sent by Cue for ${o.inviter} because they invited this address to a workspace. If you were not expecting it, you can ignore it.` },
   });
 }
+
+/** One show shared with an address that has no Cue account yet (Figma's and Descript's file invites): who, which show, what they can do. */
+export function showGuestEmail(o: { inviter: string; show: string; role: 'commenter' | 'editor'; link: string; email: string }): RenderedEmail {
+  const can = o.role === 'editor' ? 'You can watch it, comment and edit it.' : 'You can watch it and leave comments.';
+  return renderEmail(`${o.inviter} shared ${o.show} with you on Cue`, {
+    preheader: `${o.inviter} shared one show with you. ${can}`,
+    eyebrow: `${o.inviter} shared a show with you`,
+    heading: o.show,
+    paragraphs: [can, `You see only this show, not the rest of their workspace. Sign up or sign in with ${o.email} to open it.`],
+    button: { label: 'Open the show', href: o.link },
+    footer: { why: `Sent by Cue for ${o.inviter} because they shared a show with this address. If you were not expecting it, you can ignore it.` },
+  });
+}

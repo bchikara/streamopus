@@ -19,7 +19,7 @@ export function rovingKeyDown(
   const step = prev.includes(e.key) ? -1 : next.includes(e.key) ? 1 : 0;
   if (!step && e.key !== 'Home' && e.key !== 'End') return;
   const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(selector))
-    .filter((n) => !n.hasAttribute('disabled') && n.getAttribute('aria-disabled') !== 'true');
+    .filter((n) => !n.hasAttribute('disabled') && n.getAttribute('aria-disabled') !== 'true' && n.getClientRects().length > 0);
   if (items.length === 0) return;
   const at = items.findIndex((n) => n === document.activeElement || n.contains(document.activeElement));
   let to: number;

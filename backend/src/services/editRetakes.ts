@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { takeMarkSeconds } from './markerScope';
 import { Transcript } from '../models/Transcript';
 import { buildEditSource, type EditSource, type OwnedRecording } from './editSource';
-import { oneSource } from './editSources';
+import { oneSource, type SourceViewer } from './editSources';
 import { allPeaks, soundTracks } from './editCleanup';
 import { findRetakeGroups, type RetakeGroup } from '../utils/retakeFind';
 import { findDull, type DullStretch } from '../utils/tightenFind';
@@ -85,9 +85,9 @@ export async function sourceRetakes(source: EditSource): Promise<SourceRetakes> 
 export interface RetakesAnswer { main: SourceRetakes; sources: Array<SourceRetakes & { id: string }> }
 
 /** The take first, then every added source the caller named that belongs to the owner. */
-export async function retakesFor(recording: OwnedRecording, sourceIds: string[]): Promise<RetakesAnswer> {
+export async function retakesFor(recording: OwnedRecording, sourceIds: string[], viewer: SourceViewer): Promise<RetakesAnswer> {
   const started = Date.now();
-  const added = (await Promise.all(sourceIds.map((id) => oneSource(recording, id)))).filter((s): s is EditSource => s !== null);
+  const added = (await Promise.all(sourceIds.map((id) => oneSource(recording, id, viewer)))).filter((s): s is EditSource => s !== null);
   const take = await buildEditSource(recording);
   const [main, ...rest] = await Promise.all([take, ...added].map((s) => sourceRetakes(s)));
   logger.info('Retake suggestions', { recordingId: String(recording._id), ms: Date.now() - started, sources: added.length + 1, retakes: main.retakes.length, dull: main.dull.length });

@@ -37,6 +37,11 @@ export const EVENTS = {
   invite_sent: { from: 'server', props: { people: 'number', role: INVITE_ROLES }, about: 'Invites were emailed for a session.' },
   guest_joined: { from: 'server', props: {}, about: 'A guest joined a session for the first time (credited to the host).' },
   plan_changed: { from: 'server', props: { from: PLAN_IDS, to: PLAN_IDS, upgrade: 'boolean' }, about: 'The paid plan changed (upgrade, downgrade or back to Free).' },
+  email_verified: { from: 'server', props: {}, about: 'The account proved its email address (the sign-up link, or a password reset link), once per account.' },
+  media_added: { from: 'server', props: { video: 'boolean' }, about: 'A file was added as a take (upload, phone, link or cloud import; not AI avatar renders).' },
+  post_scheduled: { from: 'server', props: { posts: 'number' }, about: 'Posts were made in the composer, the Publisher or the public API (scheduled or sent now; posts = how many).' },
+  agent_task_run: { from: 'server', props: {}, about: 'An Ask Cue run finished and counted as a task (once per run).' },
+  went_read_only: { from: 'server', props: { reason: ['trial_ended', 'plan_ended'] }, about: 'The account became read-only: its trial ended without paying, or a paid plan ended (once per time).' },
   app_opened: { from: 'client', props: {}, about: 'A signed-in creator opened the app (counted once per day; the retention signal).' },
   invite_link_copied: { from: 'client', props: { role: INVITE_ROLES }, about: 'The guest or producer link was copied to send by hand.' },
 } as const satisfies Record<string, EventSpec>;

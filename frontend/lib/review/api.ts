@@ -49,13 +49,19 @@ export async function listShares(s: StreamRef): Promise<ShareLinkView[] | Failur
 }
 
 export async function makeShare(kind: 'take' | 'export', id: string, access: ShareAccess, expiresInDays: number | null, extra: { password?: string; allowDownload?: boolean; stack?: boolean } = {}): Promise<ShareLinkView | Failure> {
-  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true, ...(extra.stack === false ? { stack: false } : {}) })) as Body;
+  const b = (await api.post('/api/shares', { kind, id, access, expiresInDays, ...(extra.password ? { password: extra.password } : {}), allowDownload: extra.allowDownload === true, stack: extra.stack === true })) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link was not made. Try again.');
 }
 
 export async function changeShare(id: string, change: { access?: ShareAccess; expiresInDays?: number | null; password?: string | null; allowDownload?: boolean }): Promise<ShareLinkView | Failure> {
   const b = (await api.patch(`/api/shares/${id}`, change)) as Body;
   return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The link did not change. Try again.');
+}
+
+/** "Add to this link": a later export of the edit joins an unstacked link (the link owner only). */
+export async function addShareVersion(id: string, exportId: string): Promise<ShareLinkView | Failure> {
+  const b = (await api.post(`/api/shares/${id}/versions`, { exportId })) as Body;
+  return b.success !== false && b.share ? (b.share as ShareLinkView) : fail(b, 'The version was not added. Try again.');
 }
 
 export async function revokeShare(id: string): Promise<true | Failure> {

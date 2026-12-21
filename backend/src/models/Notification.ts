@@ -26,6 +26,9 @@ export const NOTIFICATION_KINDS = [
   'crm_sync_failed',
   // A verified custom or SSO domain's DNS records went missing, or Cue unverified it (services/domainRecheckNotice.ts).
   'domain_check',
+  // Collaboration: an approval is due tomorrow or overdue (services/approvals/dueReminders.ts), someone asks to see a show
+  // and the answer (services/access/requests.ts), a show was shared with you as a guest (services/access/guests.ts).
+  'approval_due', 'access_request', 'access_decision', 'show_shared',
   // Password entry on a review link was paused after too many wrong tries (services/review/linkPassword.ts).
   'review_link_locked',
 ] as const;
@@ -49,6 +52,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'crm_sync_failed',
   // A lapsed SSO domain stops requiring single sign-on; a lapsed custom domain takes public pages down (owners and admins).
   'domain_check',
+  // Collaboration (Ziflow and Filestage email due reminders; Figma and Google Drive email access requests and shares).
+  'approval_due', 'access_request', 'access_decision', 'show_shared',
   // Someone is guessing a review link's password: the owner should know at once (security review 2026-12-20).
   'review_link_locked',
 ];
@@ -66,6 +71,10 @@ export interface INotification extends Document {
   dedupeKey: string;
   /** Where a changing event stands (upload_unfinished: stalled, gaps, failed), so a later step retitles the line instead of adding one. */
   stage?: string;
+  /** Waiting for this person's batched email (utils/notifyBatch.ts, services/notifyDigest.ts). */
+  emailPending?: boolean;
+  /** The digest pass that took it (one send per line, never twice). */
+  digestClaim?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -80,6 +89,8 @@ const notificationSchema = new Schema<INotification>(
     read: { type: Boolean, default: false },
     dedupeKey: { type: String, required: true, maxlength: 200 },
     stage: { type: String, maxlength: 20 },
+    emailPending: { type: Boolean },
+    digestClaim: { type: String, maxlength: 40 },
   },
   { timestamps: true },
 );
@@ -87,6 +98,8 @@ const notificationSchema = new Schema<INotification>(
 notificationSchema.index({ userId: 1, dedupeKey: 1 }, { unique: true });
 notificationSchema.index({ userId: 1, _id: -1 });
 notificationSchema.index({ userId: 1, read: 1 });
+notificationSchema.index({ emailPending: 1, userId: 1, createdAt: 1 }, { partialFilterExpression: { emailPending: true } });
+notificationSchema.index({ digestClaim: 1 }, { sparse: true });
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: NOTIFICATION_TTL_SECONDS });
 
 export const Notification = mongoose.model<INotification>('Notification', notificationSchema);

@@ -1,7 +1,7 @@
 import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { rememberToken } from './rememberToken';
-import { expiresAt, renewAfter401, renewalDue, signedIn, userIdOf, type AuthView } from './sessionRules';
+import { afterSignInEnded, expiredSignInUrl, expiresAt, renewAfter401, renewalDue, signedIn, userIdOf, type AuthView } from './sessionRules';
 
 /**
  * Keeps a sign-in alive. The access token lasts 15 minutes; the server's
@@ -32,15 +32,20 @@ let ending = false;
 let cookieUser: string | null = null;
 let cookieExp: number | null = null;
 
-/** Pages where being signed out must not send anyone away (guests joining, signing in). */
-const STAY_ON = /^\/(signin|signup|join|forgot-password|reset-password|verify|verify-email|email-change)(\/|$)/;
-
-/** The server said the sign-in is over: clear it here and go to sign in, once. */
+/**
+ * The server said the sign-in is over: clear it here and on the server, then
+ * go to sign in, once. This holds when the page never learned who was signed
+ * in, too: a fresh load with an expired access cookie only ever sees 401s, and
+ * returning early then left /dashboard stuck on "Taking you to sign in" while
+ * middleware.ts bounced /signin back to /dashboard on the stale cookie.
+ */
 function endSession(): void {
-  if (ending || typeof window === 'undefined' || !signedIn(view())) return;
+  if (ending || typeof window === 'undefined') return;
   ending = true;
+  const { pathname, search } = window.location;
+  const next = afterSignInEnded(view(), pathname);
   // Read by the sign-in page, whichever redirect gets there first.
-  try { sessionStorage.setItem('cue:signed-out', 'expired'); } catch { /* private mode */ }
+  if (next === 'sign-in') { try { sessionStorage.setItem('cue:signed-out', 'expired'); } catch { /* private mode */ } }
   localStorage.removeItem('token');
   setCookieSession(null, null);
   window.dispatchEvent(new Event('auth-token-changed'));
@@ -49,8 +54,8 @@ function endSession(): void {
   const cleared = nativeFetch(`${apiOrigin()}/api/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => undefined);
   const capped = new Promise((resolve) => { window.setTimeout(resolve, 3000); });
   void Promise.race([cleared, capped]).then(() => {
-    if (STAY_ON.test(window.location.pathname)) { ending = false; return; }
-    window.location.replace('/signin?expired=true');
+    if (next === 'clear') { ending = false; return; }
+    window.location.replace(expiredSignInUrl(pathname, search));
   });
 }
 

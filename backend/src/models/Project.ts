@@ -85,8 +85,8 @@ export interface IRecording extends Document, ITrashed {
   name: string;
   duration: number;
   thumbnail?: string;
-  /** Random name of the public poster URL /api/stream/poster/<key> (services/posterUrl.ts). */
-  posterKey?: string;
+  /** Random name of the public poster URL /api/stream/poster/<key> (services/posterUrl.ts); posterPick 1 = frame checked for black (thumbnails/posterFrame.ts). */
+  posterKey?: string; posterPick?: number;
   videoUrl?: string; // Store video file path for playback
 
   // PHASE 3: Multi-participant support
@@ -190,6 +190,8 @@ export interface IExport extends Document {
   subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
   /** The show's intro and outro this export was asked with (utils/bookendRules.ts), copied at request time; `bookendAt`: where the edit starts in the finished file once added. */
   bookends?: ResolvedBookends; bookendAt?: number;
+  /** A "Send for review" preview (services/review/reviewPreview.ts): the link to make when it is ready, and the one made. */
+  reviewShare?: { access: 'comment' | 'view'; expiresInDays: number | null; linkId?: mongoose.Types.ObjectId; claimedAt?: Date };
   /** The edit's rev and document when the export was asked for: later saves do not change a running export. */
   rev?: number;
   doc?: unknown;
@@ -324,8 +326,8 @@ const RecordingSchema = new Schema<IRecording>(
     thumbnail: {
       type: String,
     },
-    // Random name of the public poster URL (services/posterUrl.ts); made on first read, renewed when the picture changes.
-    posterKey: { type: String },
+    // Random name of the public poster URL (services/posterUrl.ts); made on first read, renewed when the picture changes. posterPick: frame checked for black.
+    posterKey: { type: String }, posterPick: { type: Number },
     videoUrl: {
       type: String,
     },
@@ -478,6 +480,7 @@ const ExportSchema = new Schema<IExport>(
     subtitles: { type: { _id: false, sidecar: Boolean, track: Boolean, language: String }, default: undefined },
     subtitleCues: { type: [{ _id: false, start: Number, end: Number, text: String, speaker: String }], default: undefined, select: false },
     bookends: { type: Schema.Types.Mixed, default: undefined },
+    reviewShare: { type: Schema.Types.Mixed, default: undefined },
     bookendAt: { type: Number },
     rev: { type: Number },
     doc: { type: Schema.Types.Mixed },

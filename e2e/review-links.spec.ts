@@ -57,6 +57,9 @@ test('review links: live comments, password, download, internal comments, drawin
     await pb.goto(live.url);
     await expect(pa.getByTestId('review-title')).toBeVisible();
     await expect(pb.getByTestId('review-title')).toBeVisible();
+    // Both pages' sockets have joined the link's room (data-live="on"): from here every nudge arrives.
+    await expect(pa.getByTestId('review-page')).toHaveAttribute('data-live', 'on');
+    await expect(pb.getByTestId('review-page')).toHaveAttribute('data-live', 'on');
     await pa.getByTestId('reviewer-name').fill('Ana Live');
     await pa.getByTestId('comment-box').locator('textarea').fill('E2E live: shows up on the other page');
     await pa.getByTestId('comment-box-send').click();

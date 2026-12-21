@@ -11,6 +11,8 @@ export interface SeriesView {
   name: string;
   description: string;
   kind: 'show' | 'meeting';
+  /** Where each date streams (one of the booker's own setups), or null: picked at Go live. */
+  setupId?: string | null;
   timezone: string;
   startTime: string;
   endTime: string;
@@ -32,6 +34,8 @@ export interface SeriesInput {
   kind?: 'show' | 'meeting';
   /** Each date's meeting starting state (mtg-plain-call). */
   meetingNotes?: 'off' | 'on';
+  /** "Streams to" for every date (shows only): a setup id, or '' for none. Absent = leave as is. */
+  setupId?: string;
   invitees: Array<{ email: string; role: 'guest' | 'audience' | 'producer' }>;
   repeat: { freq: RepeatFreq; count?: number; until?: string };
 }

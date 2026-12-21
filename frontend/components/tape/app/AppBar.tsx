@@ -1,21 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, Shield, Wand2, type LucideIcon } from 'lucide-react';
+import { Clapperboard, House, LibraryBig, LifeBuoy, Search, Send, Wand2, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
-import { isSupportStaff } from '@/lib/support/inboxApi';
-import { useAuth } from '@/contexts/auth';
 import { useGlobalSearch } from './GlobalSearch';
 import type { Command } from '../home/CommandK';
-import { Avatar } from '@/components/cue/Avatar';
-import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
 import { NotificationBell } from './NotificationBell';
 import { WhatsNew } from './WhatsNew';
-import { useFocusScope } from '@/lib/a11y/useFocusScope';
-import { rovingKeyDown } from '@/lib/a11y/roving';
+import { AccountMenu } from './AccountMenu';
 import { FOCUS, FOCUS_INSET } from '../ui';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { TwoStepRequiredNote } from './TwoStepRequiredNote';
@@ -40,24 +33,32 @@ export type Place = 'today' | 'library' | 'publish' | 'tools' | 'setups';
 
 const PLACES: ReadonlyArray<{ place: Place; href: string; label: string; Icon: LucideIcon }> = [
   { place: 'today', href: '/dashboard', label: 'Today', Icon: House },
-  { place: 'library', href: '/dashboard/library', label: 'Library', Icon: Library },
+  { place: 'library', href: '/dashboard/library', label: 'Library', Icon: LibraryBig },
   { place: 'publish', href: '/dashboard/publish', label: 'Publish', Icon: Send },
   { place: 'tools', href: '/dashboard/tools', label: 'Tools', Icon: Wand2 },
   { place: 'setups', href: '/dashboard/setups', label: 'Setups', Icon: Clapperboard },
 ];
 
-/** `commands`: extra ⌘K entries for this page (a recording's own tools). */
+/**
+ * `commands`: extra ⌘K entries for this page (a recording's own tools).
+ *
+ * Below md (owner, 2026-12-21: "too much crowded on mobile") the bar keeps four
+ * things, as Slack, Linear and Notion do on phones: the workspace (it stands in
+ * for the wordmark when there is one, globals.css [data-app-bar]), Search (⌘K,
+ * which also takes "Ask Cue: ..."), notifications and the account. Ask Cue,
+ * Getting started, What's new and Talk to a person move into the account menu
+ * (AccountMenu.tsx), the sheet behind the avatar in Linear's and Instagram's
+ * phone apps; their panels stay mounted here and open from those rows. Every
+ * phone icon is the same bare 44 px button (APPBAR_ICON).
+ */
 export function AppBar({ current, onSearch, commands }: { current?: Place; onSearch?: () => void; commands?: Command[] }) {
   return (
     <>
-      {/* Phones: solid white, no blur. A blurred bar is the containing block for position:fixed children, and below 640 px the
-          notifications, What's new and Getting started panels are fixed sheets (they were sized and stacked by the 65 px bar). */}
-      <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white sm:bg-white/90 sm:backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
+      {/* Phones: solid white, no blur. A blurred bar is the containing block for position:fixed children (sheets opened from the bar). */}
+      <header data-app-bar className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white sm:bg-white/90 sm:backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-1 px-4 max-md:pr-2 md:gap-4 md:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
-            {/* Phones: the red dot alone (as YouTube Studio and Linear mobile show a mark, not the name, beside a crowded bar). The full
-                wordmark plus the workspace switcher and seven icons ran 43 px past 390 px and sat on top of Search. */}
-            <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px] max-sm:p-2" nameClassName="max-sm:sr-only" /></Link>
+            <Link href="/" aria-label="Cue home" data-app-wordmark className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
             <WorkspaceSwitcher />
             <nav aria-label="Studio" className="hidden items-center gap-2.5 whitespace-nowrap text-[15px] text-[#4A4E55] md:flex lg:gap-6">
               {PLACES.map((p) => (
@@ -65,10 +66,10 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
               ))}
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 md:gap-2 lg:gap-3">
+          <div className="flex shrink-0 items-center gap-0.5 md:gap-2 lg:gap-3">
             {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton commands={commands} />}
-            {/* Ask Cue, the agent (components/tape/agent/AskCuePanel.tsx): also from ⌘K and a recording's "Turn into posts". */}
-            <AskCueButton />
+            {/* Ask Cue, the agent (components/tape/agent/AskCuePanel.tsx): also from ⌘K and a recording's "Turn into posts". On phones, from the account menu. */}
+            <div className="max-md:hidden"><AskCueButton /></div>
             <ChecklistLauncher />
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
             {/* Below 1024 px it is in the account menu ("Talk to a person"): with the places in the bar at 768 px, or the workspace
@@ -90,28 +91,33 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
 }
 
 /**
- * The four places at phone width, as a tab bar along the bottom: YouTube Studio
+ * The places at phone width, as a tab bar along the bottom: YouTube Studio
  * (2021: Dashboard, Content, Analytics and Comments moved out of the top-left
  * menu into a bottom bar), Linear Mobile (2025 redesign: a bottom toolbar for
  * the main areas) and Notion's phone bar. The places stay one tap away and in
- * thumb reach, each with a label under its icon; the top bar keeps the logo,
- * search, alerts and account. A hamburger menu was rejected: it hides the
- * places a phone user switches between most. Selected is the tape black pill.
- * Each tab is a fifth of the bar (78 px at 390 px) and 56 px tall (44 px
- * minimum). Below 768 px (md), since five places and the Getting started
- * launcher no longer fit the top bar between 640 and 768 px.
- * `data-app-tabs` lets globals.css keep page ends and bottom notices clear.
+ * thumb reach, each with a label under its icon. A hamburger menu was
+ * rejected: it hides the places a phone user switches between most.
+ *
+ * Look (owner, 2026-12-21: the black-bordered bar with a black pill "doesn't
+ * look good"): Material 3's navigation bar and the iOS tab bar. A 1 px light
+ * divider like the top bar's, every icon the same size and stroke, the current
+ * place marked by a soft lime pill behind its icon (Material 3's active
+ * indicator) with a black label, the others grey. Each tab is a fifth of the
+ * bar (78 px at 390 px), 57 px plus the 1 px divider, above the home indicator
+ * (env(safe-area-inset-bottom)). Below 768 px (md), since five places no
+ * longer fit the top bar between 640 and 768 px. `data-app-tabs` lets
+ * globals.css keep page ends and bottom notices clear (--app-tabs: 58 px).
  */
 function PhoneTabs({ current }: { current?: Place }) {
   return (
-    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3E5E8] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       <ul className="grid grid-cols-5">
         {PLACES.map(({ place, href, label, Icon }) => {
           const on = current === place;
           return (
             <li key={place}>
-              <Link href={href} aria-current={on ? 'page' : undefined} className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${on ? 'font-semibold text-black' : 'text-[#4A4E55]'} ${FOCUS_INSET}`}>
-                <span aria-hidden className={`grid h-7 w-11 place-items-center rounded-full ${on ? 'bg-black text-white' : ''}`}><Icon size={18} strokeWidth={on ? 2.25 : 1.75} /></span>
+              <Link href={href} aria-current={on ? 'page' : undefined} className={`flex h-[57px] flex-col items-center justify-center gap-1 text-[12px] leading-none ${on ? 'font-semibold text-black' : 'font-medium text-[#4A4E55]'} ${FOCUS_INSET}`}>
+                <span aria-hidden className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${on ? 'bg-[#C7F000]/60' : ''}`}><Icon size={20} strokeWidth={1.9} /></span>
                 {label}
               </Link>
             </li>
@@ -122,52 +128,10 @@ function PhoneTabs({ current }: { current?: Place }) {
   );
 }
 
-/** The account menu (Linear, Figma): who you are, Settings, Help & guides (the how-to-connect guides), support chat, Sign out; the support inbox for the Cue team. */
-function AccountMenu() {
-  const { user } = useUserProfile();
-  const [staff, setStaff] = useState(false);
-  useEffect(() => { if (user) void isSupportStaff().then(setStaff); }, [user]);
-  const { logout } = useAuth();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open]);
-  const menu = useFocusScope(open, () => setOpen(false), { trap: false });
-  const item = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] focus-visible:bg-[#F6F7F8] ${FOCUS_INSET}`;
-  return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" className={`rounded-full ${FOCUS}`}>
-        <Avatar name={user?.name || 'You'} src={user?.picture} size="sm" />
-      </button>
-      {open && (
-        <div ref={menu} role="menu" aria-label="Account" onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute right-0 top-full z-40 mt-2 w-64 rounded-[16px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
-          <div className="px-3 pb-2 pt-1.5">
-            <p className="truncate text-[15px] font-semibold">{user?.name}</p>
-            <p className="truncate text-[13px] text-[#6B6F76]">{user?.email}</p>
-          </div>
-          <div className="border-t border-[#E3E5E8] pt-1.5">
-            <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} aria-hidden /> Settings</Link>
-            <Link role="menuitem" href="/help/connect" onClick={() => setOpen(false)} className={item}><BookOpen size={15} aria-hidden /> Help &amp; guides</Link>
-            <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Talk to a person</button>
-            {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
-            {staff && <Link role="menuitem" href="/admin" onClick={() => setOpen(false)} className={item}><Shield size={15} aria-hidden /> Admin</Link>}
-            <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function SearchButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-label="Search" className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] sm:px-3 ${FOCUS}`}>
-      <Search size={15} aria-hidden /> <span className="hidden lg:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium lg:inline">⌘K</kbd>
+    <button type="button" onClick={onClick} aria-label="Search" className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] max-md:h-11 max-md:w-11 max-md:justify-center max-md:border-0 max-md:p-0 max-md:text-black md:px-3 ${FOCUS}`}>
+      <Search size={15} className="max-md:h-5 max-md:w-5" aria-hidden /> <span className="hidden lg:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium lg:inline">⌘K</kbd>
     </button>
   );
 }

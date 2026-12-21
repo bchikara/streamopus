@@ -1,7 +1,7 @@
 import { execFile } from 'child_process';
 import { ffArgs } from '../../utils/ffmpegInput';
 import {
-  PAIR_GAP_SEC, SAMPLE_H, SAMPLE_W, pickTop, rankSamples, sampleFrom, sampleTimes,
+  PAIR_GAP_SEC, SAMPLE_H, SAMPLE_W, isDarkFrame, pickTop, posterTimes, rankSamples, sampleFrom, sampleTimes,
   type Candidate, type Sample, type ScoreContext,
 } from '../../utils/thumbScore';
 
@@ -36,6 +36,15 @@ export async function readSample(input: string, t: number): Promise<Sample | nul
   return sampleFrom(t, new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
 }
 
+/** One still picture (a stored JPEG poster) as one small sample: no fps filter, which gives a lone image no frame. */
+export async function readStill(input: string): Promise<Sample | null> {
+  const raw = await ffmpegBuffer([
+    '-hide_banner', '-loglevel', 'error', '-i', input, '-frames:v', '1',
+    '-vf', `scale=${SAMPLE_W}:${SAMPLE_H}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
+  ]);
+  return sampleFrom(0, new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
+}
+
 /** Runs `fn` over `items`, `limit` at a time, in order. */
 async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -64,6 +73,18 @@ export async function pickFrames(input: string, startSec: number, endSec: number
   const samples = await sampleRange(input, startSec, endSec);
   const gap = Math.max(1, Math.min(8, (endSec - startSec) / 20));
   return { candidates: pickTop(rankSamples(samples, ctx), 6, gap), sampled: samples.length };
+}
+
+/** A take's poster time: the first of `posterTimes` whose frame is not black, else the brightest tried, else 0 (thumbnails/posterFrame.ts). */
+export async function pickPosterTime(input: string, durationSec: number): Promise<number> {
+  let best: { t: number; b: number } | null = null;
+  for (const t of posterTimes(durationSec)) {
+    const s = await readSample(input, t).catch(() => null);
+    if (!s) continue;
+    if (!isDarkFrame(s.stats)) return t;
+    if (!best || s.stats.brightness > best.b) best = { t, b: s.stats.brightness };
+  }
+  return best?.t ?? 0;
 }
 
 /** One full-size frame as PNG (for drawing) to a file. */

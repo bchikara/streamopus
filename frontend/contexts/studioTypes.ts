@@ -81,6 +81,8 @@ export interface StudioState {
   maxRetries: number;
   /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
   deviceNotice: DeviceNotice | null;
+  /** The last join could not reach the video server (LiveKit): the tile and the indicator say so, with Try again. */
+  videoServerUnreachable: boolean;
 }
 
 /** The studio's actions, read with useStudioActions(): one object for the provider's lifetime, never a new one. */
@@ -109,6 +111,8 @@ export interface StudioActions {
   /** Use another camera or mic. Not during a take. */
   switchDevice: (kind: 'camera' | 'microphone', deviceId: string) => Promise<void>;
   retryDevice: (device: LocalDevice) => void;
+  /** Try the video server again now (hooks/useAutoRejoin.ts retryNow). */
+  retryConnection: () => void;
   dismissDeviceNotice: () => void;
   toggleRaiseHand: () => void;
   sendReaction: (emoji: string) => void;

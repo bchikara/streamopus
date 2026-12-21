@@ -9,6 +9,9 @@ import { api, findVideoTake } from './support/editor';
  * by keyboard, and the page ends above the bar. At 768 px they are back in the top bar, all visible, and there is no
  * bottom bar. Every app page with the bar is checked at both widths, with no sideways scrolling. Screenshots go to the
  * test's output folder (E2E_SHOTS=<dir> copies them there too).
+ * At 390 px the top bar holds four targets, each 44 px (workspace or wordmark, Search, notifications, account); Ask Cue,
+ * Getting started, What's new and Talk to a person are in the account menu, and Talk to a person opens a full-height
+ * sheet over the tab bar (owner, 2026-12-21).
  */
 
 const PLACES = ['Today', 'Library', 'Publish', 'Tools', 'Setups'];
@@ -31,7 +34,7 @@ async function shot(page: Page, name: string): Promise<void> {
 
 async function open(page: Page, path: string): Promise<void> {
   await page.goto(path);
-  await expect(page.locator('header').getByRole('link', { name: 'Cue home' })).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('header').getByRole('button', { name: 'Account menu' })).toBeVisible({ timeout: 120_000 });
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.waitForTimeout(400);
 }
@@ -97,12 +100,64 @@ async function phoneChecks(page: Page, path: string, current: string | undefined
     expect(box.y + box.height).toBeLessThanOrEqual(844 + 0.5);
   }
   if (current) await expect(tabs.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', 'page');
+  await topBarChecks(page, path);
   // The page ends above the bar: at the bottom of the page, nothing of the page is under it.
   const bar = (await tabs.boundingBox())!;
   const pad = await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom));
   expect(pad).toBeGreaterThanOrEqual(bar.height - 0.5);
   await shot(page, `phone-${name}`);
 }
+
+/** The phone top bar: at most four things to tap, every one 44 px, none clipped. */
+async function topBarChecks(page: Page, path: string): Promise<void> {
+  const targets = await page.locator('header[data-app-bar]').locator('a, button').evaluateAll((els) => els
+    .filter((el) => el.getClientRects().length > 0 && !el.closest('[role="dialog"], [role="menu"]'))
+    .map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? '', w: r.width, h: r.height, right: r.right }; }));
+  expect(targets.length, `${path}: top bar targets ${targets.map((t) => t.name).join(', ')}`).toBeLessThanOrEqual(4);
+  for (const t of targets) {
+    if (t.name === 'Cue home') continue; // the wordmark, shown only when there is no workspace
+    expect(Math.min(t.w, t.h), `${path}: ${t.name} is 44 px to tap`).toBeGreaterThanOrEqual(44);
+    expect(t.right, `${path}: ${t.name} is cut off`).toBeLessThanOrEqual(390);
+  }
+}
+
+test('phone account menu holds Ask Cue, Getting started, help and support; support opens as a full-height sheet', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '/dashboard/library');
+  for (const id of ['appbar-ask-cue', 'appbar-talk-to-person', 'checklist-launcher', 'whats-new-button']) await expect(page.getByTestId(id)).toBeHidden();
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  const menu = page.getByRole('menu', { name: 'Account' });
+  for (const name of ['Ask Cue', 'Help & guides', 'Talk to a person', 'Settings', 'Sign out']) await expect(menu.getByRole('menuitem', { name })).toBeVisible();
+  const checklist = menu.getByTestId('account-checklist');
+  if (await checklist.count()) await expect(checklist).toHaveAccessibleName(/^Getting started, \d of \d done$/);
+  await shot(page, 'phone-account-menu');
+  // Getting started opens from its row, never by itself.
+  if (await checklist.count()) {
+    await checklist.click();
+    await expect(page.getByTestId('checklist-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Account menu' }).click();
+  }
+
+  await menu.getByRole('menuitem', { name: 'Talk to a person' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Talk to a person' });
+  await expect(sheet).toBeVisible();
+  const box = (await sheet.boundingBox())!;
+  expect(box.x).toBeLessThanOrEqual(0.5);
+  expect(box.y).toBeLessThanOrEqual(0.5);
+  expect(box.width).toBeGreaterThanOrEqual(389.5);
+  expect(box.height).toBeGreaterThanOrEqual(843.5);
+  // Nothing of the tab bar shows over or through the sheet, and the composer is on screen.
+  expect(await page.evaluate(() => !!document.elementFromPoint(195, 838)?.closest('[data-testid="support-panel"]'))).toBe(true);
+  const send = sheet.getByRole('button', { name: 'Send' });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await expect(send).toBeDisabled();
+  expect(await send.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await shot(page, 'phone-support-sheet');
+  await sheet.getByRole('button', { name: 'Close support chat' }).click();
+  await expect(sheet).toBeHidden();
+});
 
 test('app bar at 390 px: places in a bottom tab bar on every app page, keyboard reachable', async ({ page }) => {
   test.setTimeout(600_000);

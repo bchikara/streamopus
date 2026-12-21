@@ -55,6 +55,14 @@ export const BTN_DANGER_SM = `inline-flex items-center justify-center gap-1.5 ro
 export const ICON_BTN = `grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`;
 export const ICON_BTN_SM = `grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-40 ${TAP} ${FOCUS}`;
 /**
+ * An icon button in the app bar. From md up it is ICON_BTN_SM (outlined, 36 px). Below md it is a bare 44 px icon,
+ * as the iOS navigation bar and Material 3 top app bar draw their actions: outlines on four round buttons in a
+ * 390 px bar read as a row of chips (owner, 2026-12-21: "too much crowded on mobile").
+ */
+export const APPBAR_ICON = `${ICON_BTN_SM} max-md:h-11 max-md:w-11 max-md:border-0 max-md:bg-transparent max-md:hover:bg-[#F6F7F8]`;
+/** A count on an app bar icon: small, tucked into the button's corner so it never covers the glyph (iOS badge, Linear's inbox count). */
+export const APPBAR_COUNT = 'pointer-events-none absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums max-md:ring-2 max-md:ring-white max-md:right-0.5 max-md:top-0.5 max-md:min-w-4 max-md:text-[10px] max-md:leading-4';
+/**
  * Button order (one rule for dialogs and inline forms, as macOS, Linear and
  * Stripe do): the secondary action (Cancel) first, the main action last, on
  * the right of the row (`justify-end`). New podcast, Quote card, comment and

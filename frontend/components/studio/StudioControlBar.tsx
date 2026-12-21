@@ -28,6 +28,12 @@ import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 import { AutoFrameMenuItem } from '@/components/studio/effects/AutoFrameToggle';
 import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
+import { useVideoServer } from '@/components/studio/VideoServerStatus';
+import { useRecording } from '@/contexts/RecordingContext';
+import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { endForEveryone } from '@/lib/studio/endFlow';
+import { EndingScreen } from '@/components/studio/EndingScreen';
+import { logger } from '@/lib/logger';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -206,12 +212,14 @@ const SIGNAL: Record<string, { bars: number; label: string }> = {
 
 /** Your connection as four bars with a word, in the dock's style; red only when it is really poor. */
 export function Signal({ quality, state, rtt, loss }: { quality: string; state: string; rtt?: number; loss?: number }) {
-  const reconnecting = state === 'reconnecting' || state === 'connecting';
-  const s = reconnecting ? { bars: 0, label: state === 'reconnecting' ? 'Reconnecting' : 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
+  const { unreachable } = useVideoServer();
+  // Down while the video server cannot be reached says so (components/studio/VideoServerStatus.tsx), never a silent "Joining".
+  const reconnecting = state === 'reconnecting' || state === 'connecting' || (state === 'disconnected' && unreachable);
+  const s = unreachable && state !== 'connected' ? { bars: 0, label: 'Can’t connect' } : reconnecting ? { bars: 0, label: state === 'reconnecting' ? 'Reconnecting' : 'Joining' } : SIGNAL[quality] ?? { bars: 3, label: 'Good' };
   const bad = !reconnecting && s.bars <= 1;
   // Calm by default (Meet/Zoom): nothing to see while the connection is fine.
   if (!reconnecting && s.bars >= 3) return null;
-  const title = `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
+  const title = unreachable && state !== 'connected' ? 'Can’t reach the video server. Trying again.' : `Connection: ${s.label}${rtt ? ` · ${Math.round(rtt)} ms` : ''}${loss ? ` · ${loss.toFixed(1)}% lost` : ''}`;
   return (
     <div className="flex flex-col items-center gap-1" title={title} role="img" aria-label={title}>
       <span className="flex h-11 items-end gap-[3px] pb-3 max-sm:items-center max-sm:pb-0">
@@ -346,6 +354,8 @@ export function LeaveControl(p: LeaveControlProps) {
   const live = useLiveStatus(p.sessionId ?? '', Boolean(p.isHost));
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const recording = useRecording();
   const leave = async () => {
     setOpen(false);
     // The host leaving starts the host-away wait (backend services/hostPresence.ts): a producer keeps the show going, otherwise it ends after a few minutes.
@@ -359,12 +369,24 @@ export function LeaveControl(p: LeaveControlProps) {
     setOpen(false);
     const waiting = endSessionUploadWarning(p.stillUploading ?? []);
     const ok = await confirm(endConfirm(live, waiting));
-    // The recap after the show (Riverside's post-recording screen), not Today: uploads, clips, next steps.
-    if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push(p.sessionId ? `/dashboard/recap/${p.sessionId}` : '/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
+    if (!ok) return;
+    // Ending at once (lib/studio/endFlow.ts): nothing slow is waited for; the recap after the show (Riverside's post-recording screen).
+    setEnding(true);
+    endForEveryone({
+      sessionId: p.sessionId,
+      emitEnd: (id, answered) => { p.socket?.timeout(5000).emit('end-session', id, (err: Error | null, reply: unknown) => answered(err ? { ok: false } : reply)); },
+      // The host left the socket room before the server's recording-stopped could reach it: stop this browser's take here.
+      stopOwnRecording: () => (recording.isRecording ? recording.stopRecording() : recordingOrchestrator.stop()),
+      leave: p.leaveSession,
+      navigate: (path) => router.push(path),
+      log: (message, data) => logger.info(message, data),
+    });
+    p.onShowToast('success', 'Session ended for everyone');
   };
   return (
     <div className="relative">
       {dialog}
+      {ending && <EndingScreen />}
       <DockButton label={p.isHost ? 'End' : 'Leave'} danger icon={<PhoneOff size={19} />} onClick={p.isHost ? () => setOpen((v) => !v) : () => void leave()} title={p.isHost ? 'Leave or end the session' : 'Leave session'}>
         <Popover open={open} onClose={() => setOpen(false)} align="right">
           <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">Come back within a few minutes</span></span></button>

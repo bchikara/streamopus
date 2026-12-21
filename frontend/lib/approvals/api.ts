@@ -8,7 +8,7 @@ import { getData } from '@/lib/net/loadError';
  */
 
 export type ApprovalStatus = 'draft' | 'in_review' | 'changes_requested' | 'approved';
-export type ApprovalKind = 'export' | 'take';
+export type ApprovalKind = 'export' | 'take' | 'post';
 export type Decision = 'approved' | 'changes_requested';
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = { draft: 'Draft', in_review: 'In review', changes_requested: 'Changes requested', approved: 'Approved' };
@@ -16,6 +16,8 @@ export const STATUS_LABEL: Record<ApprovalStatus, string> = { draft: 'Draft', in
 export interface ApprovalView {
   kind: ApprovalKind; targetId: string; status: ApprovalStatus; label: string; round: number; locked: boolean;
   requestedBy: { id: string; name: string } | null; requestedAt: string | null; note: string; viaLink: boolean;
+  /** Due date of this round (ISO), and whether it passed while still waiting. */
+  dueAt?: string | null; overdue?: boolean;
   approvers: Array<{ userId: string; name: string; decision: 'pending' | Decision; note?: string; at?: string }>;
   links: Array<{ name: string; decision: Decision; note?: string; at: string }>;
   history: Array<{ action: 'requested' | Decision | 'withdrawn' | 'reopened'; name: string; note?: string; round: number; at: string }>;
@@ -46,7 +48,7 @@ async function send(path: string, body: unknown): Promise<Sent> {
   return page ? { ok: true, page } : { ok: false, message: 'That did not work. Try again.' };
 }
 
-export const requestApproval = (kind: ApprovalKind, id: string, input: { approvers: string[]; viaLink: boolean; note: string }) => send(at(kind, id), input);
+export const requestApproval = (kind: ApprovalKind, id: string, input: { approvers: string[]; viaLink: boolean; note: string; dueAt?: string | null }) => send(at(kind, id), input);
 export const decide = (kind: ApprovalKind, id: string, decision: Decision, note: string) => send(`${at(kind, id)}/decision`, { decision, note });
 export const withdraw = (kind: ApprovalKind, id: string) => send(`${at(kind, id)}/withdraw`, {});
 export const reopen = (kind: ApprovalKind, id: string, note: string) => send(`${at(kind, id)}/reopen`, { note });

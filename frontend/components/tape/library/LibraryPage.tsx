@@ -31,6 +31,8 @@ import { libraryToPublish } from '@/lib/nav/oldRoutes';
 import { groupUploadLine, safetyLine } from '@/lib/recording/takeUploadView';
 import { QuickActions } from '../tools/QuickActions';
 import { DropFile } from '../tools/DropFile';
+import { ShareShowButton } from '../access/ShareShow';
+import { OtherShow, SharedWithYou } from '../access/SharedShows';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -76,12 +78,10 @@ function ItemNote({ item }: { item: LibraryItem }) {
   return <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />;
 }
 
+/** Show, people, when; the show is left out when it is named like the row's title (a one-take show), so the line never repeats the title. */
 function Meta({ item }: { item: LibraryItem }) {
-  return (
-    <span className="block truncate text-[14px] text-[#6B6F76]">
-      {item.showName}{item.people.length ? ` · ${item.people.join(', ')}` : ''} · {when(item.at)}
-    </span>
-  );
+  const parts = [item.showName.trim() === item.name.trim() ? '' : item.showName, item.people.join(', '), when(item.at)].filter(Boolean);
+  return <span className="block truncate text-[14px] text-[#6B6F76]">{parts.join(' · ')}</span>;
 }
 
 /** Results that came by themselves (automatic transcript and clips): said on the row, where people land. */
@@ -180,6 +180,8 @@ export function LibraryPage() {
     return (data?.items ?? []).filter((i) => (!show || i.showId === show) && (!needle || `${i.name} ${i.showName} ${i.people.join(' ')}`.toLowerCase().includes(needle)));
   }, [data, show, q]);
   const shows = (data?.shows ?? []).filter((s) => s.sessions > 0);
+  // A show picked by id that is not one of yours: shared with you as a guest, or Request access (components/tape/access/).
+  const mine = !show || (data?.shows ?? []).some((s) => s.id === show);
   // The views are tabs of one Library, not their own pages (see EditsView for why).
   const router = useRouter();
   const pathname = usePathname();
@@ -220,7 +222,9 @@ export function LibraryPage() {
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
               : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Your podcast feeds and their episodes.</p>
-              : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
+              // While loading, a bar of the line's height keeps the tabs where they will stay (no 30 px drop when the count lands).
+              : data ? <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>
+              : <p aria-hidden className="mt-2 text-[16px]"><span className="inline-block h-[1em] w-[220px] max-w-full animate-pulse rounded bg-[#F1F2F4] align-middle" /></p>}
           </div>
           <div ref={tabsRef} role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`max-w-full shrink-0 overflow-x-auto ${SEGMENTED}`}>
             {material.map(tabButton)}
@@ -258,15 +262,18 @@ export function LibraryPage() {
                 </li>
               ))}
             </ul>
+            <SharedWithYou selected={show} onPick={setShow} />
           </nav>
 
           <section aria-label="Sessions">
             {/* The picked show's intro and outro (ShowBookends.tsx), used on its exports and episodes. */}
-            {show && data && <ShowBookends key={show} showId={show} showName={data.shows.find((x) => x.id === show)?.name ?? 'this show'} items={data.items} />}
+            {show && data && mine && <div className="mb-3 flex justify-end"><ShareShowButton projectId={show} name={data.shows.find((x) => x.id === show)?.name ?? 'this show'} /></div>}
+            {show && data && mine && <ShowBookends key={show} showId={show} showName={data.shows.find((x) => x.id === show)?.name ?? 'this show'} items={data.items} />}
             {trashed.length > 0 && <TrashedNotice ids={trashed} onUndone={reload} onOpenTrash={() => pickTab('trash')} />}
             {data && libQ.error && libQ.error.kind !== 'offline' && <StaleNote what="your library" onRetry={reload} busy={libQ.busy} />}
             {data && data.items.length > 0 && <div className="mb-4"><DropFile compact /></div>}
-            {failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />
+            {show && data && !mine ? <OtherShow key={show} showId={show} render={(its) => <ul className="-mx-2 space-y-1">{its.map((i) => <Row key={i.key} item={i} selected={false} />)}</ul>} />
+              : failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />
               : !data ? <RowsSkeleton label="Loading your library" rows={6} />
                 : items.length === 0 ? (
                   data.items.length === 0

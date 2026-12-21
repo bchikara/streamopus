@@ -117,6 +117,8 @@ const CANVAS_MODES = [
 ] as const;
 const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 } as const;
 
+const NO_STREAMS = new Map<string, MediaStream>();
+
 /** `studio`: opened inside the live studio (StudioSceneEditor), saving through the session and saying what is on air. */
 export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, brand = DEFAULT_BRAND, studio }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number; brand?: Brand; studio?: StudioEditing }) {
   const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, CANVAS_MODES.length - 1);
@@ -124,7 +126,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   useEffect(() => { void listTemplates().then(setMine); }, []);
   const format = CANVAS_MODES[canvasMode].format;
   const w = useWorkspace(setupId, initial, firstScene, rev, format, studio ? { saveUrl: `/api/sessions/${studio.sessionId}/scenes`, inPlace: true } : {});
-  const local = useLocalSources(w.doc.scenes);
+  const local = useLocalSources(w.doc.scenes, studio ? studio.streams ?? NO_STREAMS : undefined);
   const [adding, setAdding] = useState(false);
   const [templates, setTemplates] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);

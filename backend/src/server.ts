@@ -33,6 +33,7 @@ import scimRoutes from './routes/scimRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import { guestAiGate } from './middleware/guestAiGate';
 import { noOperators } from './middleware/noOperators';
 import { viewAsGuard } from './middleware/viewAsGuard';
 import packRoutes from './routes/packRoutes';
@@ -40,9 +41,9 @@ import { startPackOrigin } from './services/packs/origin';
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
-import path from 'path';
 
 import { connectDatabase } from './config/database';
+import { devTlsFiles } from './config/devTls';
 import { logger } from './utils/logger';
 import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
@@ -105,6 +106,7 @@ import reviewRoutes from './routes/reviewRoutes';
 import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
+import accessRoutes from './routes/accessRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import { embedRouter, referralRouter } from './routes/growthRoutes';
 import quoteRoutes from './routes/quoteRoutes';
@@ -156,21 +158,13 @@ if (env.TRUST_PROXY > 0) app.set('trust proxy', env.TRUST_PROXY);
 
 let httpServer: http.Server | https.Server;
 
-if (USE_HTTPS) {
-  const certPath = path.join(__dirname, '../../certs/cert.pem');
-  const keyPath = path.join(__dirname, '../../certs/key.pem');
-
-  if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    httpServer = https.createServer(
-      { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) },
-      app
-    );
-    logger.info('HTTPS mode enabled');
-  } else {
-    logger.warn('HTTPS requested but certificates not found — falling back to HTTP');
-    httpServer = http.createServer(app);
-  }
+// The agent's loopback client reads the same choice (config/devTls.ts), so its calls use the server's scheme.
+const tls = devTlsFiles();
+if (tls) {
+  httpServer = https.createServer({ key: fs.readFileSync(tls.keyPath), cert: fs.readFileSync(tls.certPath) }, app);
+  logger.info('HTTPS mode enabled');
 } else {
+  if (USE_HTTPS) logger.warn('HTTPS requested but certificates not found — falling back to HTTP');
   httpServer = http.createServer(app);
 }
 
@@ -208,6 +202,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 // No Mongo operators from the outside ({"$ne": null} in place of a token).
 app.use(noOperators);
+// Show guests never start AI work on the show they were added to: one gate before every AI route (middleware/guestAiGate.ts).
+app.use(guestAiGate);
 // Country and device of each request, for the audit log's "from where" (middleware/requestOrigin.ts).
 app.use(requestOrigin);
 // After cookies are read: a cookie-signed change from another site is refused.
@@ -353,6 +349,7 @@ if (fakeSaml) app.use('/api/dev/fake-saml', fakeSaml);
   app.use('/api/custom-domains', customDomainRouter);
   app.use('/api/webinars', webinarRoutes);
   app.use('/api/approvals', approvalRoutes);
+  app.use('/api/access', accessRoutes);
   app.use('/api/podcasts', podcastRouter);
   // Referrals, the Made with Cue badge and the embeddable player (routes/growthRoutes.ts).
   app.use('/api/referrals', referralRouter);

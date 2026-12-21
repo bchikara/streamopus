@@ -43,6 +43,15 @@ With every cap used in full the worst-case monthly cost is Creator $15.4, Pro $2
 
 Live caps are the ones that matter (live video is two thirds of the bill); recording and storage caps are generous. Keep the caps stable: changing them is a pricing change, not a tuning knob.
 
+## Show guests (added 2026-12-20, OWNER SIGN-OFF NEEDED)
+
+Someone can be invited to one show (Library > a show > Share show) without joining the workspace (`services/access/guests.ts`, `models/ShowGuest.ts`; Descript, Figma and Frame.io give reviewers free seats and charge for editors).
+
+- **Commenter guest: free, no seat.** Watches that show and comments. Added by owners, admins and editors.
+- **Editor guest: one seat**, counted with "Teammates besides the owner" (`services/workspaceMembers.ts seatState` = members + pending invites + editor guests not already members, one per person however many shows). Only owners and admins add one; refused at a full plan only when `USAGE_ENFORCE` is on, like a member invite.
+- **No AI features for guests** (owner default, as Descript): every AI route behind `requireActive('ai', ...)` answers 403 `guest-no-ai` to a guest on that show, whatever the plan. Guests never see the workspace's other shows, members, settings or connected accounts.
+- Open: whether editor guests should instead be a cheaper add-on, and whether commenter guests should have a per-plan cap (today 50 guests per show).
+
 ## Ask Cue agent tasks (added 2026-12-20, OWNER SIGN-OFF NEEDED on the numbers **)
 
 \*\* Suggested by the plan (`reports/AI agent that operates Cue.md`), not yet agreed by the owner: trial 8, Creator 25, Pro 70, Business 200 (`plans.ts agentTasks`); read-only 0. Re-price once real per-task cost comes out of the evals (`services/agent/__eval__`).

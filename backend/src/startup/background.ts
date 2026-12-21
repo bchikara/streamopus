@@ -4,6 +4,7 @@ import { startAutoDeclareWatch } from '../services/autoDeclare';
 import { startRetentionSweeps } from '../services/retention';
 import { startEngager } from '../services/engage/engine';
 import { startExpiryWatch } from '../services/social/expiryWatch';
+import { startCollabTick } from '../services/collabTick';
 import { startAnalyticsLoop } from '../services/social/analyticsLoop';
 import { startStreamUsage } from '../services/usage';
 import { pushLiveState } from '../services/liveStreams';
@@ -58,6 +59,8 @@ function startLoops(): void {
   startEngager();
   // Publishing accounts whose sign-in ends soon get a warning; ended ones hold their posts (services/social/expiryWatch.ts).
   startExpiryWatch();
+  // Approval due reminders and batched collaboration email (services/collabTick.ts).
+  startCollabTick();
   // Audience details and followed channels, read once a day (services/social/analyticsLoop.ts).
   startAnalyticsLoop();
   // A stream that fails or drops between polls reaches every studio's live chip and Go live panel

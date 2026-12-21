@@ -4,7 +4,7 @@ import { ShareLink } from '../../models/ShareLink';
 import User from '../../models/User';
 import { Recording } from '../../models/Project';
 import {
-  applyDecision, approverVerdict, APPROVER_ROLES, canRequest, cleanNote, decideVerdict, isDecision, isLocked, reopenVerdict,
+  applyDecision, approverVerdict, APPROVER_ROLES, canRequest, cleanDue, cleanNote, decideVerdict, isDecision, isLocked, reopenVerdict,
   requestVerdict, startRound, STATUS_LABEL, withdrawVerdict, type ApprovalState, type ApprovalStatus, type DecideActor, type Verdict,
 } from '../../utils/approvalRules';
 import type { WorkspaceRole } from '../../utils/workspaceRoles';
@@ -31,7 +31,7 @@ export class ApprovalError extends Error {
 function fail(status: number, message: string): never { throw new ApprovalError(status, message); }
 function check(v: Verdict): void { if (!v.ok) fail(v.status, v.message); }
 
-interface Loaded { t: ApprovalTarget; ws: WorkspaceRules | null; role: WorkspaceRole; row: ApprovalRow | null; state: ApprovalState }
+interface Loaded { t: ApprovalTarget; ws: WorkspaceRules | null; role: WorkspaceRole; row: ApprovalRow | null; state: ApprovalState; guest: boolean }
 
 /** The target, the caller's role over its show, and its approval. 404 when the caller cannot see it. */
 export async function loadFor(userId: string, kind: unknown, id: unknown): Promise<Loaded> {
@@ -39,7 +39,7 @@ export async function loadFor(userId: string, kind: unknown, id: unknown): Promi
   const access = t ? await projectAccess(userId, t.projectId, 'view') : null;
   if (!t || !access?.ok) return fail(404, 'Not found');
   const [ws, row] = await Promise.all([workspaceRules(t.workspaceId), approvalRow(t.kind, t.id)]);
-  return { t, ws, role: access.role, row, state: stateOf(row) };
+  return { t, ws, role: access.role, row, state: stateOf(row), guest: Boolean(access.guest) };
 }
 
 /** An open review link of the target that allows comments (approval through links needs one). */
@@ -79,7 +79,7 @@ const pushEvent = (e: IApprovalEvent) => ({ history: { $each: [e], $slice: -MAX_
 /** The row for a target, made (as Draft) when there is none yet. */
 async function rowFor(t: ApprovalTarget): Promise<ApprovalRow> {
   const base = {
-    kind: t.kind, targetId: t.id, workspaceId: t.workspaceId, projectId: t.projectId, recordingId: t.recordingId,
+    kind: t.kind, targetId: t.id, workspaceId: t.workspaceId, projectId: t.projectId, ...(t.recordingId ? { recordingId: t.recordingId } : {}), ...(t.kind === 'post' ? { anyOne: true } : {}),
     ...(t.editId ? { editId: t.editId } : {}), ...(t.docHash ? { docHash: t.docHash } : {}), status: 'draft', round: 0, approvers: [], viaLink: false, links: [], history: [],
   };
   try {
@@ -92,7 +92,7 @@ async function rowFor(t: ApprovalTarget): Promise<ApprovalRow> {
   return row;
 }
 
-export interface RequestBody { approvers?: unknown; viaLink?: unknown; note?: unknown }
+export interface RequestBody { approvers?: unknown; viaLink?: unknown; note?: unknown; dueAt?: unknown }
 
 /** Who was named, checked one by one against the workspace (members who may approve, never the maker). */
 function namedApprovers(ws: WorkspaceRules | null, raw: unknown, requesterId: string): string[] {
@@ -105,10 +105,14 @@ function namedApprovers(ws: WorkspaceRules | null, raw: unknown, requesterId: st
 export async function requestApproval(userId: string, kind: unknown, id: unknown, body: RequestBody): Promise<void> {
   const l = await loadFor(userId, kind, id);
   if (!canRequest(l.role)) fail(403, 'Viewers cannot ask for approval. Ask an admin for Editor access.');
+  // A guest on the show never names workspace members (they cannot see the member list).
+  if (l.guest) fail(403, 'Guests on a show cannot ask for approval. Ask whoever shared it.');
   if (!l.t.ready) fail(409, 'Only a finished export can be sent for approval.');
   const approvers = namedApprovers(l.ws, body.approvers, userId);
   const viaLink = body.viaLink === true;
   check(requestVerdict(l.state, approvers.length, viaLink));
+  const due = cleanDue(body.dueAt, Date.now());
+  if (!due.ok) fail(400, due.message);
   if (viaLink && !(await openCommentLink(l.t))) fail(409, 'Make a review link that allows comments first (Share for review), then ask again.');
   const row = l.row ?? (await rowFor(l.t));
   const next = startRound(userId, approvers, viaLink);
@@ -117,10 +121,11 @@ export async function requestApproval(userId: string, kind: unknown, id: unknown
   const round = (row.round ?? 0) + 1;
   await saveIf(row, {
     $set: {
-      status: next.status, round, requestedBy: oid(userId), requestedAt: new Date(), note, viaLink, links: [],
+      status: next.status, round, requestedBy: oid(userId), requestedAt: new Date(), note, viaLink, links: [], ...(l.t.kind === 'post' ? { anyOne: true } : {}),
       approvers: approvers.map((a) => ({ userId: oid(a), decision: 'pending' })), ...(l.t.docHash ? { docHash: l.t.docHash } : {}),
+      ...(due.at ? { dueAt: due.at } : {}),
     },
-    $unset: { decidedAt: 1 },
+    $unset: { decidedAt: 1, ...(due.at ? {} : { dueAt: 1 }) },
     $push: pushEvent(event('requested', userId, name, note, round)),
   });
   void notifyRequested(l.t, round, { id: userId, name }, approvers, note);
@@ -144,13 +149,17 @@ export async function applyFor(l: Pick<Loaded, 't' | 'row' | 'state'>, who: Deci
   const set: Record<string, unknown> = { status: next.status, ...(next.status !== 'in_review' ? { decidedAt: now } : {}) };
   if (who.actor.kind === 'member') {
     const uid = who.actor.userId;
-    set.approvers = (row.approvers ?? []).map((a) => (String(a.userId) === uid ? { userId: a.userId, decision, note, at: now } : a));
+    const mine = { userId: oid(uid), decision, note, at: now };
+    const rows = row.approvers ?? [];
+    // A post's owner or admin may decide unnamed (anyOne): they join the list with their decision.
+    set.approvers = rows.some((a) => String(a.userId) === uid) ? rows.map((a) => (String(a.userId) === uid ? mine : a)) : [...rows, mine];
   } else {
     const key = who.actor.key;
     set.links = [...(row.links ?? []).filter((x) => x.key !== key), { key, name: who.name.slice(0, 80), decision, note, at: now, ...(who.src ? { src: who.src } : {}) }];
   }
   await saveIf(row, { $set: set, $push: pushEvent(event(decision, who.userId, who.name, note, row.round ?? 0)) });
   void notifyDecided(l.t, row.round ?? 0, l.state.requestedBy, { id: who.userId, name: who.name }, decision, note, next.status === 'approved');
+  if (l.t.kind === 'post' && next.status === 'approved') await (await import('./postGate')).releasePost(l.t.id);
   void recordActivity({ actorId: who.userId, ...(who.userId ? {} : { actorName: `${who.name} (review link)` }), action: decision === 'approved' ? 'approval.approved' : 'approval.changes_requested', target: { kind: l.t.kind, id: l.t.id, name: l.t.title }, where: { projectId: l.t.projectId }, ...(note ? { detail: note } : {}) });
   return next.status;
 }
@@ -186,6 +195,8 @@ export async function reopenApproval(userId: string, kind: unknown, id: unknown,
 export interface ApprovalView {
   kind: ApprovalKind; targetId: string; status: ApprovalStatus; label: string; round: number; locked: boolean;
   requestedBy: { id: string; name: string } | null; requestedAt: string | null; note: string; viaLink: boolean;
+  /** The due date of this round (ISO) and whether it passed while still open. */
+  dueAt: string | null; overdue: boolean;
   approvers: Array<{ userId: string; name: string; decision: string; note?: string; at?: string }>;
   links: Array<{ name: string; decision: string; note?: string; at: string }>;
   history: Array<{ action: string; name: string; note?: string; round: number; at: string }>;
@@ -205,6 +216,7 @@ export async function viewApproval(t: Pick<ApprovalTarget, 'kind' | 'id'>, row: 
     kind: t.kind, targetId: String(t.id), status: state.status, label: STATUS_LABEL[state.status], round: row?.round ?? 0, locked: isLocked(state.status),
     requestedBy: state.requestedBy ? { id: state.requestedBy, name: names.get(state.requestedBy) ?? 'Someone' } : null,
     requestedAt: iso(row?.requestedAt) ?? null, note: row?.note ?? '', viaLink: state.viaLink,
+    dueAt: iso(row?.dueAt) ?? null, overdue: Boolean(row?.dueAt && state.status === 'in_review' && new Date(row.dueAt).getTime() < Date.now()),
     approvers: (row?.approvers ?? []).map((a) => ({ userId: String(a.userId), name: names.get(String(a.userId)) ?? 'Former member', decision: a.decision, ...(a.note ? { note: a.note } : {}), ...(a.at ? { at: iso(a.at) } : {}) })),
     links: (row?.links ?? []).map((x) => ({ name: x.name || 'Reviewer', decision: x.decision, ...(x.note ? { note: x.note } : {}), at: iso(x.at) ?? '' })),
     history: (row?.history ?? []).slice(-30).reverse().map((h) => ({ action: h.action, name: h.name || 'Someone', ...(h.note ? { note: h.note } : {}), round: h.round ?? 0, at: iso(h.at) ?? '' })),
@@ -226,7 +238,7 @@ export function abilitiesOf(l: Loaded, userId: string): { request: boolean; deci
   const role = roleOf(l.ws, userId) ?? l.role;
   const isApprover = l.state.approvers.some((a) => a.userId === userId);
   return {
-    request: canRequest(l.role) && l.t.ready && l.state.status !== 'in_review' && l.state.status !== 'approved',
+    request: !l.guest && canRequest(l.role) && l.t.ready && l.state.status !== 'in_review' && l.state.status !== 'approved',
     decide: decideVerdict(l.state, { kind: 'member', userId, role }).ok,
     withdraw: withdrawVerdict(l.state, userId, role).ok,
     reopen: reopenVerdict(l.state, role).ok,

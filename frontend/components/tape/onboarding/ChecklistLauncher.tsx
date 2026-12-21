@@ -6,8 +6,10 @@ import { Check, ListChecks, X } from 'lucide-react';
 import { useOnboarding, saveOnboarding } from '@/lib/onboarding/useOnboarding';
 import { checklistFor, nextItem, progressOf, showChecklist, type Item } from '@/lib/onboarding/checklist';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { useBarCache } from '@/lib/app/barCache';
 import { useStudioActions } from '../home/actions';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '../ui';
+import { CHECKLIST_OPEN_EVENT } from '@/lib/nav/appBarSignals';
 
 /**
  * Getting started, opened by the person from the app bar ("1 of 4"): Linear's
@@ -17,6 +19,11 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '../ui';
  * Four items that tick themselves from real events (lib/onboarding/checklist.ts),
  * the next one's button in lime. Hide removes the launcher; Settings > What
  * you make brings it back. Gone once all four are done.
+ * Below md the button leaves the bar (owner, 2026-12-21: the phone bar was
+ * crowded) and the account menu's "Getting started" row, with its progress
+ * line, opens this panel (openChecklist in lib/nav/appBarSignals.ts): still
+ * opened only by the person, as Linear's and Slack's phone apps keep setup
+ * in the account sheet.
  */
 
 function Action({ item, primary, onInvite, busy, close }: { item: Item; primary: boolean; onInvite: () => void; busy: boolean; close: () => void }) {
@@ -24,6 +31,19 @@ function Action({ item, primary, onInvite, busy, close }: { item: Item; primary:
   const a = item.action;
   if (a.kind === 'link') return <Link href={a.href} onClick={close} className={cls}>{item.cta}</Link>;
   return <button type="button" onClick={onInvite} disabled={busy} className={cls}>{item.cta}</button>;
+}
+
+const LAUNCHER = 'relative flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black text-[14px] font-medium hover:bg-[#F6F7F8] xl:h-auto xl:w-auto xl:px-2.5 xl:py-1.5';
+const PROGRESS = 'absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums xl:static xl:min-w-0 xl:bg-transparent xl:px-0 xl:text-[14px] xl:font-medium xl:leading-normal xl:text-[#4A4E55]';
+
+/** The launcher drawn from the last known progress while onboarding loads: same size, not yet pressable. */
+function LauncherFace({ done, total }: { done: number; total: number }) {
+  return (
+    <span aria-hidden className={LAUNCHER}>
+      <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span>
+      <span className={PROGRESS}>{done}/{total}</span>
+    </span>
+  );
 }
 
 export function ChecklistLauncher() {
@@ -34,12 +54,21 @@ export function ChecklistLauncher() {
   const wrap = useRef<HTMLDivElement>(null);
   const panel = useFocusScope(open, () => setOpen(false), { trap: false });
   useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(CHECKLIST_OPEN_EVENT, show);
+    return () => window.removeEventListener(CHECKLIST_OPEN_EVENT, show);
+  }, []);
+  useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('pointerdown', away);
     return () => window.removeEventListener('pointerdown', away);
   }, [open]);
-  if (!ob.data || hiding || !showChecklist(ob.data)) return null;
+  const visible = ob.data && !hiding && showChecklist(ob.data) ? progressOf(checklistFor(ob.data.answers, ob.data.facts)) : null;
+  // Until onboarding loads, the last known progress holds the launcher's place (lib/app/barCache.ts).
+  const known = useBarCache<{ done: number; total: number }>('checklist', ob.data ? visible && { done: visible.done, total: visible.total } : undefined);
+  if (!ob.data) return known ? <LauncherFace done={known.done} total={known.total} /> : null;
+  if (hiding || !showChecklist(ob.data)) return null;
   const items = checklistFor(ob.data.answers, ob.data.facts);
   const { done, total } = progressOf(items);
   const next = nextItem(items);
@@ -49,10 +78,10 @@ export function ChecklistLauncher() {
     <div ref={wrap} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" data-testid="checklist-launcher"
         aria-label={`Getting started, ${done} of ${total} done`}
-        className={`relative flex h-9 w-9 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black text-[14px] font-medium hover:bg-[#F6F7F8] xl:h-auto xl:w-auto xl:px-2.5 xl:py-1.5 ${FOCUS}`}>
+        className={`${LAUNCHER} max-md:hidden ${FOCUS}`}>
         <ListChecks size={15} aria-hidden /> <span className="hidden xl:inline">Get started</span>
         {/* Below xl an icon with the progress as a badge, like the bell's count (the top bar holds five places at 768 px). */}
-        <span aria-hidden data-testid="checklist-progress" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums xl:static xl:min-w-0 xl:bg-transparent xl:px-0 xl:text-[14px] xl:font-medium xl:leading-normal xl:text-[#4A4E55]">{done}/{total}</span>
+        <span aria-hidden data-testid="checklist-progress" className={PROGRESS}>{done}/{total}</span>
       </button>
       {open && (
         <div ref={panel} role="dialog" aria-label="Getting started" data-testid="checklist-panel"

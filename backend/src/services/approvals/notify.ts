@@ -1,5 +1,6 @@
 import { notify } from '../notify';
 import { logger } from '../../utils/logger';
+import { slackAlert } from '../collabSlack';
 import type { ApprovalTarget } from './target';
 
 /**
@@ -21,12 +22,14 @@ export async function notifyRequested(t: ApprovalTarget, round: number, by: { id
         link: t.appLink, dedupeKey: `approval_request:${t.kind}:${t.id}:${round}:${id}`,
       });
     }
+    void slackAlert(t.workspaceId, 'approval_request', `${by.name} asked for approval on ${t.title}`, t.appLink);
   } catch (error) {
     logger.warn('Approval request notifications skipped', { error: (error as Error).message });
   }
 }
 
 export async function notifyDecided(t: ApprovalTarget, round: number, requesterId: string | null, by: { id: string | null; name: string }, decision: 'approved' | 'changes_requested', note: string, final: boolean): Promise<void> {
+  void slackAlert(t.workspaceId, 'approval_decision', decision === 'approved' ? `${by.name} approved ${t.title}` : `${by.name} asked for changes on ${t.title}`, t.appLink);
   if (!requesterId || requesterId === by.id) return;
   try {
     const title = decision === 'approved'

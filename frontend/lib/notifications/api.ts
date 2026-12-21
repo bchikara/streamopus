@@ -7,7 +7,7 @@ export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
   | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished'
   | 'engage_flagged' | 'webhook_disabled' | 'post_failed' | 'account_reconnect' | 'account_expiring' | 'show_recap' | 'voice_consent'
-  | 'crm_sync_failed' | 'domain_check' | 'review_link_locked';
+  | 'crm_sync_failed' | 'domain_check' | 'approval_due' | 'access_request' | 'access_decision' | 'show_shared' | 'review_link_locked';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -30,6 +30,10 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'comment_new', label: 'New review comments', hint: 'A reviewer commented on your take or edit.' },
   { kind: 'approval_request', label: 'Asked to approve', hint: 'Someone wants your approval on an export or a take.' },
   { kind: 'approval_decision', label: 'Approval decisions', hint: 'Your request was approved, or changes were asked for.' },
+  { kind: 'approval_due', label: 'Approval due', hint: 'An approval you were asked for is due tomorrow, or overdue.' },
+  { kind: 'access_request', label: 'Access requests', hint: 'Someone asks to see one of your shows (owners and admins).' },
+  { kind: 'access_decision', label: 'Access answers', hint: 'Your request to see a show was answered.' },
+  { kind: 'show_shared', label: 'Shared with you', hint: 'Someone shared a show with you as a guest.' },
   { kind: 'engage_flagged', label: 'Flagged comments', hint: 'A comment on one of your published posts looks abusive.' },
   { kind: 'post_failed', label: 'Post did not go out', hint: 'A platform turned down a post, with its reason and how to fix it.' },
   { kind: 'account_reconnect', label: 'Account needs reconnecting', hint: 'Cue lost access to a publishing account. Its posts wait in the queue until you reconnect.' },
@@ -69,11 +73,17 @@ export const LIFECYCLE_LABELS: ReadonlyArray<{ topic: LifecycleTopic; label: str
   { topic: 'usage', label: 'Usage alerts', hint: 'When you reach 80% and 100% of a plan limit in a month.' },
 ];
 
-export interface NotificationSettings { email: NotificationKind[]; lifecycle: LifecycleTopic[]; emailAvailable: boolean }
+/** How comment and approval emails come (backend utils/notifyBatch.ts); @mentions always at once. */
+export type BatchSetting = 'immediate' | '15m' | 'hourly' | 'daily' | 'off';
+export const BATCH_LABELS: ReadonlyArray<{ value: BatchSetting; label: string }> = [
+  { value: '15m', label: 'Every 15 min' }, { value: 'hourly', label: 'Hourly' }, { value: 'daily', label: 'Daily' }, { value: 'immediate', label: 'Each at once' }, { value: 'off', label: 'Off' },
+];
+
+export interface NotificationSettings { email: NotificationKind[]; lifecycle: LifecycleTopic[]; batch: BatchSetting; emailAvailable: boolean }
 
 const isSettings = (b: Record<string, unknown>): NotificationSettings | undefined =>
   Array.isArray(b.email)
-    ? { email: b.email as NotificationKind[], lifecycle: Array.isArray(b.lifecycle) ? (b.lifecycle as LifecycleTopic[]) : [], emailAvailable: b.emailAvailable === true }
+    ? { email: b.email as NotificationKind[], lifecycle: Array.isArray(b.lifecycle) ? (b.lifecycle as LifecycleTopic[]) : [], batch: BATCH_LABELS.some((x) => x.value === b.batch) ? b.batch as BatchSetting : '15m', emailAvailable: b.emailAvailable === true }
     : undefined;
 
 export function loadNotificationSettings(): Promise<NotificationSettings> {
@@ -88,7 +98,11 @@ export async function saveLifecycleTopics(lifecycle: LifecycleTopic[]): Promise<
   return saveSettings({ lifecycle });
 }
 
-async function saveSettings(body: { email?: NotificationKind[]; lifecycle?: LifecycleTopic[] }): Promise<NotificationSettings> {
+export async function saveBatch(batch: BatchSetting): Promise<NotificationSettings> {
+  return saveSettings({ batch });
+}
+
+async function saveSettings(body: { email?: NotificationKind[]; lifecycle?: LifecycleTopic[]; batch?: BatchSetting }): Promise<NotificationSettings> {
   const r = await api.put<unknown>('/api/notifications/settings', body);
   if (r.success === false) throw failureOf(r);
   const s = isSettings(r as unknown as Record<string, unknown>);

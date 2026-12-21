@@ -95,7 +95,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
           {format === 'square' && <p className={hint}>Destinations set to 1:1 get this picture.</p>}
         </div>
         {next && (
-          <div className="space-y-2">
+          <div role="region" aria-label="Next scene preview" className="space-y-2">
             <p className="flex items-center justify-between text-[13px] font-semibold"><span>Next: {next.name}{nextBy && <span className="ml-2 font-normal text-[#4A4E55]">Lined up by {nextBy}</span>}</span>
               <button type="button" onClick={onTransition} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">Transition</button>
             </p>

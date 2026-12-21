@@ -114,10 +114,28 @@ export function parseCreate(raw: unknown): Parsed<CreateInput> {
   return { value: { body: body.value, ...(context ? { context } : {}), ...(replyEmail ? { replyEmail } : {}) } };
 }
 
-/** The address the team's reply also goes to: a real account email first, then one they typed. */
+/** A signed-in account (not a guest made on the fly in the green room): the panel never asks them for an email. */
+export function isSignedInAccount(account: { provider?: string } | null): boolean {
+  return Boolean(account && account.provider !== 'guest');
+}
+
+/**
+ * The address the account signs in with. Only a guest identity (*.invalid)
+ * is refused: unlike a typed address the person owns this one, so a test
+ * domain on a dev account still counts (send mode refuses reserved domains
+ * itself; outbox mode only writes files).
+ */
+function accountAddress(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const email = raw.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 200 || email.endsWith('.invalid')) return undefined;
+  return email;
+}
+
+/** The address the team's reply also goes to: a signed-in account's own email first, then one they typed. */
 export function replyAddress(account: { email?: string; provider?: string } | null, typed?: string): string | undefined {
-  if (account && account.provider !== 'guest') {
-    const own = realEmail(account.email);
+  if (account && isSignedInAccount(account)) {
+    const own = accountAddress(account.email);
     if (own) return own;
   }
   return typed;
