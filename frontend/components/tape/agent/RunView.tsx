@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Square, X } from 'lucide-react';
 import type { AgentRun, RunDraft } from '@/lib/agent/api';
-import { actionable, endLine, platformName, STATUS_LABEL, stepLine, EDITABLE_TEXT, fieldLabel, type AccountRef } from '@/lib/agent/view';
+import { actionable, platformName, runEndLine, runHeading, stepRows, EDITABLE_TEXT, fieldLabel, type AccountRef } from '@/lib/agent/view';
 import { getAccounts } from '@/lib/social/socialApi';
 import { BTN_SECONDARY, CHIP } from '../ui';
 import { ApprovalCard } from './ApprovalCard';
@@ -15,6 +15,10 @@ import { ApproveAll } from './ApproveAll';
  * checklist ticks), Stop always one press away while it runs, and at the end
  * the review: what it is waiting on you for (approval cards, Approve all),
  * the drafts it wrote, and its last words. Nothing here renders HTML.
+ * The answer is shown once (Linear's agent session and ChatGPT's tool runs
+ * end with one reply, not the reply echoed in the log); a retried failing
+ * step is one line with a count, as Vercel's and GitHub's build logs fold
+ * repeats; and a run whose tools failed says so instead of "Done".
  */
 
 function useAccounts(need: boolean): AccountRef[] {
@@ -27,13 +31,13 @@ function useAccounts(need: boolean): AccountRef[] {
 }
 
 function Steps({ run }: { run: AgentRun }) {
-  const steps = run.steps.filter((s) => stepLine(s));
+  const rows = stepRows(run);
   return (
     <ol aria-label="What Ask Cue did" aria-live="polite" aria-relevant="additions" className="space-y-1.5" data-testid="ask-cue-steps">
-      {steps.map((s, i) => (
-        <li key={`${s.at}-${i}`} className={`flex gap-2 text-[14px] ${s.kind === 'text' ? 'text-black' : 'text-[#4A4E55]'}`}>
+      {rows.map(({ step: s, line, times }, i) => (
+        <li key={`${s.at}-${i}`} className={`flex gap-2 text-[14px] ${s.kind === 'text' ? 'text-black' : 'text-[#4A4E55]'}`} data-failed={s.ok === false ? 'true' : undefined}>
           <span aria-hidden className="mt-0.5 shrink-0">{s.kind === 'text' ? <span className="inline-block h-4 w-4" /> : s.ok === false ? <X size={15} /> : <Check size={15} />}</span>
-          <span className="min-w-0 whitespace-pre-wrap break-words">{stepLine(s)}</span>
+          <span className="min-w-0 whitespace-pre-wrap break-words">{line}{times > 1 && <span className="ml-1" data-testid="ask-cue-step-times">×{times}</span>}</span>
         </li>
       ))}
       {run.status === 'running' && (
@@ -78,7 +82,7 @@ export function RunView({ run, stopping, onStop, onChanged }: { run: AgentRun; s
         <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px]">{run.task}</p>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <p role="status" className="text-[14px] font-medium" data-testid="ask-cue-status">{STATUS_LABEL[run.status]}</p>
+        <p role="status" className="text-[14px] font-medium" data-testid="ask-cue-status">{runHeading(run)}</p>
         {!over && (
           <button type="button" onClick={onStop} disabled={stopping} className={BTN_SECONDARY} data-testid="ask-cue-stop">
             {stopping ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Square size={13} aria-hidden />} Stop
@@ -86,7 +90,7 @@ export function RunView({ run, stopping, onStop, onChanged }: { run: AgentRun; s
         )}
       </div>
       <Steps run={run} />
-      {over && <p className="text-[14px] text-[#4A4E55]" data-testid="ask-cue-end">{endLine(run.status, run.reason, run.counted)}</p>}
+      {over && <p className="text-[14px] text-[#4A4E55]" data-testid="ask-cue-end">{runEndLine(run)}</p>}
       {over && run.finalText && <p className="whitespace-pre-wrap break-words rounded-[16px] border-[1.5px] border-[#E3E5E8] p-3 text-[15px]" data-testid="ask-cue-final">{run.finalText}</p>}
       {run.approvals.length > 0 && (
         <section aria-label="Waiting for your approval" className="space-y-2.5">
