@@ -12,7 +12,7 @@
 // reaches the model fenced.
 
 import assert from 'node:assert/strict';
-import { AGENT_ROUTES, agentMayCall, agentSignInHolds, isLoopback } from '../../../utils/agentRoutes';
+import { AGENT_ROUTES, agentMayCall, agentSignInHolds, confirmOnlyRoute, isLoopback } from '../../../utils/agentRoutes';
 import { CATALOG, loopTools, toolsFor } from '../tools/catalog';
 import { FENCE_OPEN } from '../fence';
 import type { JsonSchema } from '../../llm/types';
@@ -56,6 +56,13 @@ function routes(): void {
   ok(!agentMayCall('DELETE', '/api/social/posts/' + ID) && !agentMayCall('GET', '/api/user/profile') && !agentMayCall('POST', '/api/billing/checkout'), 'deletes, account and billing are off the list');
   ok(!agentMayCall('POST', '/api/agent/confirmations/x/confirm') && !agentMayCall('POST', '/api/engage/comments/' + ID + '/send'), 'confirming and sending replies are off the list');
   ok(agentMayCall('GET', '/api/clips?recordingId=x'), 'a query string does not matter');
+  // Express routes case-insensitively and ignores a trailing slash (security review 2026-12-20): every variant gets the canonical answer.
+  for (const r of AGENT_ROUTES) {
+    const canon = r.path.source.replace(/^\^/, '').replace(/\\?\/\?\$$/, '').replace(/\$$/, '').replace(/\\\//g, '/').replace('[a-f0-9]{24}', ID);
+    const variants = [canon.toUpperCase(), `${canon}/`, canon.replace('/api/', '/api//'), `${canon.toUpperCase()}/?x=1`];
+    ok(variants.every((v) => agentMayCall(r.method, v) && confirmOnlyRoute(r.method, v) === Boolean(r.confirmOnly)), `${r.method} ${canon}: case and slash variants match as the canonical path`);
+  }
+  ok(!agentMayCall('POST', '/API/BILLING/CHECKOUT/') && !agentMayCall('DELETE', '/API/SOCIAL/POSTS/' + ID.toUpperCase()), 'variants of off-list routes stay off');
   const req = (addr: string, method: string, url: string) => ({ method, originalUrl: url, socket: { remoteAddress: addr } }) as unknown as Parameters<typeof agentSignInHolds>[1];
   const agent = { agt: 'run1' };
   ok(agentSignInHolds(agent, req('127.0.0.1', 'GET', '/api/library')), 'agent sign-in holds from loopback on its routes');

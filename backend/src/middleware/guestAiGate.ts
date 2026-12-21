@@ -6,6 +6,7 @@ import { isGuestOnly } from '../services/access/guestRole';
 import { extractToken } from './authMiddleware';
 import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
+import { canonicalPath, routeRegex } from '../utils/routePath';
 
 /**
  * Show guests never use AI features on the show they were added to (owner
@@ -54,27 +55,27 @@ export interface AiRoute { method: 'POST' | 'GET'; path: RegExp; showOf: ShowOf 
 
 const ID = '([0-9a-fA-F]{24})';
 export const AI_ROUTES: readonly AiRoute[] = [
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/transcript$`), showOf: recParam, label: 'transcribe' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/transcript/translations$`), showOf: recParam, label: 'translate transcript' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/translate$`), showOf: recParam, label: 'dub' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/enhance-audio$`), showOf: recParam, label: 'audio enhance' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/tools/[a-z-]+$`), showOf: recParam, label: 'one-press tools' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/chapters/generate$`), showOf: recParam, label: 'chapters' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/music/mute$`), showOf: recParam, label: 'music mute' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/metadata/generate$`), showOf: recParam, label: 'titles and description' },
-  { method: 'POST', path: new RegExp(`^/api/recordings/${ID}/repurpose/[a-z-]+/generate$`), showOf: recParam, label: 'repurpose writing' },
-  { method: 'POST', path: /^\/api\/clips\/detect$/, showOf: recBody, label: 'clip detection' },
-  { method: 'POST', path: /^\/api\/clips\/direct$/, showOf: recBody, label: 'directed clips' },
-  { method: 'POST', path: /^\/api\/clips\/selection$/, showOf: recBody, label: 'clip from selection' },
-  { method: 'POST', path: /^\/api\/clips\/moments\/score$/, showOf: recBody, label: 'moment scoring' },
-  { method: 'POST', path: new RegExp(`^/api/clips/${ID}/auto-frame$`), showOf: clipParam, label: 'auto-frame' },
-  { method: 'POST', path: /^\/api\/quotes\/ai-rank$/, showOf: recBody, label: 'quote ranking' },
-  { method: 'POST', path: new RegExp(`^/api/edits/${ID}/assist$`), showOf: editParam, label: 'edit assistant' },
-  { method: 'POST', path: new RegExp(`^/api/edits/${ID}/retakes/refine$`), showOf: editParam, label: 'retake refine' },
-  { method: 'POST', path: /^\/api\/seo\/(score|fix)$/, showOf: sourceBody, label: 'SEO' },
-  { method: 'POST', path: /^\/api\/voices\/generate$/, showOf: projectBody, label: 'AI voice' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/transcript$`), showOf: recParam, label: 'transcribe' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/transcript/translations$`), showOf: recParam, label: 'translate transcript' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/translate$`), showOf: recParam, label: 'dub' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/enhance-audio$`), showOf: recParam, label: 'audio enhance' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/tools/[a-z-]+$`), showOf: recParam, label: 'one-press tools' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/chapters/generate$`), showOf: recParam, label: 'chapters' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/music/mute$`), showOf: recParam, label: 'music mute' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/metadata/generate$`), showOf: recParam, label: 'titles and description' },
+  { method: 'POST', path: routeRegex(`^/api/recordings/${ID}/repurpose/[a-z-]+/generate$`), showOf: recParam, label: 'repurpose writing' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/detect$`), showOf: recBody, label: 'clip detection' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/direct$`), showOf: recBody, label: 'directed clips' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/selection$`), showOf: recBody, label: 'clip from selection' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/clips\/moments\/score$`), showOf: recBody, label: 'moment scoring' },
+  { method: 'POST', path: routeRegex(`^/api/clips/${ID}/auto-frame$`), showOf: clipParam, label: 'auto-frame' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/quotes\/ai-rank$`), showOf: recBody, label: 'quote ranking' },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/assist$`), showOf: editParam, label: 'edit assistant' },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/retakes/refine$`), showOf: editParam, label: 'retake refine' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/seo\/(score|fix)$`), showOf: sourceBody, label: 'SEO' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/voices\/generate$`), showOf: projectBody, label: 'AI voice' },
   // Ask Cue acts on the caller's own workspace; show-level AI goes through the gate per tool call and agent reads skip guest shows.
-  { method: 'POST', path: /^\/api\/agent\/runs$/, showOf: null, label: 'Ask Cue run' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/agent\/runs$`), showOf: null, label: 'Ask Cue run' },
 ];
 
 const queryOf = (req: Request, k: string): unknown => (req.query as Record<string, unknown>)[k];
@@ -89,10 +90,10 @@ const queryOf = (req: Request, k: string): unknown => (req.query as Record<strin
  * Ordinary sign-ins are never affected.
  */
 export const AGENT_READS: readonly AiRoute[] = [
-  { method: 'GET', path: new RegExp(`^/api/recordings/${ID}/transcript$`), showOf: recParam, label: 'agent: transcript' },
-  { method: 'GET', path: /^\/api\/clips$/, showOf: (req) => showOfModel('rec', queryOf(req, 'recordingId')), label: 'agent: clips' },
-  { method: 'GET', path: /^\/api\/social\/compose$/, showOf: (req) => showOfModel(queryOf(req, 'kind') === 'export' ? 'export' : 'clip', queryOf(req, 'id')), label: 'agent: compose' },
-  { method: 'POST', path: new RegExp(`^/api/clips/${ID}/render$`), showOf: clipParam, label: 'agent: clip render' },
+  { method: 'GET', path: routeRegex(`^/api/recordings/${ID}/transcript$`), showOf: recParam, label: 'agent: transcript' },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/clips$`), showOf: (req) => showOfModel('rec', queryOf(req, 'recordingId')), label: 'agent: clips' },
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/compose$`), showOf: (req) => showOfModel(queryOf(req, 'kind') === 'export' ? 'export' : 'clip', queryOf(req, 'id')), label: 'agent: compose' },
+  { method: 'POST', path: routeRegex(`^/api/clips/${ID}/render$`), showOf: clipParam, label: 'agent: clip render' },
 ];
 
 /** AI handlers by name: a route file using one must have its route listed above (the check reads the route files). */
@@ -111,7 +112,9 @@ function signInOf(req: Request): { userId: string; agent: boolean } | null {
 }
 
 export async function guestAiGate(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const hit = (list: readonly AiRoute[]) => list.find((r) => r.method === req.method && r.path.test(req.path));
+  // Matched the way Express routes (utils/routePath.ts): case and trailing slashes never slip past the gate.
+  const at = canonicalPath(req.path);
+  const hit = (list: readonly AiRoute[]) => list.find((r) => r.method === req.method.toUpperCase() && r.path.test(at));
   const ai = hit(AI_ROUTES);
   const read = ai ? null : hit(AGENT_READS);
   if (!ai && !read) { next(); return; }
@@ -119,7 +122,7 @@ export async function guestAiGate(req: Request, res: Response, next: NextFunctio
     const who = signInOf(req);
     const route = (ai ?? (who?.agent ? read : null)) as AiRoute | null;
     const userId = who?.userId ?? null;
-    const showId = userId && route?.showOf ? await route.showOf(req, req.path.match(route.path) as RegExpMatchArray) : null;
+    const showId = userId && route?.showOf ? await route.showOf(req, at.match(route.path) as RegExpMatchArray) : null;
     if (userId && showId && (await isGuestOnly(userId, showId))) {
       res.status(403).json({ success: false, code: 'guest-no-ai', message: 'Guests on a show cannot use AI features. Ask whoever shared it to run this.' });
       return;
