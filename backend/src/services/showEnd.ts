@@ -9,6 +9,7 @@ import { listLiveStreams, pushLiveState } from './liveStreams';
 import { settleStreams } from './usage';
 import { endBroadcastsOf } from './social/liveConnect';
 import { refreshOverlay } from './overlayLink';
+import { capped, EGRESS_STOP_MS } from '../utils/capped';
 
 /**
  * Ending a session while it is on air (studio roles audit #4, 2026-12-04).
@@ -42,13 +43,7 @@ export const liveKitEgress: EgressOps = { list: listLiveStreams, stop: stopWithL
  * the stop now runs beside the end, each call capped, and a stream that could
  * not be stopped is reported as an error so it can be stopped by hand.
  */
-export const EGRESS_STOP_MS = 3000;
-
-function capped<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms} ms`)), ms); });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
+export { EGRESS_STOP_MS };
 
 /** Stops every stream still going out from the session's room. Returns how many were stopped; never throws. */
 export async function stopStreamsOf(sessionId: string, ops: EgressOps = liveKitEgress, timeoutMs = EGRESS_STOP_MS): Promise<number> {

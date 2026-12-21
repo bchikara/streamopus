@@ -29,6 +29,11 @@ import { AutoFrameMenuItem } from '@/components/studio/effects/AutoFrameToggle';
 import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
 import { useVideoServer } from '@/components/studio/VideoServerStatus';
+import { useRecording } from '@/contexts/RecordingContext';
+import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { endForEveryone } from '@/lib/studio/endFlow';
+import { EndingScreen } from '@/components/studio/EndingScreen';
+import { logger } from '@/lib/logger';
 
 /**
  * The studio's control dock (docs/redesign/STUDIO_RESEARCH.md). Every control
@@ -349,6 +354,8 @@ export function LeaveControl(p: LeaveControlProps) {
   const live = useLiveStatus(p.sessionId ?? '', Boolean(p.isHost));
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const recording = useRecording();
   const leave = async () => {
     setOpen(false);
     // The host leaving starts the host-away wait (backend services/hostPresence.ts): a producer keeps the show going, otherwise it ends after a few minutes.
@@ -362,12 +369,24 @@ export function LeaveControl(p: LeaveControlProps) {
     setOpen(false);
     const waiting = endSessionUploadWarning(p.stillUploading ?? []);
     const ok = await confirm(endConfirm(live, waiting));
-    // The recap after the show (Riverside's post-recording screen), not Today: uploads, clips, next steps.
-    if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push(p.sessionId ? `/dashboard/recap/${p.sessionId}` : '/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
+    if (!ok) return;
+    // Ending at once (lib/studio/endFlow.ts): nothing slow is waited for; the recap after the show (Riverside's post-recording screen).
+    setEnding(true);
+    endForEveryone({
+      sessionId: p.sessionId,
+      emitEnd: (id, answered) => { p.socket?.timeout(5000).emit('end-session', id, (err: Error | null, reply: unknown) => answered(err ? { ok: false } : reply)); },
+      // The host left the socket room before the server's recording-stopped could reach it: stop this browser's take here.
+      stopOwnRecording: () => (recording.isRecording ? recording.stopRecording() : recordingOrchestrator.stop()),
+      leave: p.leaveSession,
+      navigate: (path) => router.push(path),
+      log: (message, data) => logger.info(message, data),
+    });
+    p.onShowToast('success', 'Session ended for everyone');
   };
   return (
     <div className="relative">
       {dialog}
+      {ending && <EndingScreen />}
       <DockButton label={p.isHost ? 'End' : 'Leave'} danger icon={<PhoneOff size={19} />} onClick={p.isHost ? () => setOpen((v) => !v) : () => void leave()} title={p.isHost ? 'Leave or end the session' : 'Leave session'}>
         <Popover open={open} onClose={() => setOpen(false)} align="right">
           <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">Come back within a few minutes</span></span></button>
