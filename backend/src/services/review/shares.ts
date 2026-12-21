@@ -23,11 +23,13 @@ export interface ShareView {
   id: string; kind: 'take' | 'export'; targetId: string; title: string; url: string | null; access: 'comment' | 'view';
   expiresAt: string | null; state: LinkState; opens: number; members: number; createdAt: string;
   hasPassword: boolean; allowDownload: boolean;
-  /** Follows the edit's newest export (version stack). */
+  /** Follows the edit's newest export (version stack, opt-in). */
   stack: boolean;
+  /** Unstacked export link: its own export plus those the owner attached ("Add to this link"); empty otherwise. */
+  versionIds: string[];
 }
 
-export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt' | 'passHash' | 'passVer' | 'allowDownload' | 'stack'> & { _id: Id };
+export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt' | 'passHash' | 'passVer' | 'allowDownload' | 'stack' | 'versionIds'> & { _id: Id };
 
 const webBase = () => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
 
@@ -42,6 +44,7 @@ export function viewShare(s: ShareLean, title: string, now = Date.now()): ShareV
     url: state === 'open' ? reviewUrl(s.sealed) : null, access: s.access, expiresAt: s.expiresAt ? s.expiresAt.toISOString() : null,
     state, opens: s.opens ?? 0, members: (s.members ?? []).length, createdAt: new Date(s.createdAt).toISOString(),
     hasPassword: Boolean(s.passHash), allowDownload: s.allowDownload === true, stack: s.stack === true,
+    versionIds: s.kind === 'export' && !s.stack && s.editId ? [...new Set([String(s.exportId), ...(s.versionIds ?? []).map(String)])] : [],
   };
 }
 

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { MAX_COMMENT_CHARS } from '../models/Comment';
-import { getPresignedDownloadUrl } from '../services/r2Service';
+import { getPresignedDownloadUrl, getPresignedInlineUrl } from '../services/r2Service';
 import { downloadAllowed } from '../services/approvals/gates';
 import { abilities, can, type Actor } from '../services/review/access';
 import { allowed, createComment, deleteComment, editBody, findInStream, loadComments, parseNewComment, setResolved, viewComments } from '../services/review/comments';
@@ -29,6 +29,8 @@ import { commentsOfVersion, pickVersion, versionAllowed, type VersionView } from
  */
 
 const MEDIA_LINK_SEC = 3600;
+/** Downloads off: the player's link lives 4 minutes (the review player asks again when it runs out). */
+export const MEDIA_LINK_NO_DOWNLOAD_SEC = 240;
 
 /** The name a reviewer typed earlier, sent URI-encoded in X-Reviewer-Name (only labels the owner's activity line). */
 const headerName = (v: string | undefined): string => { try { return v ? decodeURIComponent(v).slice(0, 80) : ''; } catch { return ''; } };
@@ -43,8 +45,8 @@ export async function openedReview(req: Request, res: Response): Promise<Opened 
   const found = await shareByToken(req.params.token);
   if ('status' in found) { res.status(found.status).json({ success: false, message: found.message, state: found.status === 410 ? 'closed' : 'missing' }); return null; }
   const picked = await pickVersion(found.share, req.query.v);
-  // Not stacked: `?v=` may only name the link's own export; a newer one was never shared.
-  if (!picked && !versionAllowed(found.share, req.query.v)) { res.status(404).json({ success: false, message: 'That version is not shared on this link', state: 'missing' }); return null; }
+  // Not stacked: `?v=` may only name the link's own export or one its owner attached; a newer one was never shared.
+  if (!versionAllowed(found.share, req.query.v)) { res.status(404).json({ success: false, message: 'That version is not shared on this link', state: 'missing' }); return null; }
   const target = picked?.target ?? await targetOfShare(found.share);
   if (!target) { res.status(410).json({ success: false, message: 'What was shared here is no longer available', state: 'closed' }); return null; }
   const userId = req.user?.userId ? String(req.user.userId) : null;
@@ -118,7 +120,16 @@ export const getReviewComments = async (req: Request, res: Response): Promise<vo
   }
 };
 
-/** GET /api/review/:token/media/:part (video | audio): a short-lived link to the stored file. */
+/**
+ * GET /api/review/:token/media/:part (video | audio): a link to play the stored
+ * file (security review 2026-12-20):
+ * - an export follows the workspace's Require approval rule like the download
+ *   (403 `approval-required`), so an unapproved cut is not played at all;
+ * - always `Content-Disposition: inline` with no file name; with downloads off
+ *   it lives MEDIA_LINK_NO_DOWNLOAD_SEC (the player asks again on expiry), else
+ *   an hour. A player still receives the bytes: downloads off removes the
+ *   Download button and the attachment link, it cannot stop a recording.
+ */
 export const getReviewMedia = async (req: Request, res: Response): Promise<void> => {
   try {
     const o = await openedReview(req, res);
@@ -128,8 +139,13 @@ export const getReviewMedia = async (req: Request, res: Response): Promise<void>
     if (o.share.kind === 'export') key = o.target.files?.[0]?.key;
     else { const keys = await takeMediaKeys(o.target.recordingId); key = part === 'audio' ? keys.audio : keys.video; }
     if (!key || (part !== 'video' && part !== 'audio')) { res.status(404).json({ success: false, message: 'Nothing to play' }); return; }
+    if (o.share.kind === 'export' && o.target.exportId) {
+      const verdict = await downloadAllowed(o.actor.kind === 'reviewer' ? '' : o.actor.userId, { _id: o.target.exportId, projectId: o.target.projectId });
+      if (!verdict.ok) { res.status(403).json({ success: false, code: 'approval-required', message: 'This can be watched once it is approved' }); return; }
+    }
+    const short = o.share.allowDownload !== true && o.actor.kind !== 'owner';
     res.setHeader('Cache-Control', 'private, no-store');
-    res.redirect(302, await getPresignedDownloadUrl(key, MEDIA_LINK_SEC));
+    res.redirect(302, await getPresignedInlineUrl(key, short ? MEDIA_LINK_NO_DOWNLOAD_SEC : MEDIA_LINK_SEC));
   } catch (error) {
     logger.error('Review media failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the video' });
