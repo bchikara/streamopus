@@ -102,7 +102,7 @@ export const patchMemoryItem = async (req: Request, res: Response): Promise<void
 export const deleteMemoryItem = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!(await forgetItem(caller(req), String(req.params.itemId)))) { res.status(404).json({ success: false, message: 'That is no longer in your memory' }); return; }
-    res.json({ success: true });
+    res.json({ success: true, trashed: { kind: 'memory', id: String(req.params.itemId) } });
   } catch (error) { fail(res, 'Forget that', error); }
 };
 

@@ -41,7 +41,7 @@ ok('link: ready says watch', videoLinkLabel('ready') === 'Watch the recording');
 ok('link: saving or recording opens the Library', videoLinkLabel('saving') === 'Open in the Library' && videoLinkLabel('recording') === 'Open in the Library');
 ok('link: none or failed has none', videoLinkLabel('none') === null && videoLinkLabel('failed') === null);
 ok('delete: plain recorded keeps the recording, no transcript talk', deleteBody({ notes: false, state: 'ready' }) === 'This call is removed from Meetings. The recording stays in the Library.');
-ok('delete: notes recorded', deleteBody({ notes: true, state: 'ready' }).startsWith('The transcript is deleted'));
+ok('delete: notes recorded', deleteBody({ notes: true, state: 'ready' }).startsWith('The transcript waits in the Trash for 30 days'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

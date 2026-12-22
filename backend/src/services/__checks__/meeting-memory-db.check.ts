@@ -107,8 +107,14 @@ async function main(): Promise<void> {
     const decision = (await mine(H)).find((r) => r.kind === 'decision');
     check(await items.forgetItem(H, String(decision?._id)), 'forget one thing');
     await mem.syncMeetingMemory(String(m._id));
+    // Forgetting moves it to the Trash (agent-soft-delete): hidden, and a rebuild neither re-adds nor rewrites it.
+    const trashed = await MeetingMemory.collection.findOne({ _id: decision?._id });
+    check(!(await MeetingMemory.findById(decision?._id)) && trashed?.deletedAt instanceof Date && !(await items.listMemory(H)).some((v) => v.id === String(decision?._id)), 'forgotten goes to the Trash, hidden through a rebuild', trashed);
+    check(!(await mine(H)).some((r) => r.key === decision?.key), 'a rebuild does not add the decision again while it is in the Trash');
+    await (await import('../trash/softPurge')).purgeMemory(decision?._id);
+    await mem.syncMeetingMemory(String(m._id));
     const gone = await MeetingMemory.findById(decision?._id).lean();
-    check(gone?.forgotten === true && gone.text === '' && !(await items.listMemory(H)).some((v) => v.id === String(decision?._id)), 'forgotten stays forgotten, no words, not listed', gone);
+    check(gone?.forgotten === true && gone.text === '' && !(await items.listMemory(H)).some((v) => v.id === String(decision?._id)), 'deleted forever: forgotten stays forgotten, no words, not listed', gone);
 
     const note = await items.addNote(H, 'Ask Sam about the budget before the board');
     check(note.kind === 'note' && note.about.map((p) => p.userId).join() === S, 'hand-written note names Sam', note);

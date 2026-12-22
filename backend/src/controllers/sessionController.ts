@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import { afterBookingSaved, afterBookingDeleted, bookingBefore, slotKey } from '../services/bookingChanges';
+import { trashedLinkMessage } from '../services/trash/showSessions';
+import { afterBookingSaved, bookingBefore, slotKey } from '../services/bookingChanges';
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
@@ -9,7 +10,8 @@ import { isGuestAccount, policyFor } from '../services/meetingPolicy';
 import { noticeLines } from '../utils/meetingPolicy';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { roleInSession } from '../services/sessionAccess';
-import { purgeSessionData } from '../services/sessionPurge';
+import { trashSession } from '../services/trash/softMoves';
+import { recordActivity } from '../services/activity';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 import { resolveJoinToken } from '../services/series/seriesLink';
@@ -126,6 +128,9 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       'name date startTime endTime timezone status projectId audioOnly producerToken userId crew kind meetingNotes'
     );
     if (!session) {
+      // In the Trash (or paused with its show): the link says it was removed, not that it is wrong.
+      const removed = await trashedLinkMessage(token);
+      if (removed) { res.status(410).json({ success: false, code: 'removed', message: removed }); return; }
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
       return;
     }
@@ -397,11 +402,11 @@ export const deleteSession = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    await Session.findByIdAndDelete(id);
-    // Chat, participant rows, markers, scripts, polls, boards, meeting notes, webinar and stream reports go with it.
-    await purgeSessionData([id]);
-    afterBookingDeleted(session);
-    res.status(200).json({ success: true, message: 'Session deleted successfully' });
+    // To the Trash for 30 days (agent-soft-delete): its reminders pause; guests get the cancellation only on delete forever (services/trash/softPurge.ts).
+    const moved = await trashSession(id, String(req.user?.userId));
+    if (moved !== true) { res.status(moved.status).json({ success: false, message: moved.message }); return; }
+    if (session.projectId) void recordActivity({ actorId: String(req.user?.userId), action: 'session.deleted', target: { kind: 'session', id, name: session.name }, where: { projectId: session.projectId } });
+    res.status(200).json({ success: true, trashed: { kind: 'session', id }, message: 'Moved to the Trash' });
   } catch (error) {
     logger.error('Session deletion error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete session' });

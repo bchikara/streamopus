@@ -6,7 +6,10 @@
  */
 
 const VERB: Record<string, string> = {
-  'show.created': 'created the show', 'show.renamed': 'renamed the show to', 'show.deleted': 'deleted the show',
+  'show.created': 'created the show', 'show.renamed': 'renamed the show to', 'show.deleted': 'put in the Trash the show', 'show.restored': 'restored the show', 'show.purged': 'permanently deleted the show',
+  'session.deleted': 'put in the Trash the session', 'session.restored': 'restored the session', 'session.purged': 'permanently deleted the session',
+  'post.deleted': 'put in the Trash', 'post.restored': 'restored', 'post.purged': 'permanently deleted',
+  'meeting.deleted': 'put in the Trash the meeting', 'meeting.restored': 'restored the meeting', 'meeting.purged': 'permanently deleted the meeting',
   'take.created': 'added the take', 'take.renamed': 'renamed a take to', 'take.deleted': 'put in the Trash the take', 'take.restored': 'restored the take', 'take.purged': 'permanently deleted the take',
   'edit.created': 'started the edit', 'edit.renamed': 'renamed an edit to', 'edit.saved': 'edited', 'edit.deleted': 'put in the Trash the edit', 'edit.restored': 'restored the edit', 'edit.purged': 'permanently deleted the edit',
   'export.created': 'exported', 'export.downloaded': 'downloaded the export of', 'export.deleted': 'deleted an export of',

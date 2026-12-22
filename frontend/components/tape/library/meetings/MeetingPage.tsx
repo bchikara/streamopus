@@ -12,6 +12,7 @@ import { LoadFailed } from '../../states/LoadFailed';
 import { SessionSkeleton } from '../../states/Skeleton';
 import { BTN_SECONDARY, FOCUS } from '../../ui';
 import { deleteBody, videoLineText, videoLinkLabel } from '@/lib/meeting/afterCall';
+import { trashedOf, useUndoDelete } from '@/lib/trash/useUndoDelete';
 import { meetingLength, useMeetingDetail, type MeetingDetail, type MeetingVideo } from './data';
 import { MeetingMemoryLine } from './MeetingMemoryLine';
 import { MeetingNotes } from './MeetingNotes';
@@ -80,6 +81,7 @@ function Header({ m, owner, video }: { m: MeetingDetail; owner: boolean; video: 
   const notes = m.notesOn !== false;
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
+  const undoToast = useUndoDelete();
   const [busy, setBusy] = useState(false);
   const started = new Date(m.startedAt);
   const sec = m.endedAt ? (new Date(m.endedAt).getTime() - started.getTime()) / 1000 : 0;
@@ -88,7 +90,11 @@ function Header({ m, owner, video }: { m: MeetingDetail; owner: boolean; video: 
     if (!ok) return;
     setBusy(true);
     const r = await api.delete(`/api/meetings/${m.id}`);
-    if (r.success) router.push('/dashboard/library?tab=meetings'); else setBusy(false);
+    const t = trashedOf(r);
+    if (!r.success) { setBusy(false); return; }
+    // Linear/Gmail: back to the list with Undo in the toast; restoring opens it again.
+    if (t) undoToast(`“${m.name}”`, [t], () => router.push(`/dashboard/library/meeting/${m.id}`));
+    router.push('/dashboard/library?tab=meetings');
   };
   return (
     <div className="mt-4 flex flex-wrap items-end justify-between gap-4">

@@ -1,4 +1,5 @@
 import { SocialAccount } from '../models/SocialAccount';
+import { WITH_TRASHED } from '../models/trash';
 import { Connection } from '../models/Connection';
 import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
@@ -123,9 +124,9 @@ export function assetKey(src?: string | null): string | null {
   return src.startsWith('uploads/') ? src : null;
 }
 
-/** A lean cursor over a query, rows as plain objects. */
+/** A lean cursor over a query, rows as plain objects; rows in the Trash are the person's data too (models/trash.ts). */
 function cursor(q: mongoose.Query<unknown, unknown>): AsyncIterable<Row> {
-  return q.lean<Row[]>().cursor({ batchSize: BATCH }) as unknown as AsyncIterable<Row>;
+  return q.setOptions(WITH_TRASHED).lean<Row[]>().cursor({ batchSize: BATCH }) as unknown as AsyncIterable<Row>;
 }
 
 async function* mapRows(rows: AsyncIterable<Row>, fn: (r: Row) => Promise<Row> | Row): AsyncIterable<Row> {

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Edit, Recording } from '../../models/Project';
+import { Edit, Project, Recording } from '../../models/Project';
 import { ShareLink } from '../../models/ShareLink';
 import { IN_TRASH } from '../../utils/trashRules';
 import { TAKEN_DOWN } from '../../models/takedown';
@@ -31,7 +31,21 @@ export async function trashedAny(recordingId: unknown, editId?: unknown): Promis
     rid ? Recording.exists({ _id: rid, ...hidden }) : null,
     eid ? Edit.exists({ _id: eid, ...hidden }) : null,
   ]);
-  return Boolean(take || edit);
+  if (take || edit) return true;
+  // A show in the Trash hides everything in it (agent-soft-delete).
+  const show = rid ? (await Recording.findById(rid).select('projectId').lean<{ projectId?: Id } | null>())?.projectId : null;
+  return Boolean(show && await Project.exists({ _id: show, ...IN_TRASH }));
+}
+
+/** A show going to the Trash: its review links stop now, stamped with the show's own delete time. */
+export async function suspendShowLinks(projectId: Id, now: Date): Promise<void> {
+  await ShareLink.updateMany({ projectId, suspendedAt: { $exists: false } }, { $set: { suspendedAt: now } });
+  await closeLinksWhere({ projectId });
+}
+
+/** Restoring a show: only the links its delete stopped come back (a take or edit trashed on its own stays stopped). */
+export async function resumeShowLinks(projectId: Id, deletedAt: Date): Promise<void> {
+  await ShareLink.updateMany({ projectId, suspendedAt: deletedAt }, { $unset: { suspendedAt: '' } });
 }
 
 /** Suspends the review links of a take (and its exports), or of one edit's exports. */

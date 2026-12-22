@@ -7,7 +7,7 @@
 // and up trash and restore; owners and admins delete anything forever; an editor only what they deleted;
 // viewers and outsiders nothing.
 
-import { IN_TRASH, NOT_TRASHED, TRASH_DAYS, canPurge, canTrash, daysLeft, isTrashKind, purgeAt, purgeCutoff } from '../trashRules';
+import { IN_TRASH, NOT_TRASHED, TRASH_DAYS, canPurge, canTrash, daysLeft, isTrashKind, isTrashablePost, purgeAt, purgeCutoff } from '../trashRules';
 
 let failed = 0;
 const t = (name: string, ok: boolean): void => {
@@ -27,7 +27,9 @@ t('29.5 days in says 1 day left', daysLeft(at, at.getTime() + 29.5 * DAY) === 1)
 t('past the date says 0, never negative', daysLeft(at, at.getTime() + 40 * DAY) === 0);
 t('not trashed = deletedAt null (also matches a missing field)', NOT_TRASHED.deletedAt === null);
 t('in trash = deletedAt is a date', JSON.stringify(IN_TRASH) === JSON.stringify({ deletedAt: { $type: 'date' } }));
-t('kinds: take, edit, episode', isTrashKind('take') && isTrashKind('edit') && isTrashKind('episode') && !isTrashKind('show') && !isTrashKind(null));
+t('kinds: take, edit, episode', isTrashKind('take') && isTrashKind('edit') && isTrashKind('episode') && !isTrashKind('studio') && !isTrashKind(null));
+t('kinds added for soft delete: show, session, post, meeting, memory', ['show', 'session', 'post', 'meeting', 'memory'].every(isTrashKind));
+t('only posts that never went out go to the Trash', isTrashablePost('scheduled') && isTrashablePost('waiting') && isTrashablePost('failed') && isTrashablePost('cancelled') && !isTrashablePost('published') && !isTrashablePost('uploading') && !isTrashablePost('processing') && !isTrashablePost('inbox'));
 
 t('viewer cannot trash or restore', !canTrash('viewer'));
 t('outsider cannot trash', !canTrash(null) && !canTrash(undefined));

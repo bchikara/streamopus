@@ -8,8 +8,11 @@ import { useModalOpen } from '@/lib/a11y/useModalOpen';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
-/** One link after the message, for a refusal with a way out ("Choose a plan"). */
-export interface ToastAction { label: string; href: string }
+/**
+ * One action after the message: a link for a refusal with a way out ("Choose
+ * a plan"), or a button, for Gmail's "Moved to Trash. Undo" (lib/trash/useUndoDelete.ts).
+ */
+export type ToastAction = { label: string; href: string } | { label: string; onClick: () => void }
 
 export interface Toast {
   id: string;
@@ -102,6 +105,7 @@ function ToastStack({ toasts, onClose }: { toasts: Toast[]; onClose: (id: string
       <AnimatePresence mode="popLayout" initial={false}>
         {toasts.map((toast) => {
           const { bg, Icon, label } = MARK[toast.type];
+          const press = toast.action && 'onClick' in toast.action ? toast.action : null;
           return (
             <motion.div
               key={toast.id}
@@ -117,8 +121,9 @@ function ToastStack({ toasts, onClose }: { toasts: Toast[]; onClose: (id: string
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
                 <span className="min-w-0 text-[14px] font-medium leading-snug">
                   {toast.message}
-                  {toast.action && <>{' '}<Link href={toast.action.href} target="_blank" rel="noopener" className="whitespace-nowrap font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">{toast.action.label}</Link></>}
+                  {toast.action && 'href' in toast.action && <>{' '}<Link href={toast.action.href} target="_blank" rel="noopener" className="whitespace-nowrap font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">{toast.action.label}</Link></>}
                 </span>
+                {press && <button type="button" onClick={() => { onClose(toast.id); press.onClick(); }} className="shrink-0 rounded-full bg-black px-3 py-1 text-[13px] font-semibold text-white hover:bg-[#2B2E33] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">{press.label}</button>}
                 <button
                   type="button"
                   onClick={() => onClose(toast.id)}

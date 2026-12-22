@@ -6,14 +6,16 @@ import User from '../../models/User';
 import { workspaceScope } from '../workspaceAccess';
 import { IN_TRASH, TRASH_DAYS, canPurge, canTrash, daysLeft, purgeAt, type TrashKind } from '../../utils/trashRules';
 import type { WorkspaceRole } from '../../utils/workspaceRoles';
+import { softItem, softRows } from './softList';
 
 /**
  * What the Library's Trash shows: the current workspace's takes and edits in
  * the Trash, and the caller's own podcast episodes (podcasts belong to their
  * maker, not to a workspace). Edits that went in with their take are not
  * listed on their own; the take says "with 2 edits" and they come back with it.
- * Viewers get `allowed: false` and no rows (they cannot delete, so they have
- * nothing to restore).
+ * Shows, posts, sessions, meetings and memory come from softList.ts.
+ * Viewers get `allowed: false` and no rows unless they have sessions,
+ * meetings or memory of their own in the Trash.
  */
 
 type Id = mongoose.Types.ObjectId;
@@ -64,9 +66,14 @@ async function episodeRows(userId: string) {
 export async function listTrash(userId: string, now = Date.now()): Promise<TrashList> {
   const scope = await workspaceScope(userId);
   const role: WorkspaceRole = scope.role;
-  if (!canTrash(role)) return { allowed: false, days: 0, items: [], sizeBytes: 0 };
-  const [{ showName, takes, edits }, { podcastName, episodes }] = await Promise.all([workspaceRows(scope.filter), episodeRows(userId)]);
-  const [names, sizes, withEdits] = await Promise.all([namesOf([...takes, ...edits, ...episodes]), takeSizes(takes.map((t) => t._id)), editsWith(takes.map((t) => t._id))]);
+  const own = await softRows(userId, scope);
+  // Viewers keep a Trash only for what is theirs alone (their sessions, meetings and memory).
+  if (!canTrash(role) && !own.length) return { allowed: false, days: 0, items: [], sizeBytes: 0 };
+  const team = canTrash(role);
+  const [{ showName, takes, edits }, { podcastName, episodes }] = team
+    ? await Promise.all([workspaceRows(scope.filter), episodeRows(userId)])
+    : [{ showName: new Map<string, string>(), takes: [] as Row[], edits: [] as Row[] }, { podcastName: new Map<string, string>(), episodes: [] as Array<Row & { media?: { sizeBytes?: number } }> }];
+  const [names, sizes, withEdits] = await Promise.all([namesOf([...takes, ...edits, ...episodes, ...own.map((r) => ({ _id: r.id, deletedAt: r.deletedAt, deletedBy: r.deletedBy }))]), takeSizes(takes.map((t) => t._id)), editsWith(takes.map((t) => t._id))]);
   const base = (r: Row, kind: TrashKind, where: string, sizeBytes: number, purger: WorkspaceRole) => ({
     kind, id: String(r._id), name: r.name ?? r.title ?? 'Untitled', where, deletedAt: r.deletedAt.toISOString(), purgeAt: purgeAt(r.deletedAt).toISOString(),
     daysLeft: daysLeft(r.deletedAt, now), deletedBy: r.deletedBy ? names.get(String(r.deletedBy)) ?? null : null,
@@ -76,6 +83,7 @@ export async function listTrash(userId: string, now = Date.now()): Promise<Trash
     ...takes.map((r) => base(r, 'take', showName.get(String(r.projectId)) ?? 'Show', sizes.get(String(r._id)) ?? 0, role)),
     ...edits.map((r) => base(r, 'edit', showName.get(String(r.projectId)) ?? 'Show', 0, role)),
     ...episodes.map((r) => base(r, 'episode', podcastName.get(String(r.podcastId)) ?? 'Podcast', r.media?.sizeBytes ?? 0, 'owner')),
+    ...own.map((r) => softItem(r, userId, names, now)),
   ].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   return { allowed: true, days: TRASH_DAYS, items, sizeBytes: items.reduce((n, i) => n + i.sizeBytes, 0) };
 }

@@ -1,4 +1,5 @@
 import path from 'path';
+import { WITH_TRASHED } from '../models/trash';
 import { SsoIdentity } from '../models/Sso';
 import { ScimUser } from '../models/Scim';
 import { ShowBookends } from '../models/ShowBookends';
@@ -238,9 +239,10 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);
-  const projects = await Project.find({ userId: uid }).select('_id');
+  // Shows and sessions in the Trash go too, at once (models/trash.ts WITH_TRASHED).
+  const projects = await Project.find({ userId: uid }).setOptions(WITH_TRASHED).select('_id');
   for (const p of projects) await deleteProjectWithContents(String(p._id), userId);
-  const sessionIds = (await Session.find({ userId: uid }).select('_id').lean<{ _id: Id }[]>()).map((s) => s._id);
+  const sessionIds = (await Session.find({ userId: uid }).setOptions(WITH_TRASHED).select('_id').lean<{ _id: Id }[]>()).map((s) => s._id);
 
   const own = await removeOwnFiles(uid, user.picture);
   // Exports are removed with their recordings above; this catches any left without one.

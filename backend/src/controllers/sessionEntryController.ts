@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { trashedLinkMessage } from '../services/trash/showSessions';
 import { invitedAddress, rememberGuestContact } from '../services/growth/guestContact';
 import { resolveJoinToken, rotateSeriesLinks } from '../services/series/seriesLink';
 import { randomBytes } from 'crypto';
@@ -208,6 +209,8 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     // A series link (services/series/seriesLink.ts) enters its current date.
     const token = await resolveJoinToken(String(req.params.token));
     const session = await findByLinkToken(token);
+    const removed = session ? null : await trashedLinkMessage(token);
+    if (removed) { res.status(410).json({ success: false, code: 'removed', message: removed }); return; }
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
       return;

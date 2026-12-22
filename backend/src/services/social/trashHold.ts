@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import { SocialPost, type ISocialPost } from '../../models/SocialPost';
 import { Clip } from '../../models/Clip';
-import { Export } from '../../models/Project';
+import { Export, Project } from '../../models/Project';
+import { IN_TRASH } from '../../utils/trashRules';
 import { trashedAny } from '../trash/links';
 import { logger } from '../../utils/logger';
 import { startDelayMs } from './adapters';
@@ -24,7 +25,7 @@ import { platforms } from './platformRegistry';
 type Id = mongoose.Types.ObjectId;
 const WAITING = ['scheduled', 'waiting'];
 const KEEP_MS = 400 * 86_400_000;
-export const TRASH_HOLD_MESSAGE = 'Held: its recording is in the Trash. It goes out if you restore the recording.';
+export const TRASH_HOLD_MESSAGE = 'Held: its recording or show is in the Trash. It goes out if you restore it.';
 
 const asId = (v: unknown): Id | null => (v && mongoose.Types.ObjectId.isValid(String(v)) ? new mongoose.Types.ObjectId(String(v)) : null);
 
@@ -39,10 +40,31 @@ async function sourceOf(post: Pick<ISocialPost, 'source' | 'recordingId'>): Prom
   return { recordingId: c?.recordingId ?? null, editId: null };
 }
 
-/** True when the post's take, or the edit its export came from, is in the Trash. */
-export async function sourceInTrash(post: Pick<ISocialPost, 'source' | 'recordingId'>): Promise<boolean> {
+/** True when the post's take, the edit its export came from, or its show is in the Trash. */
+export async function sourceInTrash(post: Pick<ISocialPost, 'source' | 'recordingId'> & { projectId?: unknown }): Promise<boolean> {
+  const pid = asId(post.projectId);
+  if (pid && await Project.exists({ _id: pid, ...IN_TRASH })) return true;
   const src = await sourceOf(post);
   return trashedAny(src.recordingId, src.editId);
+}
+
+/** Trashing a show (agent-soft-delete): every waiting post of it is held, like a trashed take's. */
+export async function holdPostsOfShow(projectId: unknown): Promise<number> {
+  const pid = asId(projectId);
+  if (!pid) return 0;
+  const r = await SocialPost.updateMany({ projectId: pid, status: { $in: WAITING }, hold: { $exists: false } }, { $set: { status: 'waiting', hold: 'trash', error: TRASH_HOLD_MESSAGE } });
+  return r.modifiedCount;
+}
+
+/** Delete forever of a show: its posts that never went out are cancelled. */
+export async function cancelPostsOfShow(projectId: unknown): Promise<number> {
+  const pid = asId(projectId);
+  if (!pid) return 0;
+  const r = await SocialPost.updateMany(
+    { projectId: pid, status: { $in: WAITING } },
+    { $set: { status: 'cancelled', error: 'Cancelled: its show was deleted forever.', purgeAt: new Date(Date.now() + KEEP_MS) }, $unset: { hold: 1, nextTryAt: 1 } },
+  );
+  return r.modifiedCount;
 }
 
 /** Holds one waiting post (runPost, before upload). Returns null: the queue turn ends. */

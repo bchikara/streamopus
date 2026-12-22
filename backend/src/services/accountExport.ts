@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import User from '../models/User';
 import Session from '../models/Session';
 import { Project, Recording } from '../models/Project';
@@ -61,9 +62,10 @@ async function writeRows(out: Out, rows: AsyncIterable<unknown>): Promise<boolea
 }
 
 async function contextOf(uid: mongoose.Types.ObjectId): Promise<ExportCtx> {
-  const projectIds = await Project.find({ userId: uid }).distinct('_id') as mongoose.Types.ObjectId[];
+  // Shows and sessions in the Trash are still the person's data (agent-soft-delete).
+  const projectIds = await Project.find({ userId: uid }).setOptions(WITH_TRASHED).distinct('_id') as mongoose.Types.ObjectId[];
   const recordings = await Recording.find({ projectId: { $in: projectIds } }).select('_id transcriptId').lean<Array<{ _id: mongoose.Types.ObjectId; transcriptId?: mongoose.Types.ObjectId }>>();
-  const sessionIds = await Session.find({ userId: uid }).distinct('_id') as mongoose.Types.ObjectId[];
+  const sessionIds = await Session.find({ userId: uid }).setOptions(WITH_TRASHED).distinct('_id') as mongoose.Types.ObjectId[];
   return {
     uid,
     projectIds,

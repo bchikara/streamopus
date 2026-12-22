@@ -11,7 +11,11 @@
  */
 
 export const ACTIVITY_ACTIONS = [
-  'show.created', 'show.renamed', 'show.deleted',
+  'show.created', 'show.renamed', 'show.deleted', 'show.restored', 'show.purged',
+  // The Trash for sessions, posts not yet out and meetings (agent-soft-delete): deleted = moved to the Trash.
+  'session.deleted', 'session.restored', 'session.purged',
+  'post.deleted', 'post.restored', 'post.purged',
+  'meeting.deleted', 'meeting.restored', 'meeting.purged',
   'take.created', 'take.renamed', 'take.deleted', 'take.restored', 'take.purged',
   'edit.created', 'edit.renamed', 'edit.saved', 'edit.deleted', 'edit.restored', 'edit.purged',
   'export.created', 'export.downloaded', 'export.deleted',
@@ -59,7 +63,7 @@ export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'memb
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 const TYPE_BY_PREFIX: Record<string, ActivityType> = {
-  show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
+  show: 'show', session: 'show', meeting: 'show', post: 'publishing', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
   member: 'member', workspace: 'member', setup: 'setup', template: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
   account: 'security', two_step: 'security', sso: 'security', scim: 'security', audit: 'security', connection: 'connection', billing: 'billing',
   brand_kit: 'brand', white_label: 'brand', domain: 'security', content_export: 'export', publishing: 'publishing', autopilot: 'publishing', agent: 'publishing',

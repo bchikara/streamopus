@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { withSoftDelete, type ISoftDeleted } from './trash';
 
 /**
  * One thing Cue remembers for one person across their meetings (tracker
@@ -17,7 +18,7 @@ export type MemorySource = 'auto' | 'ai' | 'edited' | 'manual';
 
 export interface IMemoryPerson { userId?: string; name: string }
 
-export interface IMeetingMemory extends Document {
+export interface IMeetingMemory extends Document, ISoftDeleted {
   userId: mongoose.Types.ObjectId;
   kind: MemoryKind;
   text: string;
@@ -74,4 +75,6 @@ MeetingMemorySchema.index({ userId: 1, forgotten: 1, meetingAt: -1 });
 MeetingMemorySchema.index({ userId: 1, 'about.userId': 1 });
 MeetingMemorySchema.index({ userId: 1, meetingId: 1, key: 1 }, { unique: true, partialFilterExpression: { key: { $type: 'string' } } });
 
+// The Trash (agent-soft-delete, models/trash.ts): hidden from every read while deleted.
+withSoftDelete(MeetingMemorySchema);
 export default mongoose.model<IMeetingMemory>('MeetingMemory', MeetingMemorySchema);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../../models/trash';
 import { Project } from '../../models/Project';
 import User from '../../models/User';
 import { checkEvent, type EventName, type EventProps } from '../../utils/analytics/catalogue';
@@ -56,7 +57,8 @@ export function trackForShow<E extends EventName>(projectId: unknown, event: E, 
   if (!wanted(event)) return;
   const id = projectId == null ? '' : String(projectId);
   if (!validId(id)) return;
-  Project.findById(id).select('userId').lean<{ userId?: mongoose.Types.ObjectId }>()
+  // A show in the Trash still credits its owner (its purge is an event too).
+  Project.findById(id).setOptions(WITH_TRASHED).select('userId').lean<{ userId?: mongoose.Types.ObjectId }>()
     .then((p) => { if (p?.userId) track(String(p.userId), event, props, opts); })
     .catch((err: unknown) => logger.warn('Analytics event skipped', { event, err: String(err) }));
 }

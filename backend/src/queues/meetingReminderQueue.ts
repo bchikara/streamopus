@@ -33,6 +33,13 @@ export async function unscheduleMeetingReminder(meetingId: string, r: { actionId
   if (job && !(await job.isActive().catch(() => false))) await job.remove().catch(() => undefined);
 }
 
+/** A meeting back from the Trash: its reminder job again, even when a finished run of it is still kept under the same id. */
+export async function rescheduleMeetingReminder(meetingId: string, r: { actionId: string; at: Date }, now = Date.now()): Promise<void> {
+  const old = await meetingReminderQueue.getJob(reminderJobId(meetingId, r)).catch(() => null);
+  if (old && !(await old.isActive().catch(() => false))) await old.remove().catch(() => undefined);
+  await scheduleMeetingReminder(meetingId, r, now);
+}
+
 const watch = monitorQueue(meetingReminderQueue);
 
 workOn(meetingReminderQueue).process(2, watch(async (job) => sendMeetingReminder(job.data)));

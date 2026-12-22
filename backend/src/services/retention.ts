@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../models/trash';
 import User from '../models/User';
 import Session from '../models/Session';
 import RefreshToken from '../models/RefreshToken';
@@ -61,7 +62,7 @@ export async function sweepInactiveGuests(now = Date.now()): Promise<number> {
   for (const u of candidates) {
     const [lastSignIn, lastSeat, track, take, project] = await Promise.all([
       newestSignIn(u._id), newestSeat(u._id), Track.exists({ participantId: u._id }),
-      Recording.exists({ 'participants.participantId': u._id }), Project.exists({ userId: u._id }),
+      Recording.exists({ 'participants.participantId': u._id }), Project.exists({ userId: u._id }).setOptions(WITH_TRASHED),
     ]);
     if (!guestExpired({ provider: u.provider, updatedAt: u.updatedAt, lastSignIn, lastSeat, hasRecordings: Boolean(track || take), ownsShows: Boolean(project) }, now)) continue;
     if (await deleteAccountWithContents(String(u._id))) deleted++;

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../../models/trash';
 import { Clip } from '../../models/Clip';
 import { LifecycleSend } from '../../models/LifecycleSend';
 import Session from '../../models/Session';
@@ -57,7 +58,7 @@ const ACTIVATION = ['welcome', 'first_show', 'first_clips', 'invite_guest'].map(
 async function activationFacts(userId: mongoose.Types.ObjectId) {
   const [{ facts }, session, clip] = await Promise.all([
     loadFacts(String(userId)),
-    Session.exists({ userId }),
+    Session.exists({ userId }).setOptions(WITH_TRASHED),
     Clip.findOne({ userId }).sort({ createdAt: 1 }).select('createdAt').lean<{ createdAt?: Date }>(),
   ]);
   return { take: facts.take, session: Boolean(session), firstClipAt: clip?.createdAt, guest: facts.guest };

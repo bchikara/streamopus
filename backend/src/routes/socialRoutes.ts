@@ -11,7 +11,7 @@ import { dripLimiter } from '../middleware/streamLimits';
 import { deleteDrip, getDrips, patchDrip, postDrip, postDripPlan } from '../controllers/dripController';
 import { postScheduleLimiter } from '../middleware/scaleLimits';
 import {
-  connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
+  connectAccount, deleteAccount, deletePost, getDisconnectImpact, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
   getBestTimes, getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
@@ -42,6 +42,7 @@ if (env.SOCIAL_STUB) router.get('/stub/captions', stubCaptionList);
 if (env.SOCIAL_STUB) router.post('/stub/meta-followers', stubMetaFollowers);
 router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, connectAccount);
 router.delete('/accounts/:id', deleteAccount);
+router.get('/accounts/:id/disconnect-impact', getDisconnectImpact);
 router.get('/accounts/:id/creator-info', getCreatorInfo);
 router.get('/accounts/:id/twitch-categories', getTwitchCategories);
 router.post('/live/prepare', requireActive('live', PAYER.sessionBody), heavyWorkLimiter, postLivePrepare);

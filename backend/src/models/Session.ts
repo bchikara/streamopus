@@ -1,7 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { withSoftDelete, type ISoftDeleted } from './trash';
 import { randomBytes } from 'crypto';
 
-export interface ISession extends Document {
+export interface ISession extends Document, ISoftDeleted {
   userId: mongoose.Types.ObjectId;
   projectId?: mongoose.Types.ObjectId;
   name: string;
@@ -519,4 +520,6 @@ SessionSchema.index({ slug: 1 }, { unique: true, sparse: true });
 // One session per occurrence: two rolling-window passes racing cannot make the same date twice.
 SessionSchema.index({ seriesId: 1, seriesIndex: 1 }, { unique: true, partialFilterExpression: { seriesId: { $exists: true } } });
 
+// The Trash (agent-soft-delete, models/trash.ts): hidden from every read while deleted.
+withSoftDelete(SessionSchema);
 export default mongoose.model<ISession>('Session', SessionSchema);

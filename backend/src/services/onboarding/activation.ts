@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { WITH_TRASHED } from '../../models/trash';
 import User from '../../models/User';
 import { Project } from '../../models/Project';
 import { logger } from '../../utils/logger';
@@ -32,7 +33,7 @@ export function noteActivation(userId: unknown, event: ActivationEvent, at: Date
 export function noteActivationForShow(projectId: unknown, event: ActivationEvent): void {
   const id = projectId == null ? '' : String(projectId);
   if (!validId(id)) return;
-  Project.findById(id).select('userId').lean<{ userId?: mongoose.Types.ObjectId }>()
+  Project.findById(id).setOptions(WITH_TRASHED).select('userId').lean<{ userId?: mongoose.Types.ObjectId }>()
     .then((p) => { if (p?.userId) noteActivation(String(p.userId), event); })
     .catch((err: unknown) => logger.warn('Could not find the show for an activation', { event, err: String(err) }));
 }
