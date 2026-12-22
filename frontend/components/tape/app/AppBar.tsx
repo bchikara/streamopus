@@ -101,13 +101,13 @@ export function AppBar({ current, onSearch, commands }: { current?: Place; onSea
  * place marked by a soft lime pill behind its icon (Material 3's active
  * indicator) with a black label, the others grey. Each tab is a fifth of the
  * bar (78 px at 390 px), 57 px plus the 1 px divider, above the home indicator
- * (env(safe-area-inset-bottom)). Below 768 px (md), since five places no
+ * (env(safe-area-inset-bottom), at least 10 px so labels clear rounded screen corners when no inset is reported). Below 768 px (md), since five places no
  * longer fit the top bar between 640 and 768 px. `data-app-tabs` lets
  * globals.css keep page ends and bottom notices clear (--app-tabs: 58 px).
  */
 function PhoneTabs({ current }: { current?: Place }) {
   return (
-    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3E5E8] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E3E5E8] bg-white/95 pb-[max(env(safe-area-inset-bottom),10px)] backdrop-blur md:hidden">
       <ul className="grid grid-cols-5">
         {PLACES.map(({ place, href, label, Icon }) => {
           const on = current === place;
