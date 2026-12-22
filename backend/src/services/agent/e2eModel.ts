@@ -1,4 +1,5 @@
 import type { AgentModel, AnswerBlock, ModelReply, TurnMessage } from './types';
+import { repliesTurn } from './e2eReplies';
 
 /**
  * The scripted model for test stacks (env AGENT_FAKE_MODEL, never in
@@ -9,6 +10,7 @@ import type { AgentModel, AnswerBlock, ModelReply, TurnMessage } from './types';
  * 60 s on the first turn (to press Stop), `[fail]` makes the model fail,
  * `[tool-fail]` calls a tool twice with an input it refuses (a failed step,
  * retried the same way) and ends with nothing prepared.
+ * `[replies]` runs the comment triage job (e2eReplies.ts).
  */
 
 const USAGE = { input: 1500, output: 200, cacheRead: 9000, cacheWrite: 400 };
@@ -40,6 +42,7 @@ export function e2eModel(): AgentModel {
       const bad = (): AnswerBlock => ({ type: 'tool_use', id: `toolu_e2e_${++seq}`, name: 'clips_list', input: { recording_id: 'not-an-id', limit: 5 } });
       return { content: [{ type: 'text', text: 'Reading the clips.' }, bad(), bad()], stopReason: 'tool_use', model: 'claude-sonnet-5-5', usage: USAGE };
     }
+    if (task.includes('[replies]')) return repliesTurn(turn, req.messages);
     if (turn > 1) return say('I looked at your recordings and connected accounts. Nothing was posted or scheduled.');
     const names = new Set(req.tools.map((t) => t.name));
     const calls: AnswerBlock[] = [];

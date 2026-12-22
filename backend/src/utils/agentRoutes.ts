@@ -7,7 +7,8 @@ import { canonicalPath, routeRegex } from './routePath';
  * route for a token that carries `agt`; services/agent/__checks__ pins that
  * every catalog tool's calls are on this list and nothing else is.
  *
- * Confirm-only routes (posting, approving a Publisher draft) are listed:
+ * Confirm-only routes (posting, approving a Publisher draft, sending a group
+ * of comment replies) are listed:
  * the agent's sign-in reaches them only when the person pressed Approve on
  * the preview (services/agent/confirm.ts redeems the click, then makes the
  * call with the run's sign-in so the audit log says an agent did it).
@@ -28,9 +29,20 @@ export const AGENT_ROUTES: ReadonlyArray<{ method: 'GET' | 'POST'; path: RegExp;
   { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/best-times$`) },
   { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/insights$`) },
   { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/publisher\/drafts$`) },
+  // Comment triage (agent-job-comment-triage): read the inbox, draft a reply (a draft stays in Cue).
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/engage\/comments$`) },
+  { method: 'GET', path: routeRegex(`^/api/engage/comments/${ID}$`) },
+  { method: 'POST', path: routeRegex(`^/api/engage/comments/${ID}/draft$`) },
+  // Episode clean up (agent-job-episode-cleanup): edits of a take, editor proposals, applying named ones (never PUT), an export.
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/edits$`) },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/edits$`) },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/assist$`) },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/assist/${ID}/apply$`) },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/exports$`) },
   // Confirm-only: an agent sign-in reaches these only with `agc`, the approval the person redeemed, and only for its own call (services/agent/confirmGate.ts).
   { method: 'POST', path: routeRegex(String.raw`^\/api\/social\/posts$`), confirmOnly: true },
   { method: 'POST', path: routeRegex(`^/api/social/publisher/drafts/${ID}/approve$`), confirmOnly: true },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/engage\/replies\/send$`), confirmOnly: true },
 ];
 
 /** Matched the way Express routes (utils/routePath.ts), so case or a trailing slash never changes the answer. */

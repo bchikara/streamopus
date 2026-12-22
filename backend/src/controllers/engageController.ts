@@ -9,6 +9,7 @@ import { platformStatuses } from '../services/engage/platforms';
 import { accountViews, commentFor, inboxScope, InboxError, listComments, listLog, updateSettings, viewsOf } from '../services/engage/inbox';
 import { escalateComment, hideComment, redraft, reopenComment, resolveComment, saveDraft, unhideComment } from '../services/engage/actions';
 import { sendReply } from '../services/engage/send';
+import { readGroup, sendMany } from '../services/engage/sendMany';
 import { checkNow, engageBudget } from '../services/engage/engine';
 import { utcDay } from '../services/engage/autopilot';
 import { SocialAccount } from '../models/SocialAccount';
@@ -76,6 +77,17 @@ export const postSend = async (req: Request, res: Response): Promise<void> => {
     const [view] = await viewsOf([r.comment]);
     res.json({ success: true, already: r.already, comment: view });
   } catch (error) { fail(res, error, 'send the reply'); }
+};
+
+/** POST /api/engage/replies/send {replies: [{commentId, text}]}: a group the person approved (Ask Cue's approval card), each sent once, in order. */
+export const postSendMany = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const items = readGroup(req.body);
+    if (typeof items === 'string') { res.status(400).json({ success: false, code: 'invalid', message: items }); return; }
+    await inboxScope(userIdOf(req));
+    const out = await sendMany(userIdOf(req), items, sendDeps());
+    res.status(out.status).json({ success: out.status < 300, message: out.message, results: out.results });
+  } catch (error) { fail(res, error, 'send the replies'); }
 };
 
 export const postHide = async (req: Request, res: Response): Promise<void> => {

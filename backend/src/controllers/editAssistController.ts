@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { ownedRecording } from '../services/editSource';
 import { actionFor, editFor } from '../services/workspaceAccess';
 import { askAssist, AssistError, markApplied } from '../services/editAssist/run';
+import { applyProposals } from '../services/editAssist/apply';
 import { setFakeModel } from '../services/editAssist/devModel';
 import { logger } from '../utils/logger';
 
@@ -10,6 +11,7 @@ import { logger } from '../utils/logger';
  * "Ask the editor" (services/editAssist/).
  * POST /api/edits/:id/assist {prompt}                  proposals for one request; nothing changes
  * POST /api/edits/:id/assist/:runId/applied {ids}      the person applied these proposals
+ * POST /api/edits/:id/assist/:runId/apply {ids}        the server applies them (Ask Cue; services/editAssist/apply.ts)
  * POST /api/dev/assist/model {answer|null}             tests only: a fixed model answer for the caller
  * Anyone who may edit the edit's show; anything else is 404.
  */
@@ -44,6 +46,15 @@ export const postAssistApplied = async (req: Request, res: Response): Promise<vo
     res.json({ success: true, ...out });
   } catch (error) {
     fail(res, error, 'postAssistApplied');
+  }
+};
+
+/** POST /api/edits/:id/assist/:runId/apply {ids}: cuts written to the edit (a version kept first), chapters to the take. */
+export const postAssistApply = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, ...(await applyProposals(userOf(req), req.params.id, req.params.runId, (req.body as { ids?: unknown } | undefined)?.ids)) });
+  } catch (error) {
+    fail(res, error, 'postAssistApply');
   }
 };
 

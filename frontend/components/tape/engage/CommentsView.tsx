@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Settings2 } from 'lucide-react';
+import { Settings2, Sparkles } from 'lucide-react';
+import { COMMENT_TRIAGE_TASK, openAskCue } from '@/lib/agent/view';
 import { BTN_SECONDARY, CHECKBOX, FOCUS, FOCUS_INSET, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { RowsSkeleton } from '../states/Skeleton';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -33,6 +34,9 @@ import { SentimentPanel } from './SentimentPanel';
  *   Instagram or Facebook inbox.
  * - Gmail / Linear bulk select: tick drafted replies and send them together, or
  *   approve all shown after a review (BulkReplies).
+ * - Ask Cue's comment triage (agent-job-comment-triage): "Reply with Ask Cue"
+ *   opens the panel with the job filled in; it drafts and returns ONE list of
+ *   replies to approve (Superhuman-style batch triage, nothing sent without a click).
  * Rejected: a modal per comment, sending by default, red for spam (red is kept
  * for abuse and real failures).
  */
@@ -131,7 +135,10 @@ export function CommentsView() {
             </button>
           ))}
         </div>
-        <button type="button" aria-expanded={settingsOpen || needsPermission} onClick={() => setSettingsOpen((v) => !v)} className={BTN_SECONDARY}><Settings2 size={15} aria-hidden />Autopilot and accounts</button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!needsPermission && <button type="button" onClick={() => openAskCue({ task: COMMENT_TRIAGE_TASK })} className={BTN_SECONDARY} data-testid="comments-ask-cue"><Sparkles size={15} aria-hidden />Reply with Ask Cue</button>}
+          <button type="button" aria-expanded={settingsOpen || needsPermission} onClick={() => setSettingsOpen((v) => !v)} className={BTN_SECONDARY}><Settings2 size={15} aria-hidden />Autopilot and accounts</button>
+        </div>
       </div>
       {strip}
       <SentimentPanel onOpenComment={(id) => { setFilter('questions'); setSelectedId(id); }} />

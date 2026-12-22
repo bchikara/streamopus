@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Square, X } from 'lucide-react';
 import type { AgentRun, RunDraft } from '@/lib/agent/api';
-import { actionable, platformName, runEndLine, runHeading, stepRows, EDITABLE_TEXT, fieldLabel, type AccountRef } from '@/lib/agent/view';
+import { actionable, isReplyGroup, platformName, POST_TOOLS, runEndLine, runHeading, stepRows, EDITABLE_TEXT, fieldLabel, type AccountRef } from '@/lib/agent/view';
 import { getAccounts } from '@/lib/social/socialApi';
 import { BTN_SECONDARY, CHIP } from '../ui';
 import { ApprovalCard } from './ApprovalCard';
 import { ApproveAll } from './ApproveAll';
+import { ReplyGroupCard } from './ReplyGroupCard';
 
 /**
  * One run, as Linear's agent sessions show work: the request on top, then an
@@ -73,7 +74,8 @@ function Drafts({ drafts, accounts }: { drafts: RunDraft[]; accounts: AccountRef
 
 export function RunView({ run, stopping, onStop, onChanged }: { run: AgentRun; stopping: boolean; onStop: () => void; onChanged: () => void }) {
   const accounts = useAccounts(run.approvals.length > 0 || run.drafts.length > 0);
-  const waiting = actionable(run.approvals);
+  // Posts get a card each and Approve all; a group of comment replies is one card (ReplyGroupCard).
+  const waiting = actionable(run.approvals).filter((a) => POST_TOOLS.includes(a.tool));
   const over = run.status !== 'running';
   return (
     <div className="space-y-4" data-testid="ask-cue-run" data-status={run.status}>
@@ -96,7 +98,9 @@ export function RunView({ run, stopping, onStop, onChanged }: { run: AgentRun; s
         <section aria-label="Waiting for your approval" className="space-y-2.5">
           <h3 className="text-[15px] font-semibold">For you to approve</h3>
           <ApproveAll approvals={waiting} accounts={accounts} onChanged={onChanged} />
-          {run.approvals.map((a) => <ApprovalCard key={`${a.id}-${a.status}`} approval={a} accounts={accounts} onChanged={onChanged} />)}
+          {run.approvals.map((a) => (isReplyGroup(a)
+            ? <ReplyGroupCard key={`${a.id}-${a.status}`} approval={a} onChanged={onChanged} />
+            : <ApprovalCard key={`${a.id}-${a.status}`} approval={a} accounts={accounts} onChanged={onChanged} />))}
         </section>
       )}
       <Drafts drafts={run.drafts} accounts={accounts} />

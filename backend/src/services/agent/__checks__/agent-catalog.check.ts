@@ -50,11 +50,13 @@ function shape(): void {
 }
 
 function routes(): void {
-  const used = CATALOG.flatMap((t) => t.routes.map((r) => ({ method: r.method, path: r.path.replace(':id', ID) })));
+  const used = CATALOG.flatMap((t) => t.routes.map((r) => ({ method: r.method, path: r.path.replace(/:[A-Za-z]+/g, ID) })));
   ok(used.every((r) => agentMayCall(r.method, r.path)), 'every route a tool calls is on the allowlist');
   ok(AGENT_ROUTES.every((a) => used.some((u) => u.method === a.method && a.path.test(u.path))), 'every allowlisted route is used by a tool');
   ok(!agentMayCall('DELETE', '/api/social/posts/' + ID) && !agentMayCall('GET', '/api/user/profile') && !agentMayCall('POST', '/api/billing/checkout'), 'deletes, account and billing are off the list');
   ok(!agentMayCall('POST', '/api/agent/confirmations/x/confirm') && !agentMayCall('POST', '/api/engage/comments/' + ID + '/send'), 'confirming and sending replies are off the list');
+  ok(!agentMayCall('PUT', '/api/edits/' + ID) && !agentMayCall('DELETE', '/api/edits/' + ID) && !agentMayCall('POST', `/api/edits/${ID}/versions/${ID}/restore`), 'no whole-document save, delete or restore of an edit');
+  ok(!agentSignInHolds({ agt: 'run1' }, { method: 'POST', originalUrl: '/api/engage/replies/send', socket: { remoteAddress: '127.0.0.1' } } as unknown as Parameters<typeof agentSignInHolds>[1]), 'sending a group of replies: never without an approval');
   ok(agentMayCall('GET', '/api/clips?recordingId=x'), 'a query string does not matter');
   // Express routes case-insensitively and ignores a trailing slash (security review 2026-12-20): every variant gets the canonical answer.
   for (const r of AGENT_ROUTES) {

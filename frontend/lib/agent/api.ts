@@ -68,7 +68,7 @@ export async function stopAgentRun(id: string): Promise<Out<AgentRun>> {
 }
 
 /** The person's Approve. `edits`: their own word or YouTube privacy changes (backend services/agent/approvalEdits.ts). 502 = nothing happened yet, safe to press again. */
-export async function confirmApproval(id: string, token: string, edits?: Record<string, string>): Promise<Out<Approval>> {
+export async function confirmApproval(id: string, token: string, edits?: Record<string, unknown>): Promise<Out<Approval>> {
   const body = edits && Object.keys(edits).length ? { token, edits } : { token };
   return out((await api.post(`/api/agent/confirmations/${encodeURIComponent(id)}/confirm`, body)) as Reply<{ confirmation: Approval }>, 'confirmation', 'It did not go through.');
 }
