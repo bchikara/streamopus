@@ -23,6 +23,7 @@ The numbers live in ONE place: `backend/src/config/plans.ts` (`PLANS`, `TRIAL`, 
 | Webinars, large meetings | yes | no | no | yes |
 | People in one meeting (host included) * | 100 | 10 | 25 | 300 |
 | Teammates besides the owner | 2 | 1 | 3 | 10 |
+| People editing one edit at once *** | 10 | 3 | 10 | 25 |
 | White label, custom domain | no | no | no | yes |
 | "Made with Cue" on exports and clips | always | removable | removable | removable |
 | AI writing per month (model cost) | $1 | $3 | $8 | $25 |
@@ -67,6 +68,15 @@ Someone can be invited to one show (Library > a show > Share show) without joini
 - **Size.** At most `meetingMaxParticipants` people in one meeting at once, host included, counted as everyone with a studio socket or connected to the meeting's LiveKit room, one per account (security review 2026-12-19: a token used straight against LiveKit still counts). When LiveKit cannot be read, nobody new gets in (503 `meeting-unavailable`; host and co-hosts still do). The plan is the meeting's payer's (its show's workspace owner, else its host), never a guest's: guests stay free. The host and co-hosts always get in; someone already in (a second tab, a reconnect) is not refused. No payer = nobody new gets in (fail closed). Checked at the join link (before a guest identity is made), admitting from the waiting room (first knock first; the rest keep waiting), the studio socket and the LiveKit token (`services/billing/meetingSeats.ts`). Two people arriving at the very same moment at one seat short may both get in.
 - **What people see.** A guest gets one calm line, "This meeting is full", with Try again (join page card, or the studio's one-line stop); no plan talk. The host and co-hosts get one line in the room saying why ("Creator meetings hold up to 10 people. Choose a plan with bigger meetings to let more in.") with See plans (new tab).
 - **Meeting tools on autopilot** (Linear, Jira, Asana, Slack, Notion after a meeting) are an autopilot feature: Pro, Business and the trial. Turning it on (`PATCH /api/connectors/:tool {autopilot: true}`) is refused 402 `plan-feature` on Creator or read-only (the connection is the person's own, so their own plan); each run asks the meeting's payer again at its start and skips quietly (info log, no retry) without it. Manual one-click actions stay on every plan that is not read-only. Meeting memory at the end of a meeting asks the language model only with autopilot (Creator keeps the notes and rule-based memory); a read-only payer gets nothing automatic (no memory build, no due-date reminder emails).
+- Only with `USAGE_ENFORCE`, like every limit.
+
+## Editing together (added 2026-12-20, OWNER SIGN-OFF NEEDED on the numbers ***)
+
+\*\*\* Proposed by the builder from the co-editing load test (`docs/COEDIT_LOAD.md`), not yet agreed by the owner: Creator 3, Pro 10, Business 25, trial 10 (like Pro). Read-only keeps 3 (it cannot save anyway). Field: `plans.ts editorsPerEdit`. Today every cap is at or above the plan's whole team (owner plus teammates: trial 3, Creator 2, Pro 4, Business 11), so nobody on a team is turned away now; the cap is what keeps one edit healthy if teams grow (extra seats, bigger plans). Business 25 is the largest room the test kept every cut and stayed responsive with; past about 20 people all cutting at once, some saves need several merges in a row (see the doc).
+
+- **What counts.** People (accounts) with the right to edit who have the edit open, one per person: a second tab never takes a second seat. Viewers and review-link guests never count. The plan is the edit's payer's (its show's workspace owner, else its maker), never the joiner's.
+- **What people see.** The next editor opens the edit view-only with one line in the editor's status: "3 people are editing, the most at once. You can edit when one leaves." When someone leaves, the room says a seat is free, waiting editors join again (first come, first served) and the one who gets it sees "A spot opened: you can edit this now." No plan talk, no dialog. A save from someone without a seat while the edit is full is refused 403 `editors-full` (the editor never sends one; this stops a script or a stale tab).
+- **Where.** `utils/editSeats.ts` (pure rules), `services/editSeats.ts` (cap from the payer's plan, seat holders across instances), `socket/handlers/editRoomHandlers.ts` (join, `edit:seat-free`), `controllers/editController.ts saveEdit`. Two people arriving at the very same moment at one seat short may both get in (same accepted race as meetings). Check `services/__checks__/edit-seats-db.check.ts`; e2e `e2e/coedit-seats.spec.ts` (needs USAGE_ENFORCE=1).
 - Only with `USAGE_ENFORCE`, like every limit.
 
 ## Migration of existing accounts (release of this change)

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { env } from '../config/env';
 import type { Server } from 'socket.io';
 import { Edit, Project } from '../models/Project';
 import { EditSaveLog } from '../models/EditSaveLog';
@@ -101,7 +102,7 @@ export async function savesSince(editId: string, since: number, now: number): Pr
   return { saves, complete: saves.length === now - since };
 }
 
-interface JoinedEdit { room: string; canEdit: boolean }
+interface JoinedEdit { room: string; canEdit: boolean; seat?: boolean }
 type EditData = { userId?: string; edits?: Record<string, JoinedEdit> };
 
 /**
@@ -124,7 +125,8 @@ export async function recheckEditRooms(userId: string, io: Server | null = socke
           s.emit('edit:gone', { editId });
           io.to(joined.room).emit('edit:left', { editId, cid: s.id });
         } else if (now.canEdit !== joined.canEdit) {
-          s.emit('edit:access', { editId, canEdit: now.canEdit });
+          // With seats on, a newly allowed editor is told once it has one (the edit room's next presence check).
+          s.emit('edit:access', { editId, canEdit: now.canEdit && (joined.seat === true || !env.USAGE_ENFORCE) });
         }
       }
     }

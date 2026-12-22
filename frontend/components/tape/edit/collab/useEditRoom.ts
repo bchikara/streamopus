@@ -25,6 +25,12 @@ import type { EditStore } from '../useEditDoc';
  * the revision last seen, and the saves made meanwhile come back from the
  * server's save log (who changed what) before the document is read once;
  * the transcripts are read again too.
+ *
+ * Seats (server utils/editSeats.ts): past the plan's editors at once, the
+ * join answers `full` and this editor opens view-only with the server's one
+ * line in the status (Google Docs / Figma: a file over its editor limit
+ * opens view-only with a notice, never a blocking dialog). When someone
+ * leaves (`edit:seat-free`) it joins again and, given a seat, says so once.
  */
 
 const SEND_MS = 250;
@@ -36,7 +42,7 @@ export interface EditRoom { peers: Peer[]; viewers: Viewer[]; marks: ChangeMark[
 type Seen = Peer & { seenAt: number };
 
 interface Ins { store: EditStore; player: PlayerEngine | null; selection: Selection; panel: string }
-interface JoinAck { ok?: boolean; canEdit?: boolean; user?: string; people?: Peer[]; viewers?: Viewer[]; missed?: SavedNotice[] }
+interface JoinAck { ok?: boolean; canEdit?: boolean; user?: string; people?: Peer[]; viewers?: Viewer[]; missed?: SavedNotice[]; full?: { cap: number; line: string } }
 interface WordsNotice { editId?: string; recordingId: string; rev: number; words: Array<{ i: number; text: string; original?: string }>; by: { id: string; name: string } }
 
 function presenceOf(ins: Ins): { at?: number; from?: number; to?: number; doing: string; panel: string } {
@@ -52,6 +58,17 @@ function replay(missed: SavedNotice[], store: EditStore, setMarks: Put<ChangeMar
   const lastBy = missed[missed.length - 1]?.by;
   const parts = [...new Set(missed.flatMap((n) => n.parts))];
   void store.pull(Number.MAX_SAFE_INTEGER, lastBy && parts.length ? { name: lastBy.name, parts } : null);
+}
+
+/** The seat line: said once when the edit is full, and once when a seat opens for this editor. */
+function seatLine(store: EditStore, waiting: { current: boolean }, a: JoinAck): void {
+  if (a.full) {
+    if (!waiting.current) store.say(a.full.line);
+    waiting.current = true;
+  } else if (waiting.current && a.canEdit) {
+    waiting.current = false;
+    store.say('A spot opened: you can edit this now.');
+  }
 }
 
 type Put<T> = Dispatch<SetStateAction<T>>;
@@ -100,24 +117,31 @@ export function useEditRoom(editId: string, ins: Ins): EditRoom {
   latest.current = ins;
   const joinedOnce = useRef(false);
   const me = useRef<string | null>(null);
+  const waiting = useRef(false);
 
   useEffect(() => {
     if (!socket || !isConnected) return;
     const store = () => latest.current.store;
     const stamp = (p: Peer): Seen => ({ ...p, seenAt: Date.now() });
     const send = () => { socket.emit('edit:presence', { editId, ...presenceOf(latest.current) }); };
-    const again = joinedOnce.current;
-    socket.emit('edit:join', { editId, ...(again ? { since: store().saved.rev } : {}) }, (a: JoinAck | undefined) => {
-      if (!a?.ok) return;
-      me.current = a.user ?? null;
-      setPeers((a.people ?? []).map(stamp));
-      setViewers(a.viewers ?? []);
-      store().setReadOnly(!a.canEdit);
-      // Back after a drop: the saves made meanwhile (who and where), then the document once; the words again.
-      if (again) { replay(a.missed ?? [], store(), setMarks); rereadTakeWords(); }
-      joinedOnce.current = true;
-      send();
-    });
+    const join = () => {
+      const again = joinedOnce.current;
+      socket.emit('edit:join', { editId, ...(again ? { since: store().saved.rev } : {}) }, (a: JoinAck | undefined) => {
+        if (!a?.ok) return;
+        me.current = a.user ?? null;
+        setPeers((a.people ?? []).map(stamp));
+        setViewers(a.viewers ?? []);
+        store().setReadOnly(!a.canEdit);
+        seatLine(store(), waiting, a);
+        // Back after a drop: the saves made meanwhile (who and where), then the document once; the words again.
+        if (again) { replay(a.missed ?? [], store(), setMarks); rereadTakeWords(); }
+        joinedOnce.current = true;
+        send();
+      });
+    };
+    join();
+    const onSeatFree = (d: { editId?: string }) => { if (d?.editId === editId && waiting.current) join(); };
+    socket.on('edit:seat-free', onSeatFree);
     const on = roomEvents(editId, { store, me, stamp, setPeers, setViewers, setMarks });
     for (const [e, fn] of on) socket.on(e, fn);
     const beat = window.setInterval(() => {
@@ -127,6 +151,7 @@ export function useEditRoom(editId: string, ins: Ins): EditRoom {
     }, HEARTBEAT_MS);
     return () => {
       for (const [e, fn] of on) socket.off(e, fn);
+      socket.off('edit:seat-free', onSeatFree);
       window.clearInterval(beat);
       socket.emit('edit:leave', { editId });
     };

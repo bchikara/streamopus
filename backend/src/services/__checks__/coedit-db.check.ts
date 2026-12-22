@@ -52,6 +52,15 @@ interface MergeModule { merge3: (b: Doc, k: Doc, i: Doc) => { doc: Doc; conflict
 interface Client { socket: ClientSocket; got: Array<{ event: string; data: unknown }> }
 const count = (c: Client, event: string) => c.got.filter((g) => g.event === event).length;
 const last = (c: Client, event: string) => [...c.got].reverse().find((g) => g.event === event)?.data as Record<string, unknown> | undefined;
+/** The first `event` carrying revision `rev`, waiting up to 5 s for it (a busy machine can take longer than a fixed pause). */
+async function savedRev(c: Client, rev: number): Promise<Record<string, unknown> | undefined> {
+  for (let waited = 0; waited < 5000; waited += 50) {
+    const hit = c.got.find((g) => g.event === 'edit:saved' && (g.data as { rev?: number }).rev === rev);
+    if (hit) return hit.data as Record<string, unknown>;
+    await pause(50);
+  }
+  return undefined;
+}
 
 async function server(): Promise<{ port: number; close: () => void }> {
   const { registerEditRoomHandlers } = await import('../../socket/handlers/editRoomHandlers');
@@ -130,15 +139,13 @@ async function cuts(M: MergeModule, c: Record<string, Client>, f: Fixture): Prom
   const b = withClips(f.base, [{ id: 'k0', start: 0, end: 12 }, { id: 'b1', start: 15, end: 20 }]);
   const ra = await saveMerging(M, f.owner, f, f.base, 1, a);
   t('first cut lands', ra.res.statusCode === 200 && ra.res.body.rev === 2, ra.res.body);
-  await pause(150);
-  const heard = last(c.b, 'edit:saved');
+  const heard = await savedRev(c.b, 2);
   t('edit:saved names the stretch cut and who cut it', JSON.stringify(heard?.cut) === JSON.stringify([{ from: 4, to: 6 }]) && (heard?.by as { name?: string })?.name === 'Olive Owner', heard);
   const rb = await saveMerging(M, f.editor, f, f.base, 1, b);
   t('concurrent cut: refused first, merged, then stored', rb.res.statusCode === 200 && rb.res.body.rev === 3 && rb.merged?.conflicts.length === 0, rb);
   const doc = rb.res.body.doc as Doc;
   t('both people\'s cuts are stored', cover(doc.clips) === JSON.stringify([[0, 4], [6, 12], [15, 20]]), doc.clips);
-  await pause(150);
-  const second = last(c.a, 'edit:saved');
+  const second = await savedRev(c.a, 3);
   t('the merged save names only its own new cuts', JSON.stringify(second?.cut) === JSON.stringify([{ from: 12, to: 15 }]), second);
 
   // The same stretch cut by both from rev 3.

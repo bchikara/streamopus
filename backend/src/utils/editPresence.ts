@@ -39,3 +39,13 @@ export function takeToken(bucket: Bucket | undefined, now: number, rate: number,
   if (tokens < 1) return { ok: false, bucket: { tokens, at: now } };
   return { ok: true, bucket: { tokens: tokens - 1, at: now } };
 }
+
+/**
+ * How long one tab's presence waits after the last one sent, in a room of
+ * `n` tabs: 0 while the room stays under `budget` deliveries a second at the
+ * editor's own pace, then stretched so it does, at most `maxMs`.
+ */
+export function presenceGapMs(n: number, budget: number, maxMs: number): number {
+  if (!(n > 1) || !(budget > 0)) return 0;
+  return Math.min(maxMs, Math.round((n * (n - 1) * 1000) / budget));
+}
