@@ -3,7 +3,7 @@ import { Edit } from '../../models/Project';
 import { EditAssistRun } from '../../models/EditAssistRun';
 import { PENDING_HOLD_MS } from '../llm';
 import { ownedRecording, type OwnedRecording } from '../editSource';
-import { sanitizeForTake } from '../editSources';
+import { sanitizeForTake, sourceIdsOf } from '../editSources';
 import { keepVersion } from '../editVersions';
 import { announceSave, changedParts } from '../editRoom';
 import { saveChapters } from '../chapterService';
@@ -49,7 +49,7 @@ async function writeCuts(edit: EditRow, recording: OwnedRecording, cuts: CutProp
   const before = docOf(edit);
   const made = applyCuts(before, cuts);
   if (!made) return { applied: [], seconds: 0, versionId: null, rev: edit.rev ?? 1 };
-  const clean = await sanitizeForTake(made.doc, recording);
+  const clean = await sanitizeForTake(made.doc, recording, { userId, keep: sourceIdsOf(edit.timeline) });
   if (!clean.ok) throw new AssistError(409, 'doc', clean.message);
   const kept = await keepVersion(edit, userId, before, UNDO_VERSION_NAME, true);
   const timeline = clean.doc;

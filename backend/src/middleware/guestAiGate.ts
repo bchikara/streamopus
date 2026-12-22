@@ -94,6 +94,11 @@ export const AGENT_READS: readonly AiRoute[] = [
   { method: 'GET', path: routeRegex(String.raw`^\/api\/clips$`), showOf: (req) => showOfModel('rec', queryOf(req, 'recordingId')), label: 'agent: clips' },
   { method: 'GET', path: routeRegex(String.raw`^\/api\/social\/compose$`), showOf: (req) => showOfModel(queryOf(req, 'kind') === 'export' ? 'export' : 'clip', queryOf(req, 'id')), label: 'agent: compose' },
   { method: 'POST', path: routeRegex(`^/api/clips/${ID}/render$`), showOf: clipParam, label: 'agent: clip render' },
+  // Episode clean up (agent-jobs-2): a take's edits, a new edit, applying editor proposals, an export.
+  { method: 'GET', path: routeRegex(String.raw`^\/api\/edits$`), showOf: (req) => showOfModel('rec', queryOf(req, 'recordingId')), label: 'agent: edits' },
+  { method: 'POST', path: routeRegex(String.raw`^\/api\/edits$`), showOf: recBody, label: 'agent: new edit' },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/assist/${ID}/apply$`), showOf: editParam, label: 'agent: apply proposals' },
+  { method: 'POST', path: routeRegex(`^/api/edits/${ID}/exports$`), showOf: editParam, label: 'agent: export' },
 ];
 
 /** AI handlers by name: a route file using one must have its route listed above (the check reads the route files). */
