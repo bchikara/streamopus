@@ -14,12 +14,16 @@
  *    forever cancels them with the calendar cancellation to guests;
  *  - the purge pass leaves items younger than 30 days and deletes older ones for good.
  *
- *   run:   CHECK_MONGO_URI=... REDIS_HOST=... REDIS_PORT=... EMAIL_MODE=outbox npx tsx src/services/trash/__checks__/soft-trash-db.check.ts
+ *   run:   CHECK_MONGO_URI=... REDIS_HOST=... REDIS_PORT=... npx tsx src/services/trash/__checks__/soft-trash-db.check.ts
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+// Mail goes to a throwaway outbox this check reads (the calendar cancellation on purge), whatever backend/.env says.
+process.env.EMAIL_MODE = 'outbox';
+process.env.EMAIL_OUTBOX_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-trash-outbox-'));
 import mongoose from 'mongoose';
 import type { Request, Response } from 'express';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
