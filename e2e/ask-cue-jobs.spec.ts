@@ -74,7 +74,7 @@ test.describe('Ask Cue jobs (mocked API)', () => {
     await expect(page.getByTestId('ask-cue-review-all')).toHaveCount(0);
     await card.getByRole('checkbox', { name: 'Send the reply to @lee' }).uncheck();
     await card.getByRole('button', { name: 'Edit the reply to @sam' }).click();
-    await card.getByLabel('Reply to @sam').fill('A Shure SM7B, on a boom arm.');
+    await card.getByRole('textbox', { name: 'Reply to @sam' }).fill('A Shure SM7B, on a boom arm.');
     await expect(page.getByTestId('ask-cue-send-replies')).toHaveText(/Send 2 replies/);
     await page.getByTestId('ask-cue-send-replies').click();
     await expect(card).toHaveAttribute('data-status', 'done');
