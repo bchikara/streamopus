@@ -618,7 +618,7 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
     display: none;
   }
   body:has([data-app-tabs]) {
-    --app-tabs: calc(58px + env(safe-area-inset-bottom));
+    --app-tabs: calc(58px + max(env(safe-area-inset-bottom), 10px));
     padding-bottom: var(--app-tabs);
   }
 }

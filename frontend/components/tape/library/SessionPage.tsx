@@ -74,7 +74,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced, runs = 0 }: 
   const waiting = item.clips.filter((c) => c.status === 'suggested').length;
   const total = item.takes.reduce((s, t) => s + t.duration, 0);
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>
         {playable
           ? <video key={playable.id} src={trackUrl(playable.id)} poster={take.poster ? frameUrl(take.poster) : undefined} controls preload="metadata" aria-label="Take player" className="aspect-video w-full rounded-[20px] bg-[#2B2E33]" />
