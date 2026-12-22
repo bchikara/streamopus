@@ -34,7 +34,8 @@ export function SessionTitle({ item, onRenamed }: { item: SessionDetail; onRenam
     if (r.success) onRenamed(next);
     return Boolean(r.success);
   };
-  return <Editable value={item.name} label="Session name" onSave={save} showPencil className="font-tape-display text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.02] tracking-[-0.03em]" />;
+  // pb keeps g/y/p descenders inside Editable's truncate box at this tight line height.
+  return <Editable value={item.name} label="Session name" onSave={save} showPencil className="pb-[0.12em] font-tape-display text-[clamp(2rem,4vw,3.2rem)] font-medium leading-[1.02] tracking-[-0.03em]" />;
 }
 
 /** The delete question, in place. `onClose` gives focus back to the menu that opened it. */
