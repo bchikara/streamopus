@@ -60,7 +60,7 @@ function routes(): void {
   ok(agentMayCall('GET', '/api/clips?recordingId=x'), 'a query string does not matter');
   // Express routes case-insensitively and ignores a trailing slash (security review 2026-12-20): every variant gets the canonical answer.
   for (const r of AGENT_ROUTES) {
-    const canon = r.path.source.replace(/^\^/, '').replace(/\\?\/\?\$$/, '').replace(/\$$/, '').replace(/\\\//g, '/').replace('[a-f0-9]{24}', ID);
+    const canon = r.path.source.replace(/^\^/, '').replace(/\\?\/\?\$$/, '').replace(/\$$/, '').replace(/\\\//g, '/').split('[a-f0-9]{24}').join(ID);
     const variants = [canon.toUpperCase(), `${canon}/`, canon.replace('/api/', '/api//'), `${canon.toUpperCase()}/?x=1`];
     ok(variants.every((v) => agentMayCall(r.method, v) && confirmOnlyRoute(r.method, v) === Boolean(r.confirmOnly)), `${r.method} ${canon}: case and slash variants match as the canonical path`);
   }
