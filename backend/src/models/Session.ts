@@ -118,12 +118,14 @@ export interface ISession extends Document {
   /** Raised hands in the order they went up; who is spotlit in the stream; presenters: guests who may share a screen, advance slides and draw on them (utils/attendeeControls.ts, utils/presenter.ts). */
   hands?: Array<{ userId: mongoose.Types.ObjectId; at: Date }>;
   spotlight?: mongoose.Types.ObjectId | null;
-  /** A meeting's lock and waiting room (utils/meetingRoom.ts, live-large-meetings). */
-  meetingRoom?: { locked?: boolean; waitingRoom?: boolean };
-  /** People knocking at a meeting's waiting room; they hold no seat until admitted (services/meetingLobby.ts). */
-  waiting?: Array<{ userId: mongoose.Types.ObjectId; name: string; at: Date; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkHash?: string }>;
+  /** The lock, the waiting room and Ask to join (unset = on), for meetings and studios (utils/meetingRoom.ts). */
+  meetingRoom?: { locked?: boolean; waitingRoom?: boolean; askToJoin?: boolean };
+  /** People knocking; they hold no seat until admitted (services/meetingLobby.ts). `source: 'ask'` = asked from the studio address. */
+  waiting?: Array<{ userId: mongoose.Types.ObjectId; name: string; at: Date; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkHash?: string; source?: 'ask' }>;
   /** People the host turned away from the waiting room; they may not knock again (kept apart so they never fill the list's cap). */
   lobbyDenied?: mongoose.Types.ObjectId[];
+  /** People turned away after asking to join, and when: they may ask again after ASK_COOLDOWN_MS (utils/meetingRoom.ts). */
+  askDenied?: Array<{ userId: mongoose.Types.ObjectId; at: Date }>;
   presenters?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
@@ -427,9 +429,10 @@ const SessionSchema = new Schema<ISession>(
     rehearsalTakeIds: [{ type: String }],
     hands: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, at: { type: Date } }],
     spotlight: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    meetingRoom: { _id: false, locked: { type: Boolean, default: false }, waitingRoom: { type: Boolean, default: false } },
-    waiting: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, at: Date, role: { type: String, enum: ['producer', 'guest'], default: 'guest' }, via: { type: String, enum: ['link', 'invite'] }, linkHash: String }],
+    meetingRoom: { _id: false, locked: { type: Boolean, default: false }, waitingRoom: { type: Boolean, default: false }, askToJoin: { type: Boolean } },
+    waiting: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, at: Date, role: { type: String, enum: ['producer', 'guest'], default: 'guest' }, via: { type: String, enum: ['link', 'invite'] }, linkHash: String, source: { type: String, enum: ['ask'] } }],
     lobbyDenied: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    askDenied: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, at: Date }],
     presenters: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {

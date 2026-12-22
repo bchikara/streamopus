@@ -11,6 +11,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP_X, DIALOG, FOCUS, INPUT, LIST_CARD, REMOVABLE_CHIP, SEGMENT, SEGMENTED } from '../ui';
 import { HowToConnect } from '../help/HowToConnect';
+import { EntrySwitches } from './EntrySwitches';
 import { clock, dayLabel, slotOf } from '../schedule/time';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -183,6 +184,8 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
           </div>
           {!links && linksQ.error && <LoadFailed error={linksQ.error} what="the invite links" onRetry={linksQ.retry} compact />}
         </section>
+
+        <EntrySwitches sessionId={session.id} />
 
         {invited.length > 0 && <InvitedList session={session} invited={invited} busy={state.kind === 'sending'} onResend={(i) => void send([i.email], i.role as Role)} onChanged={changed} />}
     </div>

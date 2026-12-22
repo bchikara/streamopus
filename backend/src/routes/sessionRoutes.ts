@@ -38,6 +38,8 @@ import { deleteHighlight, getLiveTranscript, postHighlight, postLiveChunk, putLi
 import { liveActionLimiter, liveChunkLimiter } from '../middleware/liveInsightLimits';
 import { guestCreateIpLimiter, knockIpLimiter } from '../middleware/meetingLimits';
 import { getKnock, getMeetingRoom, patchMeetingRoom, postAdmit, postDeny, postRecord } from '../controllers/meetingRoomController';
+import { askReadLimiter, askSessionLimiter, askUserLimiter } from '../middleware/askLimits';
+import { deleteAsk, getAsk, postAsk } from '../controllers/askToJoinController';
 
 const router = express.Router();
 
@@ -75,6 +77,10 @@ router.post('/:id/meeting-room/admit', protect, liveActionLimiter, postAdmit);
 router.post('/:id/meeting-room/deny', protect, liveActionLimiter, postDeny);
 router.post('/:id/meeting-room/record', protect, liveActionLimiter, postRecord);
 router.get('/:id/meeting-room/knock', protect, getKnock);
+// Ask to join from the studio address (`:id` = slug or id; services/askToJoin.ts): signed in only, limited per person and per session.
+router.post('/:id/ask-to-join', protect, askUserLimiter, askSessionLimiter, postAsk);
+router.get('/:id/ask-to-join', protect, askReadLimiter, getAsk);
+router.delete('/:id/ask-to-join', protect, askReadLimiter, deleteAsk);
 router.get('/:id/roles', protect, getRoles);
 router.post('/:id/roles', protect, postRole);
 router.get('/:id/script', protect, getSessionScript);

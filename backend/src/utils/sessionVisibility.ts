@@ -15,7 +15,8 @@ const INTERNAL = ['streamDestinations', 'activeStreams', 'shareToken', 'producer
 export function hiddenSessionFields(role: ViewerRole): string[] {
   if (role === 'host') return [];
   if (role === 'producer') return [...INTERNAL];
-  return ['invitees', ...INTERNAL];
+  // Who is knocking (and who was turned away) is for the host and producers only (services/meetingLobby.ts).
+  return ['invitees', 'waiting', 'lobbyDenied', 'askDenied', ...INTERNAL];
 }
 
 /** Whether crew entries keep their email for this role. */

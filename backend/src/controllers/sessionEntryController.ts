@@ -261,8 +261,9 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     const invitedProducer = caller ? isInvitedProducer({ ...caller, signedIn: true }, session.invitees) : false;
     const seatProducer = await producerSeatOpen(res, session, String(userId), viaProducerLink || invitedProducer, viaProducerLink);
     if (seatProducer === null) return;
-    // A meeting's waiting room: they knock instead of taking a seat (services/meetingLobby.ts).
-    if (entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated: roleInSession(session, String(userId)) !== null }) === 'wait') {
+    // The waiting room (a meeting's; a studio's for guests, never the producer link): they knock instead of taking a seat (services/meetingLobby.ts).
+    const seated = roleInSession(session, String(userId)) !== null;
+    if (entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated, producer: viaProducerLink || invitedProducer }) === 'wait') {
       // A producer seat is only asked for here; admitting checks the link (by hash) or the invite again (services/meetingLobby.ts).
       const via = viaProducerLink ? 'link' as const : invitedProducer ? 'invite' as const : undefined;
       const status = await knock(String(session._id), { userId: String(userId), name: name ?? 'Guest', role: seatProducer && via ? 'producer' : 'guest', via, linkToken: viaProducerLink ? token : undefined });

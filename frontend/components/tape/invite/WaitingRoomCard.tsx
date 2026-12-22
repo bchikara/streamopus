@@ -5,7 +5,7 @@ import { Hourglass } from 'lucide-react';
 import { knockStatus, type KnockStatus } from '@/lib/meeting/large/roomApi';
 
 /**
- * The knocker's side of a meeting's waiting room (Zoom: "Please wait, the
+ * The knocker's side of a waiting room (a meeting's, or a studio's for guests by the link) (Zoom: "Please wait, the
  * meeting host will let you in soon"; Teams' lobby). Calm, no countdown, no
  * spinner racing toward failure: one line that says what is happening, and
  * the page moves on by itself the moment the host admits them. Asks the
@@ -49,7 +49,7 @@ export function WaitingRoomCard({ sessionId, meetingName, onAdmitted }: { sessio
       {/* Teams tells the lobby too: nobody walks into a recording they were not told about. */}
       {recording && (
         <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold" data-testid="waiting-recording">
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />This meeting is being recorded
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />This session is being recorded
         </p>
       )}
     </div>

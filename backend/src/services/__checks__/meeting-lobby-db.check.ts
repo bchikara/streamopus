@@ -14,7 +14,7 @@
  * - locked: someone new is refused before any guest identity is made, while
  *   someone already seated still gets back in
  * - turning the waiting room off admits everyone still waiting
- * - a show is never gated by these switches
+ * - a studio is never locked
  *
  *   run:   npx tsx src/services/__checks__/meeting-lobby-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI's server, default localhost:27017).
@@ -252,12 +252,12 @@ async function main(): Promise<void> {
 
     await reviewFixes({ Session, User, entry, room, hostId, mk });
 
-    // A show ignores the switches (and its room controls are 404).
+    // A studio is never locked (its waiting room: services/__checks__/ask-to-join-db.check.ts).
     const show = await mk('A show', 'show');
-    await Session.updateOne({ _id: show._id }, { $set: { meetingRoom: { locked: true, waitingRoom: true } } });
+    await Session.updateOne({ _id: show._id }, { $set: { meetingRoom: { locked: true, waitingRoom: false } } });
     const s1 = await call(entry.enterSession, { params: { token: show.shareToken }, body: { name: 'Show Guest' } });
-    check(s1.status === 200 && s1.body.waiting === undefined, 'a show is never gated', s1);
-    check((await call(room.patchMeetingRoom, { userId: hostId, params: { id: String(show._id) }, body: { locked: false } })).status === 404, 'a show has no meeting room');
+    check(s1.status === 200 && s1.body.waiting === undefined, 'a studio is never locked', s1);
+    check((await call(room.patchMeetingRoom, { userId: hostId, params: { id: String(show._id) }, body: { locked: true } })).status === 400, 'a studio cannot be locked');
   } finally {
     await closeCheckDb();
     redis.kill();
