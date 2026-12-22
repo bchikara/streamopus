@@ -45,6 +45,19 @@ async function openEach(page: Page, where: string, found: Array<OverflowIssue & 
   }
 }
 
+/** The take page's tabs (Session tablist), each opened in turn: a tab's panel can widen the one-column grid on a phone. */
+async function eachTab(page: Page, where: string, found: Array<OverflowIssue & { at: string }>): Promise<void> {
+  const tabs = page.getByRole('tablist', { name: 'Session' }).getByRole('tab');
+  const n = await tabs.count();
+  for (let i = 0; i < n; i += 1) {
+    const t = tabs.nth(i);
+    const label = (await t.innerText().catch(() => '')).trim();
+    await t.click();
+    await settle(page);
+    for (const x of await findOverflow(page)) found.push({ ...x, at: `${where} > tab ${label}` });
+  }
+}
+
 /** Rounded UI (docs/ROUNDED_UI_AUDIT.md): hover fills past rounded corners, hovers that move layout, cut shadows and focus rings. */
 async function roundedOn(page: Page, at: string, found: Array<(OverflowIssue | RoundedIssue) & { at: string }>): Promise<void> {
   for (const i of await findClippedShadows(page)) found.push({ ...i, at });
@@ -75,6 +88,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         for (const path of pages) {
           await go(page, path);
           for (const i of await findOverflow(page)) found.push({ ...i, at: path });
+          if (path === `/dashboard/library/${TAKE}`) await eachTab(page, path, found);
           await openEach(page, path, found);
         }
         // The app bar's own panels: Ask Cue (portalled), notifications, account.

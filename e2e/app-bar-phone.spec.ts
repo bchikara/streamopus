@@ -98,6 +98,8 @@ async function phoneChecks(page: Page, path: string, current: string | undefined
     expect(box.width, `${label} is a fifth of the bar`).toBeGreaterThanOrEqual(390 / 5 - 1);
     expect(box.height, `${label} tab height`).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height).toBeLessThanOrEqual(844 + 0.5);
+    // Labels clear rounded screen corners even when no home-indicator inset is reported (owner, 2026-12-22).
+    expect(box.y + box.height, `${label} tab keeps space below it`).toBeLessThanOrEqual(844 - 10 + 0.5);
   }
   if (current) await expect(tabs.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', 'page');
   await topBarChecks(page, path);
